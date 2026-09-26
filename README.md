@@ -1,0 +1,146 @@
+# looking-portrait
+
+Ein Porträtfoto rein – ein Kopf raus, der mit Kopf und Augen der Maus folgt.
+Auf dem Handy folgt er dem Finger.
+
+```
+foto.jpg  →  generate.py  →  dist/<name>/  →  auf der Webseite einbauen
+```
+
+Die KI ([LivePortrait](https://github.com/KwaiVGI/LivePortrait)) rechnet aus einem Foto ein Raster von Bildern
+(Standard 7 × 7 = 49). Jedes Bild schaut in eine andere Richtung. Im Browser zeigt ein kleines Script
+immer das Bild, das zur Maus schaut.
+
+Das Gesicht findet [MediaPipe](https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker) (Apache-2.0),
+nicht InsightFace. So ist alles auch für Kundenprojekte nutzbar. Details: [NOTICE.md](NOTICE.md).
+
+---
+
+## 1. Einrichten (einmal)
+
+Du brauchst Python 3.10–3.12 und `git`.
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+# ohne NVIDIA-Grafikkarte: zuerst die kleine CPU-Version von PyTorch
+pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+./setup.sh
+```
+
+`setup.sh` lädt ca. 500 MB in den Ordner `vendor/` (LivePortrait-Code, Modell, Gesichtsmodell).
+
+## 2. Bilder rechnen
+
+Zuerst eine schnelle Vorschau (3 × 3 Bilder). Prüfe damit den Ausschnitt:
+
+```bash
+python generate.py fotos/anna.jpg --preview
+```
+
+Dann das volle Raster:
+
+```bash
+python generate.py fotos/anna.jpg --name anna --alt "Porträt von Anna Muster"
+```
+
+**Dauer pro Bild:** ca. 13 s auf einem normalen Prozessor, unter 1 s mit NVIDIA-GPU,
+wenige Sekunden auf einem Mac mit Apple-Chip (`--device mps`).
+49 Bilder auf dem Prozessor: ca. 11 Minuten.
+
+**Abbruch?** Einfach den gleichen Befehl nochmal starten. Fertige Bilder bleiben in `work/<name>/`.
+Ändert sich eine Einstellung, rechnet er alles neu.
+
+### Gute Fotos
+
+- Gesicht schaut gerade in die Kamera, Augen offen und gut sichtbar.
+- Ruhiger, unscharfer Hintergrund. Bei starker Kopfdrehung verzieht sich der Hintergrund nahe am Kopf leicht.
+- Keine Hand und keine Haare vor dem Gesicht. Brillen gehen meistens, starke Spiegelungen nicht.
+
+### Optionen
+
+| Option | Standard | Wirkung |
+|---|---|---|
+| `--name` | Dateiname | Name des Ordners und der Dateien |
+| `--alt` | leer | Text für Screenreader |
+| `--grid` | `7` | Bilder pro Reihe. `9` = flüssiger, dauert 1,7× länger |
+| `--size` | `720` | Pixel pro Bild im Export |
+| `--quality` | `80` | WebP-Qualität 1–100 |
+| `--yaw` | `16` | max. Kopfdrehung links/rechts in Grad |
+| `--pitch` | `12` | max. Kopfneigung oben/unten in Grad |
+| `--eye-x` / `--eye-y` | `14` / `9` | wie weit die Augen mitgehen |
+| `--zoom` | `2.6` | Ausschnitt im Verhältnis zum Gesicht. Grösser = mehr Schultern |
+| `--shift-y` | `-0.12` | Ausschnitt nach oben (−) oder unten (+) schieben |
+| `--device` | `auto` | `cpu`, `cuda` oder `mps` |
+| `--fresh` | – | alle Bilder neu rechnen |
+
+Mehr als ca. 20° Drehung sieht meistens unecht aus.
+
+## 3. Der Export
+
+`dist/<name>/` enthält:
+
+| Datei | Wofür |
+|---|---|
+| `<name>.webp` | alle Bilder in einem Bild (Sprite). Bei 7 × 7 und 720 px ca. 1 MB |
+| `looking-portrait.js` | das Script (ca. 6 KB, keine Abhängigkeiten) |
+| `index.html` | Demo-Seite, nutzt die zwei Dateien daneben |
+| `standalone.html` | alles in einer Datei. Zum schnellen Testen oder Verschicken |
+| `embed.html` | Schnipsel für ein CMS: Script schon eingebaut, nur das Bild hochladen |
+| `manifest.json` | Einstellungen, mit denen der Export gemacht wurde |
+
+## 4. Auf einer Webseite einbauen
+
+### Normale Webseite
+
+```html
+<looking-portrait src="/img/anna.webp" grid="7" alt="Porträt von Anna Muster"
+                  style="width:100%;max-width:480px;border-radius:50%"></looking-portrait>
+<script src="/js/looking-portrait.js" defer></script>
+```
+
+Die Grösse steuerst du mit CSS. Das Element ist immer quadratisch.
+Mehrere Porträts auf einer Seite gehen. Das Script lädt man nur einmal.
+
+### WordPress / Bricks Builder
+
+1. `<name>.webp` in die Mediathek hochladen. URL kopieren.
+2. In Bricks ein **Code**-Element einfügen, «Execute code» einschalten.
+3. Inhalt von `embed.html` hineinkopieren.
+4. `SPRITE-URL/<name>.webp` durch die URL aus Schritt 1 ersetzen.
+
+Nutzt du das Porträt auf mehreren Seiten: `looking-portrait.js` einmal global laden
+(z. B. Bricks → Einstellungen → Custom Code → Body footer scripts) und im Code-Element nur das `<looking-portrait …>`-Tag lassen.
+
+### Attribute
+
+| Attribut | Standard | Wirkung |
+|---|---|---|
+| `src` | – | URL vom Sprite (Pflicht) |
+| `grid` | `7` | muss zum Export passen (steht in `manifest.json`) |
+| `alt` | leer | Text für Screenreader |
+| `eye-y` | `0.42` | Augenhöhe im Element: 0 = oben, 1 = unten |
+| `reach` | `0.45` | wie weit die Maus weg muss für die volle Drehung (Anteil vom Bildschirm) |
+| `ease` | `0.12` | Tempo: `0.05` = träge, `1` = sofort |
+
+### Verhalten
+
+- Zeigt beim Laden sofort das mittlere Bild (per CSS), dann übernimmt der Canvas.
+- Ohne Maus-Bewegung dreht der Kopf nach 4 s langsam zur Mitte zurück.
+- Ausserhalb vom Bildschirm rechnet es nichts (spart Akku).
+- Bei «Bewegung reduzieren» im Betriebssystem springt es ohne Animation.
+
+## Aufbau
+
+```
+generate.py                 Kommandozeile
+lookingportrait/face.py     Gesicht finden (MediaPipe)
+lookingportrait/render.py   Kopf und Augen drehen (LivePortrait)
+lookingportrait/export.py   Sprite + HTML-Dateien bauen
+web/looking-portrait.js     Web Component für den Browser
+setup.sh                    lädt alles nach vendor/
+```
+
+## Lizenz
+
+MIT, siehe [LICENSE](LICENSE). Fremde Teile: [NOTICE.md](NOTICE.md).
