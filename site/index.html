@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="de" data-lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Looking Portrait – Porträts, die zurückschauen</title>
+<meta name="description" content="Aus einem Foto wird ein Porträt, das der Maus folgt. Für Team-Seiten, Startseiten und Über-uns. Schweizer Dienstleistung, ab CHF 49.">
+<meta property="og:title" content="Looking Portrait – Porträts, die zurückschauen">
+<meta property="og:description" content="Aus einem Foto wird ein Porträt, das der Maus folgt. Ab CHF 49.">
+<meta property="og:type" content="website">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<style>
+  :root{
+    --bg:#faf8f5; --surface:#ffffff; --ink:#1b1a1f; --muted:#5d5866; --line:#e7e2db;
+    --accent:#d9472b; --accent-ink:#ffffff; --soft:#f3eee7;
+    --radius:18px; --max:1120px;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{--bg:#141317;--surface:#1d1c21;--ink:#f2efea;--muted:#aaa4b3;--line:#2e2c33;--accent:#ff6a4d;--accent-ink:#141317;--soft:#1f1e24}
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;font:17px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg)}
+  a{color:inherit}
+  img{max-width:100%;display:block}
+  .wrap{max-width:var(--max);margin:0 auto;padding:0 20px}
+  [data-lang="de"] [lang="en"], [data-lang="en"] [lang="de"]{display:none!important}
+
+  /* header */
+  header{position:sticky;top:0;z-index:10;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+  header .wrap{display:flex;align-items:center;gap:16px;height:64px}
+  .logo{display:flex;align-items:center;gap:10px;font-weight:700;text-decoration:none;letter-spacing:-.01em}
+  .logo svg{width:28px;height:28px}
+  nav{margin-left:auto;display:flex;gap:22px;align-items:center}
+  nav a{text-decoration:none;color:var(--muted);font-size:15px}
+  nav a:hover{color:var(--ink)}
+  .lang{border:1px solid var(--line);background:none;color:var(--ink);border-radius:999px;padding:4px 12px;font:inherit;font-size:14px;cursor:pointer}
+  @media (max-width:720px){ nav a{display:none} }
+
+  /* buttons */
+  .btn{display:inline-block;background:var(--accent);color:var(--accent-ink);text-decoration:none;padding:.85em 1.5em;border-radius:999px;font-weight:650;border:0}
+  .btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+  .btn:focus-visible,.lang:focus-visible,a:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+
+  /* hero */
+  .hero{padding:72px 0 40px}
+  .hero .wrap{display:grid;grid-template-columns:1.05fr 1fr;gap:48px;align-items:center}
+  .eyebrow{display:inline-block;font-size:14px;font-weight:600;color:var(--accent);background:var(--soft);padding:4px 12px;border-radius:999px;margin-bottom:18px}
+  h1{font-size:clamp(2.2rem,5vw,3.6rem);line-height:1.05;letter-spacing:-.025em;margin:0 0 20px}
+  .lead{font-size:1.2rem;color:var(--muted);margin:0 0 30px;max-width:34em}
+  .actions{display:flex;gap:12px;flex-wrap:wrap}
+  .stage{position:relative;border-radius:var(--radius);overflow:hidden;background:var(--soft);aspect-ratio:1/1;box-shadow:0 30px 60px -30px rgba(0,0,0,.35)}
+  .stage looking-portrait,.stage img{width:100%;height:100%;object-fit:cover}
+  .hint{position:absolute;left:14px;bottom:14px;background:rgba(20,19,23,.72);color:#fff;font-size:13px;padding:6px 12px;border-radius:999px;pointer-events:none}
+  @media (max-width:860px){ .hero .wrap{grid-template-columns:1fr} .hero{padding-top:40px} }
+
+  section{padding:72px 0}
+  h2{font-size:clamp(1.7rem,3.4vw,2.4rem);letter-spacing:-.02em;line-height:1.15;margin:0 0 14px}
+  .sub{color:var(--muted);max-width:40em;margin:0 0 40px}
+
+  /* steps */
+  .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+  @media (max-width:860px){ .grid3{grid-template-columns:1fr} }
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:26px}
+  .card h3{margin:10px 0 6px;font-size:1.15rem}
+  .card p{margin:0;color:var(--muted)}
+  .num{display:inline-grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--accent);color:var(--accent-ink);font-weight:700}
+
+  /* use cases */
+  .uses{background:var(--soft)}
+  .uses ul{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(2,1fr);gap:16px}
+  @media (max-width:720px){ .uses ul{grid-template-columns:1fr} }
+  .uses li{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:18px 20px}
+  .uses strong{display:block}
+  .uses span{color:var(--muted)}
+
+  /* pricing */
+  .price{display:flex;flex-direction:column}
+  .price .amount{font-size:2.2rem;font-weight:750;letter-spacing:-.02em;margin:8px 0 2px}
+  .price .per{color:var(--muted);font-size:15px;margin-bottom:16px}
+  .price ul{padding-left:1.1em;margin:0 0 22px;color:var(--muted)}
+  .price .btn{margin-top:auto;text-align:center}
+  .price.featured{border:2px solid var(--accent)}
+  .tag{font-size:13px;font-weight:650;color:var(--accent)}
+  .note{color:var(--muted);font-size:15px;margin-top:18px}
+
+  /* facts */
+  .facts{display:grid;grid-template-columns:repeat(4,1fr);gap:20px}
+  @media (max-width:860px){ .facts{grid-template-columns:repeat(2,1fr)} }
+  .fact b{display:block;font-size:1.05rem}
+  .fact span{color:var(--muted);font-size:15px}
+
+  /* faq */
+  details{border-bottom:1px solid var(--line);padding:16px 0}
+  summary{cursor:pointer;font-weight:620;list-style:none}
+  summary::-webkit-details-marker{display:none}
+  summary::after{content:"+";float:right;color:var(--muted)}
+  details[open] summary::after{content:"–"}
+  details p{color:var(--muted);margin:10px 0 0}
+
+  .cta-band{background:var(--ink);color:var(--bg);border-radius:var(--radius);padding:48px;display:flex;gap:24px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+  .cta-band h2{margin:0}
+  .cta-band p{margin:6px 0 0;opacity:.75}
+
+  footer{border-top:1px solid var(--line);padding:32px 0 48px;color:var(--muted);font-size:14px}
+  footer .wrap{display:flex;gap:24px;flex-wrap:wrap;justify-content:space-between}
+  footer a{color:var(--muted)}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <a class="logo" href="#top" aria-label="Looking Portrait">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="var(--accent)"/><circle cx="11.5" cy="14" r="3.2" fill="#fff"/><circle cx="20.5" cy="14" r="3.2" fill="#fff"/><circle cx="12.6" cy="14.2" r="1.5" fill="#1b1a1f"/><circle cx="21.6" cy="14.2" r="1.5" fill="#1b1a1f"/><path d="M11 21.5c2.8 2.2 7.2 2.2 10 0" stroke="#fff" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg>
+      Looking Portrait
+    </a>
+    <nav>
+      <a href="#so-gehts"><span lang="de">So geht's</span><span lang="en">How it works</span></a>
+      <a href="#preise"><span lang="de">Preise</span><span lang="en">Pricing</span></a>
+      <a href="#faq">FAQ</a>
+      <button class="lang" type="button" id="lang" aria-label="Sprache wechseln / switch language">EN</button>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero">
+    <div class="wrap">
+      <div>
+        <span class="eyebrow"><span lang="de">Neu aus der Schweiz</span><span lang="en">New from Switzerland</span></span>
+        <h1><span lang="de">Porträts, die zurück&shy;schauen.</span><span lang="en">Portraits that look back.</span></h1>
+        <p class="lead">
+          <span lang="de">Aus einem normalen Foto machen wir ein Porträt, das mit Kopf und Augen der Maus folgt. Auf dem Handy folgt es dem Finger. Ihre Team-Seite wird lebendig, ohne Video und ohne schwere Plugins.</span>
+          <span lang="en">We turn a normal photo into a portrait that follows the mouse with its head and eyes. On a phone it follows the finger. Your team page comes alive, without video and without heavy plugins.</span>
+        </p>
+        <div class="actions">
+          <a class="btn" href="#kontakt" data-look-here><span lang="de">Porträt anfragen</span><span lang="en">Request a portrait</span></a>
+          <a class="btn ghost" href="#preise"><span lang="de">Preise ansehen</span><span lang="en">See pricing</span></a>
+        </div>
+      </div>
+      <div class="stage" id="demo">
+        <!-- DEMO: filled by the hero render (see site/demo/README.md) -->
+        <looking-portrait id="demo-portrait" src="demo/portrait.webp" grid="7" eye-x="0.5" eye-y="0.42"
+                          look-at=".hero .btn" alt="Demo-Porträt, das der Maus folgt"></looking-portrait>
+        <span class="hint"><span lang="de">Bewegen Sie die Maus</span><span lang="en">Move your mouse</span></span>
+      </div>
+    </div>
+  </section>
+
+  <section id="so-gehts">
+    <div class="wrap">
+      <h2><span lang="de">So geht's</span><span lang="en">How it works</span></h2>
+      <p class="sub"><span lang="de">Sie schicken Fotos. Wir liefern fertige Porträts und eine Zeile Code. Das ist alles.</span><span lang="en">You send photos. We deliver finished portraits and one line of code. That's it.</span></p>
+      <div class="grid3">
+        <div class="card"><span class="num">1</span>
+          <h3><span lang="de">Foto schicken</span><span lang="en">Send a photo</span></h3>
+          <p><span lang="de">Ein Porträt, Blick in die Kamera, Augen offen. Ein gutes Handyfoto reicht.</span><span lang="en">One portrait, looking at the camera, eyes open. A good phone photo is enough.</span></p></div>
+        <div class="card"><span class="num">2</span>
+          <h3><span lang="de">Wir rechnen</span><span lang="en">We render</span></h3>
+          <p><span lang="de">Eine KI rechnet 49 Blickrichtungen. Wir prüfen jedes Porträt von Hand.</span><span lang="en">An AI renders 49 gaze directions. We check every portrait by hand.</span></p></div>
+        <div class="card"><span class="num">3</span>
+          <h3><span lang="de">Einbauen</span><span lang="en">Embed</span></h3>
+          <p><span lang="de">Ein Bild und ein kleines Script (unter 10 KB). Funktioniert mit WordPress, Webflow, Wix und jeder eigenen Seite.</span><span lang="en">One image and a tiny script (under 10 KB). Works with WordPress, Webflow, Wix and any custom site.</span></p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="uses">
+    <div class="wrap">
+      <h2><span lang="de">Wofür?</span><span lang="en">What for?</span></h2>
+      <p class="sub"><span lang="de">Überall, wo Menschen Ihre Firma zum ersten Mal sehen.</span><span lang="en">Wherever people meet your company for the first time.</span></p>
+      <ul>
+        <li><strong><span lang="de">Team-Seite</span><span lang="en">Team page</span></strong><span lang="de">Das ganze Team schaut den Besucher an. Bleibt im Kopf.</span><span lang="en">The whole team looks at the visitor. People remember it.</span></li>
+        <li><strong><span lang="de">Startseite</span><span lang="en">Homepage hero</span></strong><span lang="de">Das grosse Bild schaut auf Ihren wichtigsten Button.</span><span lang="en">The big image looks at your most important button.</span></li>
+        <li><strong><span lang="de">Über uns und Kontakt</span><span lang="en">About and contact</span></strong><span lang="de">Ein persönliches Gesicht statt eines Kontaktformulars.</span><span lang="en">A personal face instead of a bare contact form.</span></li>
+        <li><strong><span lang="de">Portfolio und Bewerbung</span><span lang="en">Portfolio and CV</span></strong><span lang="de">Für Freelancer, Coaches und Kreative, die auffallen wollen.</span><span lang="en">For freelancers, coaches and creatives who want to stand out.</span></li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="preise">
+    <div class="wrap">
+      <h2><span lang="de">Preise</span><span lang="en">Pricing</span></h2>
+      <p class="sub"><span lang="de">Einmal bezahlen, für immer nutzen. Kein Abo.</span><span lang="en">Pay once, use forever. No subscription.</span></p>
+      <div class="grid3">
+        <div class="card price">
+          <span class="tag"><span lang="de">Einzelporträt</span><span lang="en">Single portrait</span></span>
+          <div class="amount">CHF 49</div>
+          <div class="per"><span lang="de">pro Porträt</span><span lang="en">per portrait</span></div>
+          <ul>
+            <li><span lang="de">Fertiges Porträt (49 Blickrichtungen)</span><span lang="en">Finished portrait (49 gaze directions)</span></li>
+            <li><span lang="de">Einbau-Code zum Kopieren</span><span lang="en">Copy-paste embed code</span></li>
+            <li><span lang="de">Eine Korrektur inklusive</span><span lang="en">One revision included</span></li>
+          </ul>
+          <a class="btn ghost" href="#kontakt"><span lang="de">Anfragen</span><span lang="en">Request</span></a>
+        </div>
+        <div class="card price featured">
+          <span class="tag"><span lang="de">Team-Seite · beliebt</span><span lang="en">Team page · popular</span></span>
+          <div class="amount"><span lang="de">ab</span><span lang="en">from</span> CHF 390</div>
+          <div class="per"><span lang="de">bis 10 Personen, mit Einbau</span><span lang="en">up to 10 people, incl. setup</span></div>
+          <ul>
+            <li><span lang="de">Alle Porträts im gleichen Stil</span><span lang="en">All portraits in one consistent style</span></li>
+            <li><span lang="de">Wir bauen sie in Ihre Seite ein</span><span lang="en">We embed them in your site</span></li>
+            <li><span lang="de">Optimiert für viele Gesichter auf einer Seite</span><span lang="en">Optimised for many faces on one page</span></li>
+            <li><span lang="de">Weitere Personen je CHF 35</span><span lang="en">Extra people CHF 35 each</span></li>
+          </ul>
+          <a class="btn" href="#kontakt" data-look-here><span lang="de">Team-Seite anfragen</span><span lang="en">Request a team page</span></a>
+        </div>
+        <div class="card price">
+          <span class="tag"><span lang="de">Startseite und Spezial</span><span lang="en">Hero and custom</span></span>
+          <div class="amount"><span lang="de">auf Anfrage</span><span lang="en">on request</span></div>
+          <div class="per"><span lang="de">für grosse Bilder und Kampagnen</span><span lang="en">for large images and campaigns</span></div>
+          <ul>
+            <li><span lang="de">Ganzes Bild bleibt scharf, nur der Kopf bewegt sich</span><span lang="en">The whole image stays sharp, only the head moves</span></li>
+            <li><span lang="de">Blick zum Button, Blinzeln, Lächeln</span><span lang="en">Looks at your button, blinks, smiles</span></li>
+          </ul>
+          <a class="btn ghost" href="#kontakt"><span lang="de">Projekt besprechen</span><span lang="en">Discuss a project</span></a>
+        </div>
+      </div>
+      <p class="note"><span lang="de">Alle Preise exkl. MWST.</span><span lang="en">All prices excl. VAT.</span></p>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap facts">
+      <div class="fact"><b><span lang="de">Leicht</span><span lang="en">Lightweight</span></b><span><span lang="de">Ein Bild plus ein Script unter 10 KB. Kein Video.</span><span lang="en">One image plus a script under 10 KB. No video.</span></span></div>
+      <div class="fact"><b><span lang="de">Ohne Tracking</span><span lang="en">No tracking</span></b><span><span lang="de">Keine Cookies, keine Kamera, keine Daten an Dritte.</span><span lang="en">No cookies, no camera, no data sent to anyone.</span></span></div>
+      <div class="fact"><b><span lang="de">Für alle</span><span lang="en">Accessible</span></b><span><span lang="de">Alt-Text für Screenreader. Ruhig, wenn das System «weniger Bewegung» will.</span><span lang="en">Alt text for screen readers. Stays still when the system asks for reduced motion.</span></span></div>
+      <div class="fact"><b><span lang="de">Handy</span><span lang="en">Mobile</span></b><span><span lang="de">Folgt dem Finger auf Handy und Tablet.</span><span lang="en">Follows the finger on phones and tablets.</span></span></div>
+    </div>
+  </section>
+
+  <section id="faq">
+    <div class="wrap">
+      <h2>FAQ</h2>
+      <details><summary><span lang="de">Welche Fotos eignen sich?</span><span lang="en">Which photos work?</span></summary>
+        <p><span lang="de">Gesicht gerade zur Kamera, Augen offen und gut sichtbar, keine Hand oder Haare vor dem Gesicht. Ein ruhiger Hintergrund sieht am besten aus. Brillen gehen meistens.</span><span lang="en">Face straight to the camera, eyes open and clearly visible, no hand or hair in front of the face. A calm background looks best. Glasses usually work.</span></p></details>
+      <details><summary><span lang="de">Wie lange dauert es?</span><span lang="en">How long does it take?</span></summary>
+        <p><span lang="de">Einzelporträts in der Regel innert 2 Arbeitstagen. Team-Seiten nach Absprache.</span><span lang="en">Single portraits usually within 2 working days. Team pages by arrangement.</span></p></details>
+      <details><summary><span lang="de">Wem gehören die Bilder?</span><span lang="en">Who owns the images?</span></summary>
+        <p><span lang="de">Ihnen. Sie dürfen die fertigen Porträts auf allen Ihren Seiten nutzen. Ihre Fotos verwenden wir nur für Ihren Auftrag und löschen sie danach.</span><span lang="en">You do. You may use the finished portraits on all your sites. We use your photos only for your order and delete them afterwards.</span></p></details>
+      <details><summary><span lang="de">Brauche ich ein Plugin oder einen Server?</span><span lang="en">Do I need a plugin or a server?</span></summary>
+        <p><span lang="de">Nein. Sie laden ein Bild und eine kleine JavaScript-Datei hoch und fügen eine Zeile HTML ein. Bei der Team-Seite machen wir das für Sie.</span><span lang="en">No. You upload one image and one small JavaScript file and paste one line of HTML. For team pages we do it for you.</span></p></details>
+      <details><summary><span lang="de">Ist das ein Deepfake?</span><span lang="en">Is this a deepfake?</span></summary>
+        <p><span lang="de">Nein. Die Person sagt und tut nichts Neues. Nur Kopf und Augen drehen sich leicht. Wir rechnen nur Fotos, für die Sie die Zustimmung der abgebildeten Person haben.</span><span lang="en">No. The person does not say or do anything new. Only the head and eyes turn slightly. We only process photos for which you have the consent of the person shown.</span></p></details>
+    </div>
+  </section>
+
+  <section id="kontakt">
+    <div class="wrap">
+      <div class="cta-band">
+        <div>
+          <h2><span lang="de">Bereit für ein Porträt, das zurückschaut?</span><span lang="en">Ready for a portrait that looks back?</span></h2>
+          <p><span lang="de">Schicken Sie uns ein Foto. Wir melden uns innert eines Arbeitstags.</span><span lang="en">Send us a photo. We reply within one working day.</span></p>
+        </div>
+        <a class="btn" href="mailto:hallo@lookingportrait.ch?subject=Looking%20Portrait%20Anfrage" data-look-here>hallo@lookingportrait.ch</a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div>© 2026 Looking Portrait · <a href="impressum.html"><span lang="de">Impressum und Datenschutz</span><span lang="en">Legal notice and privacy</span></a></div>
+    <div><span lang="de">Technik:</span><span lang="en">Built with</span> <a href="https://github.com/KwaiVGI/LivePortrait" rel="noopener">LivePortrait</a> (MIT, © Kuaishou Visual Generation and Interaction Center) · <a href="https://ai.google.dev/edge/mediapipe" rel="noopener">MediaPipe</a> (Apache-2.0)</div>
+  </div>
+</footer>
+
+<script>
+(() => {
+  const root = document.documentElement, btn = document.getElementById("lang");
+  const set = (l) => { root.dataset.lang = l; root.lang = l; btn.textContent = l === "de" ? "EN" : "DE"; try { localStorage.setItem("lp-lang", l); } catch (e) {} };
+  let start = "de";
+  try { start = localStorage.getItem("lp-lang") || ((navigator.language || "de").startsWith("de") || location.hostname.endsWith(".ch") ? "de" : "en"); } catch (e) {}
+  set(start);
+  btn.addEventListener("click", () => set(root.dataset.lang === "de" ? "en" : "de"));
+})();
+</script>
+<script src="assets/looking-portrait.js" defer></script>
+</body>
+</html>
