@@ -44,9 +44,17 @@ Dann das volle Raster:
 python generate.py fotos/anna.jpg --name anna --alt "Porträt von Anna Muster"
 ```
 
-**Dauer pro Bild:** ca. 13 s auf einem normalen Prozessor, unter 1 s mit NVIDIA-GPU,
-wenige Sekunden auf einem Mac mit Apple-Chip (`--device mps`).
-49 Bilder auf dem Prozessor: ca. 11 Minuten.
+**Dauer:** pro Kopfhaltung rechnet er 3 Bilder (offen, Augen zu, Lächeln).
+Auf einem Prozessor mit 4 Kernen ca. 13 s pro Haltung, also ca. 11 Minuten für 7 × 7.
+Mit NVIDIA-GPU unter 1 s, auf einem Mac mit Apple-Chip wenige Sekunden (`--device mps`).
+Ohne Blinzeln und Lächeln (`--no-blink --smile 0`) geht es 3× schneller.
+
+### Schärfe
+
+Die KI rechnet mit 512 Pixeln. Darum wird das Gesicht weich. Der Generator holt die feinen Details
+(Haut, Wimpern, Strick) aus dem Foto zurück: Er misst, wohin sich jeder Punkt bewegt, und schiebt
+die Details aus dem Foto mit. Wo das nicht passt (z. B. Augenlider), lässt er es weg, damit keine
+doppelten Augen entstehen. Ausschalten mit `--no-detail`.
 
 **Abbruch?** Einfach den gleichen Befehl nochmal starten. Fertige Bilder bleiben in `work/<name>/`.
 Ändert sich eine Einstellung, rechnet er alles neu.
@@ -79,7 +87,11 @@ Der Export enthält dann zusätzlich `<name>-poster.webp` (das ganze Foto). Eine
 | `--max-side` | `2400` | mit `--full`: Foto auf diese längste Seite verkleinern |
 | `--quality` | `80` | WebP-Qualität 1–100 |
 | `--yaw` | `16` | max. Kopfdrehung links/rechts in Grad |
-| `--pitch` | `12` | max. Kopfneigung oben/unten in Grad |
+| `--pitch` | `10` | max. Kopfneigung nach unten in Grad |
+| `--pitch-up` | `7` | max. Kopfneigung nach oben in Grad. Mehr gibt oft eine doppelte Kinn-Linie |
+| `--smile` | `1.0` | Stärke vom Lächeln (für Hover). `0` = keine Lächel-Bilder |
+| `--no-blink` | – | keine Bilder mit geschlossenen Augen |
+| `--no-detail` | – | Details nicht aus dem Foto zurückholen (schneller, weicher) |
 | `--eye-x` / `--eye-y` | `14` / `9` | wie weit die Augen mitgehen |
 | `--zoom` | `2.6` | Ausschnitt im Verhältnis zum Gesicht. Grösser = mehr Schultern |
 | `--shift-y` | `-0.12` | Ausschnitt nach oben (−) oder unten (+) schieben |
@@ -95,6 +107,8 @@ Mehr als ca. 20° Drehung sieht meistens unecht aus.
 | Datei | Wofür |
 |---|---|
 | `<name>.webp` | alle Bilder in einem Bild (Sprite). Bei 7 × 7 und 720 px ca. 1 MB |
+| `<name>-blink.webp` | nur die Augen, geschlossen (klein) |
+| `<name>-smile.webp` | alle Bilder mit Lächeln |
 | `looking-portrait.js` | das Script (ca. 6 KB, keine Abhängigkeiten) |
 | `index.html` | Demo-Seite, nutzt die zwei Dateien daneben |
 | `standalone.html` | alles in einer Datei. Zum schnellen Testen oder Verschicken |
@@ -138,6 +152,9 @@ Nutzt du das Porträt auf mehreren Seiten: `looking-portrait.js` einmal global l
 | `look-at` | – | CSS-Selektor. Ruht die Maus, schaut das Gesicht dorthin (z. B. `.cta`) |
 | `reach` | `0.45` | wie weit die Maus weg muss für die volle Drehung (Anteil vom Bildschirm) |
 | `ease` | `0.12` | Tempo: `0.05` = träge, `1` = sofort |
+| `morph` | `fade` | Bildwechsel. `fade` = kurz überblenden (keine doppelten Augen), `mix` = immer 4 Bilder mischen (weicher, aber doppelte Augen), `snap` = hart |
+| `blink` / `blink-box` | – | Augen-Streifen zum Blinzeln. Setzt der Export |
+| `smile` | – | Lächel-Bilder. Das Gesicht lächelt, solange ein `data-look-here`-Element (Button) unter der Maus ist. Setzt der Export |
 
 ### Verhalten
 
@@ -145,6 +162,10 @@ Nutzt du das Porträt auf mehreren Seiten: `looking-portrait.js` einmal global l
 - Der Kopf dreht sich in die echte Richtung zur Maus, auch schräg. Je weiter weg, desto mehr Drehung, mit weichem Ende.
 - Ohne Maus-Bewegung dreht der Kopf nach 4 s langsam zur Mitte zurück (oder zu `look-at`).
 - Ein Element mit `data-look-here` (z. B. ein Button) zieht beim Hover oder Fokus den Blick von allen Porträts an.
+  Mit Lächel-Bildern lächelt das Gesicht dabei.
+- Alle 2,5 bis 7 Sekunden blinzelt das Gesicht (manchmal zweimal kurz hintereinander).
+- Blinzel- und Lächel-Bilder laden erst nach dem Hauptbild.
+- Bei «Bewegung reduzieren» im System: kein Blinzeln, keine Überblendung.
 - Viele Porträts auf einer Seite: ein gemeinsamer Animations-Loop, Bilder laden erst kurz bevor sie sichtbar werden.
   Für kleine Karten `--size 240` nehmen (ca. 170 KB pro Gesicht). Test: 36 Gesichter laufen mit 60 Bildern/s.
 - Ausserhalb vom Bildschirm rechnet es nichts (spart Akku).

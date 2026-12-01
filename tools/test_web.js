@@ -1,15 +1,16 @@
 #!/usr/bin/env node
 /*
  * Browser test for web/looking-portrait.js, with a fake export (tools/fake_export.py).
- * Each frame has a color code: red = row, green = column. The test moves the mouse and
+ * Each frame has a color code: red = row, green = column, blue = kind (200 open, 0 blink, 100 smile). The test moves the mouse and
  * reads the color back, so it knows which frame is shown.
  *
- *   node tools/test_web.js dist-test/hero/index.html
+ *   python tools/fake_export.py photo.jpg --full
+ *   node tools/test_web.js dist-test/fake/standalone.html
  */
 const { chromium } = require("playwright");
 const path = require("path");
 
-const page_ = process.argv[2] || "dist-test/hero/index.html";
+const page_ = process.argv[2] || "dist-test/fake/standalone.html";
 const decode = ([r, g]) => ({ row: (r - 40) / 25, col: (g - 40) / 25 });
 let fails = 0;
 const check = (name, ok, info) => { console.log(`${ok ? "ok  " : "FAIL"}  ${name}  ${info}`); if (!ok) fails++; };
@@ -60,6 +61,31 @@ const check = (name, ok, info) => { console.log(`${ok ? "ok  " : "FAIL"}  ${name
   await page.waitForTimeout(150);
   f = decode(await read());
   check("hover on data-look-here button (bottom left) -> looks down-left", f.col < 3 && f.row > 3, JSON.stringify(f));
+  await page.waitForTimeout(400);
+  let px = await read();
+  check("hover on the button -> smile frame", Math.abs(px[2] - 100) < 12, `blue=${px[2]}`);
+  await page.mouse.move(eye.x + 1, eye.y + 1);
+  await page.waitForTimeout(700);
+  px = await read();
+  check("mouse away from the button -> smile goes away", Math.abs(px[2] - 200) < 12, `blue=${px[2]}`);
+
+  // blink: start one now and read during it
+  await page.evaluate(() => { const el = document.querySelector("looking-portrait"); el.blinkT0 = performance.now(); });
+  await page.mouse.move(eye.x, eye.y);
+  px = await read();
+  check("blink -> eye strip shown", px[2] < 30, `blue=${px[2]}`);
+  await page.waitForTimeout(300);
+  px = await read();
+  check("after the blink -> eyes open again", Math.abs(px[2] - 200) < 12, `blue=${px[2]}`);
+
+  // fade mode: half way between two frames there is no blend once the fade is over
+  const half = await page.evaluate(() => {
+    const el = document.querySelector("looking-portrait");
+    el.draw(1 / 6, 0, performance.now() - 1000); // x = 1/6 is column 3.5, between two frames
+    const c = el.shadowRoot.querySelector("canvas");
+    return [...c.getContext("2d").getImageData(c.width >> 1, c.height >> 1, 1, 1).data];
+  });
+  check("between two frames -> one clean frame (no ghost)", Math.abs(decode(half).col - Math.round(decode(half).col)) < 0.1, JSON.stringify(decode(half)));
 
   // look-at: idle mouse -> looks at the selector target
   await page.mouse.move(eye.x, eye.y);

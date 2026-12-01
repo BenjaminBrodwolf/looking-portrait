@@ -7,8 +7,9 @@
 <!--
   Test page: hero with text on the left and a looking portrait on the full photo.
   1) python generate.py fotos/hero.webp --full --name hero
-  2) copy dist/hero/hero.webp and dist/hero/hero-poster.webp next to this file
-  3) copy the attributes (ratio, patch, eye-x, eye-y) from dist/hero/index.html into the tag below
+  2) copy dist/hero/*.webp (hero, hero-poster, hero-blink, hero-smile) next to this file
+  3) copy the attributes (ratio, patch, eye-x, eye-y, blink-box) from dist/hero/index.html into the tag below
+  The values below are from the real availabill.ch hero photo (1920 x 1280).
 -->
 <style>
   :root{--ink:#1d1630;--muted:#4b4362;--accent:#5b3fd1;--bg:#efeaf7}
@@ -26,7 +27,8 @@
 <body>
 <section class="hero">
   <looking-portrait src="hero.webp" poster="hero-poster.webp" grid="7"
-                    ratio="1920/1280" patch="0.40781 0 0.52969 0.81172" eye-x="0.6563" eye-y="0.3252"
+                    blink="hero-blink.webp" blink-box="16 37 577 438" smile="hero-smile.webp"
+                    ratio="1920/1280" patch="0.50052 0.11484 0.32448 0.48594" eye-x="0.6563" eye-y="0.3252"
                     look-at=".cta" alt="Frau mit lila Mütze"></looking-portrait>
   <div class="copy">
     <h1>Kauf auf Rechnung, das ist die Schweizer Zahlkultur.</h1>

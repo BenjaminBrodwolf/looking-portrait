@@ -17,15 +17,53 @@ def frame_size(frames_dir: Path, max_side: int) -> tuple[int, int]:
     return max(1, round(w * f)), max(1, round(h * f))
 
 
-def sprite(frames_dir: Path, grid: int, w: int, h: int, quality: int) -> bytes:
+def sprite(frames_dir: Path, grid: int, w: int, h: int, quality: int, kind: str = "") -> bytes:
+    """All frames of one kind in one image. kind "" = the normal frames, "smile_" = smile frames."""
     sheet = Image.new("RGB", (grid * w, grid * h))
     for r in range(grid):
         for c in range(grid):
-            im = Image.open(frames_dir / f"{r}_{c}.png").convert("RGB")
+            im = Image.open(frames_dir / f"{kind}{r}_{c}.png").convert("RGB")
             if im.size != (w, h):
                 im = im.resize((w, h), Image.LANCZOS)
             sheet.paste(im, (c * w, r * h))
     return webp(sheet, quality)
+
+
+def blink_sprite(frames_dir: Path, grid: int, w: int, h: int, box, quality: int, scale: float = 0.5) -> bytes:
+    """
+    Eye strips with closed eyes, at half size, with transparency: only the eyes are visible,
+    so the browser lays the strip over the open frame. A blink is short, half size is enough.
+    """
+    import numpy as np
+    bx, by, bw, bh = box
+    sw, sh = max(1, round(bw * scale)), max(1, round(bh * scale))
+    sheet = Image.new("RGBA", (grid * sw, grid * sh), (0, 0, 0, 0))
+    for r in range(grid):
+        for c in range(grid):
+            im = Image.open(frames_dir / f"blink_{r}_{c}.png").convert("RGB")
+            a = Image.fromarray(np.load(frames_dir / f"blink_alpha_{r}_{c}.npy"))
+            im.putalpha(a.resize(im.size, Image.BILINEAR))
+            if im.size != (w, h):
+                im = im.resize((w, h), Image.LANCZOS)
+            sheet.paste(im.crop((bx, by, bx + bw, by + bh)).resize((sw, sh), Image.LANCZOS), (c * sw, r * sh))
+    return webp(sheet, quality)
+
+
+def blink_box(frames_dir: Path, grid: int, w: int, h: int, pad: int = 4):
+    """Smallest box (in export pixels) that holds the eye change of every blink frame."""
+    import numpy as np
+    m = None
+    for r in range(grid):
+        for c in range(grid):
+            a = np.load(frames_dir / f"blink_alpha_{r}_{c}.npy") > 3
+            m = a if m is None else (m | a)
+    ys, xs = np.nonzero(m)
+    if not len(xs):
+        return None
+    fx, fy = w / m.shape[1], h / m.shape[0]
+    x0, y0 = max(0, int(xs.min() * fx) - pad), max(0, int(ys.min() * fy) - pad)
+    x1, y1 = min(w, int((xs.max() + 1) * fx) + pad + 1), min(h, int((ys.max() + 1) * fy) + pad + 1)
+    return x0, y0, x1 - x0, y1 - y0
 
 
 def webp(im: Image.Image, quality: int) -> bytes:
@@ -34,8 +72,11 @@ def webp(im: Image.Image, quality: int) -> bytes:
     return buf.getvalue()
 
 
-def tag(src: str, grid: int, alt: str, layout: dict, poster: str | None = None, style: str = "") -> str:
+def tag(src: str, grid: int, alt: str, layout: dict, poster: str | None = None, style: str = "",
+        extras: dict | None = None) -> str:
     a = [f'src="{html.escape(src)}"', f'grid="{grid}"']
+    for k, v in (extras or {}).items():
+        a.append(f'{k}="{html.escape(v)}"')
     if poster:
         rw, rh = layout["ratio"]
         a += [f'poster="{html.escape(poster)}"', f'ratio="{rw}/{rh}"',
@@ -89,6 +130,22 @@ def export(frames_dir: Path, out_dir: Path, name: str, grid: int, size: int, qua
     (out_dir / sprite_name).write_bytes(data)
     (out_dir / "looking-portrait.js").write_text(js, encoding="utf-8")
 
+    # extras: eye strip for blinking, smile frames for hover. Loaded by the browser after the main sprite.
+    extra = {}  # attribute -> (file name, bytes) or plain value
+    if (frames_dir / "blink_0_0.png").exists():
+        box = blink_box(frames_dir, grid, w, h)
+        if box:
+            extra["blink"] = (f"{name}-blink.webp", blink_sprite(frames_dir, grid, w, h, box, quality))
+            extra["blink-box"] = " ".join(map(str, box))
+    if (frames_dir / "smile_0_0.png").exists():
+        extra["smile"] = (f"{name}-smile.webp", sprite(frames_dir, grid, w, h, quality, "smile_"))
+    for v in extra.values():
+        if isinstance(v, tuple):
+            (out_dir / v[0]).write_bytes(v[1])
+
+    def extras(prefix="", inline=False):
+        return {k: (uri(v[1]) if inline else prefix + v[0]) if isinstance(v, tuple) else v for k, v in extra.items()}
+
     poster_png = frames_dir / "poster.png"
     poster_name = poster_data = None
     if poster_png.exists():  # hero mode: the full photo behind the moving head
@@ -101,26 +158,28 @@ def export(frames_dir: Path, out_dir: Path, name: str, grid: int, size: int, qua
 
     # 1) demo page next to the files
     (out_dir / "index.html").write_text(
-        PAGE.format(title=html.escape(alt or name), tag=tag(sprite_name, grid, alt, layout, poster_name),
+        PAGE.format(title=html.escape(alt or name), tag=tag(sprite_name, grid, alt, layout, poster_name, extras=extras()),
                     script='<script src="looking-portrait.js" defer></script>'), encoding="utf-8")
 
     # 2) one single file, everything inlined (for quick sharing / testing)
     (out_dir / "standalone.html").write_text(
         PAGE.format(title=html.escape(alt or name),
-                    tag=tag(uri(data), grid, alt, layout, poster_data and uri(poster_data)),
+                    tag=tag(uri(data), grid, alt, layout, poster_data and uri(poster_data), extras=extras(inline=True)),
                     script=f"<script>\n{inline_js}\n</script>"), encoding="utf-8")
 
     # 3) snippet for a CMS code block (WordPress / Bricks / Webflow …): only the images must be uploaded
-    files = sprite_name + (f" and {poster_name}" if poster_name else "")
+    files = ", ".join([sprite_name] + ([poster_name] if poster_name else []) +
+                      [v[0] for v in extra.values() if isinstance(v, tuple)])
     snippet = (
         f"<!-- looking-portrait: 1) upload {files}  2) put their URLs in src/poster  3) set the size with CSS -->\n"
         + tag("IMAGE-URL/" + sprite_name, grid, alt, layout, poster_name and "IMAGE-URL/" + poster_name,
-              style="width:100%" if poster_name else "width:100%;max-width:480px")
+              style="width:100%" if poster_name else "width:100%;max-width:480px", extras=extras("IMAGE-URL/"))
         + f"\n<script>\n{inline_js}\n</script>\n"
     )
     (out_dir / "embed.html").write_text(snippet, encoding="utf-8")
 
     manifest = {"name": name, "sprite": sprite_name, "poster": poster_name, "grid": grid, "frame_size": [w, h],
-                "bytes": len(data), **layout, **meta}
+                "bytes": len(data), "extras": {k: v[0] if isinstance(v, tuple) else v for k, v in extra.items()},
+                "extra_bytes": sum(len(v[1]) for v in extra.values() if isinstance(v, tuple)), **layout, **meta}
     (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     return manifest
