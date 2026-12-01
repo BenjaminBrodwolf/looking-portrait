@@ -50,6 +50,15 @@ class Renderer:
         self.mask = prepare_paste_back(cfg.mask_crop, self.M_c2o, dsize=(img_rgb.shape[1], img_rgb.shape[0]))
         self.R_s = get_rotation_matrix(self.info["pitch"], self.info["yaw"], self.info["roll"])
 
+    def patch_box(self, pad: int = 8):
+        """(x, y, w, h) of the area the head animation can change; everything outside stays the photo."""
+        m = self.mask if self.mask.ndim == 2 else self.mask[..., 0]
+        ys, xs = np.nonzero(m > 1e-3)
+        H, W = m.shape
+        x0, y0 = max(0, xs.min() - pad), max(0, ys.min() - pad)
+        x1, y1 = min(W, xs.max() + 1 + pad), min(H, ys.max() + 1 + pad)
+        return int(x0), int(y0), int(x1 - x0), int(y1 - y0)
+
     @staticmethod
     def _eyes(d, ex, ey):
         # eyeball offsets, same formulas as LivePortrait's retargeting UI

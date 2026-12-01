@@ -1,0 +1,88 @@
+#!/usr/bin/env node
+/*
+ * Browser test for web/looking-portrait.js, with a fake export (tools/fake_export.py).
+ * Each frame has a color code: red = row, green = column. The test moves the mouse and
+ * reads the color back, so it knows which frame is shown.
+ *
+ *   node tools/test_web.js dist-test/hero/index.html
+ */
+const { chromium } = require("playwright");
+const path = require("path");
+
+const page_ = process.argv[2] || "dist-test/hero/index.html";
+const decode = ([r, g]) => ({ row: (r - 40) / 25, col: (g - 40) / 25 });
+let fails = 0;
+const check = (name, ok, info) => { console.log(`${ok ? "ok  " : "FAIL"}  ${name}  ${info}`); if (!ok) fails++; };
+
+(async () => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  await page.goto("file://" + path.resolve(page_));
+  await page.waitForSelector("looking-portrait[data-ready]");
+  await page.evaluate(() => { document.querySelector("looking-portrait").setAttribute("ease", "1"); });
+
+  const eye = await page.evaluate(() => {
+    const el = document.querySelector("looking-portrait"), r = el.getBoundingClientRect();
+    return { x: r.left + r.width * +el.getAttribute("eye-x"), y: r.top + r.height * +el.getAttribute("eye-y") };
+  });
+  const read = () => page.evaluate(() => {
+    const c = document.querySelector("looking-portrait").shadowRoot.querySelector("canvas");
+    const d = c.getContext("2d").getImageData(c.width >> 1, c.height >> 1, 1, 1).data;
+    return [d[0], d[1], d[2]];
+  });
+  const clampX = (v) => Math.max(1, Math.min(1439, v)), clampY = (v) => Math.max(1, Math.min(899, v));
+  const at = async (dx, dy) => { await page.mouse.move(clampX(eye.x + dx), clampY(eye.y + dy), { steps: 2 }); await page.waitForTimeout(120); return decode(await read()); };
+  const near = (v, t) => Math.abs(v - t) < 0.6;
+
+  let f = await at(0, 0);
+  check("mouse on the eyes -> center frame", near(f.row, 3) && near(f.col, 3), JSON.stringify(f));
+  f = await at(2000, 0);
+  check("right screen edge -> last column, middle row", f.col > 5.4 && near(f.row, 3), JSON.stringify(f));
+  f = await at(-2000, 0);
+  check("left screen edge -> first column", f.col < 0.6 && near(f.row, 3), JSON.stringify(f));
+  f = await at(0, 2000);
+  check("bottom screen edge -> lower rows", f.row > 4 && near(f.col, 3), JSON.stringify(f));
+  f = await at(0, -2000);
+  check("top screen edge -> upper rows", f.row < 2.5 && near(f.col, 3), JSON.stringify(f));
+  f = await at(150, 150);
+  check("diagonal down-right -> same turn on both axes", f.row > 3 && f.col > 3 && Math.abs((f.row - 3) - (f.col - 3)) < 0.6, JSON.stringify(f));
+  const a = await at(100, 0), b = await at(300, 0);
+  check("further away -> more turn", b.col > a.col && a.col > 3, `${a.col} < ${b.col}`);
+
+  // data-look-here: hovering a button pulls the gaze to it
+  await page.evaluate(() => {
+    const b = document.createElement("button");
+    b.textContent = "Jetzt kaufen"; b.setAttribute("data-look-here", "");
+    b.style.cssText = "position:fixed;left:20px;bottom:20px;padding:12px";
+    document.body.append(b);
+  });
+  await page.hover("button");
+  await page.waitForTimeout(150);
+  f = decode(await read());
+  check("hover on data-look-here button (bottom left) -> looks down-left", f.col < 3 && f.row > 3, JSON.stringify(f));
+
+  // look-at: idle mouse -> looks at the selector target
+  await page.mouse.move(eye.x, eye.y);
+  await page.evaluate(() => {
+    const el = document.querySelector("looking-portrait");
+    el.setAttribute("look-at", "button");
+    document.querySelector("button").removeAttribute("data-look-here");
+  });
+  await page.waitForTimeout(4600);
+  f = decode(await read());
+  check("idle mouse + look-at -> looks at the button", f.col < 3 && f.row > 3, JSON.stringify(f));
+
+  // mouse leaves the window -> head goes back to the middle (without look-at)
+  await page.evaluate(() => document.querySelector("looking-portrait").removeAttribute("look-at"));
+  await page.mouse.move(eye.x + 300, eye.y);
+  await page.waitForTimeout(150);
+  await page.mouse.move(-50, eye.y);
+  await page.dispatchEvent("html", "mouseout", { relatedTarget: null });
+  await page.waitForTimeout(2500);
+  f = decode(await read());
+  check("mouse leaves the window -> back to the middle", near(f.row, 3) && near(f.col, 3), JSON.stringify(f));
+
+  await browser.close();
+  console.log(fails ? `\n${fails} check(s) failed` : "\nall checks ok");
+  process.exit(fails ? 1 : 0);
+})();

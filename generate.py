@@ -5,6 +5,7 @@ Make a "head follows the mouse" portrait from one photo.
   python generate.py foto.jpg                 # -> dist/foto/
   python generate.py foto.jpg --name anna --grid 9 --alt "Anna Muster"
   python generate.py foto.jpg --preview       # quick 3x3 check first
+  python generate.py hero.jpg --full          # whole photo (hero), only the head moves
 
 Frames are cached in work/<name>/. If the run stops, start it again: it continues.
 """
@@ -40,13 +41,27 @@ def square_crop(img, lmk, zoom, shift_y, work_px):
     return cv2.resize(sq, (work_px, work_px), interpolation=cv2.INTER_AREA if side > work_px else cv2.INTER_CUBIC)
 
 
+def fit(img, longest):
+    """Scale down so the longest side is at most `longest` (never up)."""
+    h, w = img.shape[:2]
+    f = longest / max(h, w)
+    return img if f >= 1 else cv2.resize(img, (round(w * f), round(h * f)), interpolation=cv2.INTER_AREA)
+
+
+def eye_point(lmk, shape):
+    """Middle between the irises, as shares of the image (0..1)."""
+    from lookingportrait.face import IRIS_A, IRIS_B
+    x, y = (lmk[IRIS_A] + lmk[IRIS_B]) / 2
+    return round(float(x) / shape[1], 4), round(float(y) / shape[0], 4)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("photo", type=Path, help="portrait photo (jpg/png/webp), face looking at the camera")
     p.add_argument("--name", help="output name (default: file name)")
     p.add_argument("--alt", default="", help="text for screen readers, e.g. 'Portrait von Anna'")
     p.add_argument("--grid", type=int, default=7, help="frames per row/column (7 = 49 frames)")
-    p.add_argument("--size", type=int, default=720, help="pixel size of one frame in the export")
+    p.add_argument("--size", type=int, default=720, help="max pixel size (longest side) of one frame in the export; frames are never scaled up")
     p.add_argument("--quality", type=int, default=80, help="WebP quality 1-100")
     p.add_argument("--yaw", type=float, default=16, help="max head turn left/right in degrees")
     p.add_argument("--pitch", type=float, default=12, help="max head tilt up/down in degrees")
@@ -59,6 +74,9 @@ def main():
     p.add_argument("--work", type=Path, default=Path("work"))
     p.add_argument("--fresh", action="store_true", help="ignore cached frames")
     p.add_argument("--preview", action="store_true", help="quick 3x3 grid to check crop and direction")
+    p.add_argument("--full", action="store_true",
+                   help="keep the whole photo (hero image): only the head area is animated, the rest stays sharp")
+    p.add_argument("--max-side", type=int, default=2400, help="--full: scale the photo down to this longest side")
     a = p.parse_args()
 
     if a.preview:
@@ -75,12 +93,12 @@ def main():
     img = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
     try:
         lmk = landmarks(img)
-        work_img = square_crop(img, lmk, a.zoom, a.shift_y, 1024)
+        work_img = fit(img, a.max_side) if a.full else square_crop(img, lmk, a.zoom, a.shift_y, 1024)
         lmk = landmarks(work_img)
     except NoFaceError as e:
         sys.exit(str(e))
 
-    settings = {k: getattr(a, k) for k in ("grid", "yaw", "pitch", "eye_x", "eye_y", "zoom", "shift_y")}
+    settings = {k: getattr(a, k) for k in ("grid", "yaw", "pitch", "eye_x", "eye_y", "zoom", "shift_y", "full", "max_side")}
     settings["photo"] = str(a.photo.resolve())
     frames = a.work / name
     frames.mkdir(parents=True, exist_ok=True)
@@ -93,20 +111,33 @@ def main():
 
     from lookingportrait.render import Renderer  # heavy import, only now
     r = Renderer(work_img, lmk, a.device)
+    H, W = work_img.shape[:2]
+    if a.full:
+        bx, by, bw, bh = r.patch_box()
+        cv2.imwrite(str(frames / "poster.png"), cv2.cvtColor(work_img, cv2.COLOR_RGB2BGR))
+    else:
+        bx, by, bw, bh = 0, 0, W, H
+    ex, ey = eye_point(lmk, work_img.shape)
+    layout = {
+        "eye": [ex, ey],
+        "ratio": [W, H],
+        "patch": [round(bx / W, 5), round(by / H, 5), round(bw / W, 5), round(bh / H, 5)],
+        "patch_px": [bx, by, bw, bh],
+    }
     n = a.grid
     todo = [(i, j) for i in range(n) for j in range(n) if not (frames / f"{i}_{j}.png").exists()]
     print(f"{name}: {n}x{n} frames on {r.device}, {len(todo)} to render", flush=True)
     t0 = time.time()
     for k, (i, j) in enumerate(todo, 1):
         look_x, look_y = j / (n - 1) * 2 - 1, i / (n - 1) * 2 - 1
-        out = r.render(look_x, look_y, a.yaw, a.pitch, a.eye_x, a.eye_y)
+        out = r.render(look_x, look_y, a.yaw, a.pitch, a.eye_x, a.eye_y)[by:by + bh, bx:bx + bw]
         tmp = frames / f"{i}_{j}.tmp.png"
         cv2.imwrite(str(tmp), cv2.cvtColor(out, cv2.COLOR_RGB2BGR))
         tmp.replace(frames / f"{i}_{j}.png")  # atomic: a stopped run never leaves a broken frame
         left = (time.time() - t0) / k * (len(todo) - k)
         print(f"  [{k}/{len(todo)}] {i}_{j}  ~{left:.0f}s left", flush=True)
 
-    m = export(frames, a.out / name, name, n, a.size, a.quality, a.alt, {"settings": settings})
+    m = export(frames, a.out / name, name, n, a.size, a.quality, a.alt, layout, {"settings": settings})
     print(f"\nDone: {a.out / name}/  ({m['bytes'] / 1e6:.1f} MB sprite)")
     print(f"  open {a.out / name}/standalone.html to test")
 

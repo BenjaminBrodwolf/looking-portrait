@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hero-Test</title>
+<!--
+  Test page: hero with text on the left and a looking portrait on the full photo.
+  1) python generate.py fotos/hero.webp --full --name hero
+  2) copy dist/hero/hero.webp and dist/hero/hero-poster.webp next to this file
+  3) copy the attributes (ratio, patch, eye-x, eye-y) from dist/hero/index.html into the tag below
+-->
+<style>
+  :root{--ink:#1d1630;--muted:#4b4362;--accent:#5b3fd1;--bg:#efeaf7}
+  *{box-sizing:border-box} body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:var(--ink);background:var(--bg)}
+  .hero{position:relative;overflow:hidden}
+  .hero looking-portrait{width:100%}
+  .copy{position:absolute;left:5%;top:50%;transform:translateY(-50%);max-width:min(40%,520px)}
+  h1{font-size:clamp(1.6rem,3.4vw,3.2rem);line-height:1.1;margin:0 0 1rem}
+  p{font-size:clamp(1rem,1.3vw,1.25rem);color:var(--muted);margin:0 0 1.5rem}
+  .cta{display:inline-block;background:var(--accent);color:#fff;text-decoration:none;padding:.9em 1.6em;border-radius:999px;font-weight:600}
+  .cta:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+  @media (max-width:700px){ .copy{position:static;transform:none;max-width:none;padding:1.5rem 16px} }
+</style>
+</head>
+<body>
+<section class="hero">
+  <looking-portrait src="hero.webp" poster="hero-poster.webp" grid="7"
+                    ratio="1920/1280" patch="0.40781 0 0.52969 0.81172" eye-x="0.6563" eye-y="0.3252"
+                    look-at=".cta" alt="Frau mit lila Mütze"></looking-portrait>
+  <div class="copy">
+    <h1>Kauf auf Rechnung, das ist die Schweizer Zahlkultur.</h1>
+    <p>Sicher und flexibel bezahlen.</p>
+    <a class="cta" href="#" data-look-here>Jetzt entdecken</a>
+  </div>
+</section>
+<script src="../web/looking-portrait.js" defer></script>
+</body>
+</html>
