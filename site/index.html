@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Looking Portrait – Porträts, die zurückschauen</title>
-<meta name="description" content="Aus einem Foto wird ein Porträt, das Ihren Besuchern mit Kopf und Augen folgt. Kleine Kunstwerke für Team-Seiten und Startseiten. Aus Basel, ab CHF 49.">
+<meta name="description" content="Aus einem Foto wird ein Porträt, das Ihren Besuchern mit Kopf und Augen folgt. Kleine Kunstwerke für Team-Seiten und Startseiten. Ab CHF 49.">
 <meta property="og:title" content="Looking Portrait – Porträts, die zurückschauen">
-<meta property="og:description" content="Aus einem Foto wird ein Porträt, das der Maus folgt. Aus Basel, ab CHF 49.">
+<meta property="og:description" content="Aus einem Foto wird ein Porträt, das der Maus folgt. Ab CHF 49.">
 <meta property="og:type" content="website">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="assets/fonts/fraunces.woff2" as="font" type="font/woff2" crossorigin>
@@ -188,7 +188,7 @@
   <section class="hero">
     <div class="wrap">
       <div>
-        <div class="kicker"><b>Basel</b><span lang="de">Kleine Kunstwerke fürs Web</span><span lang="en">Tiny artworks for the web</span></div>
+        <div class="kicker"><span lang="de">Kleine Kunstwerke fürs Web</span><span lang="en">Tiny artworks for the web</span></div>
         <h1>
           <span lang="de">Porträts, die <em>zurück&shy;schauen</em>.</span>
           <span lang="en">Portraits that <span style="white-space:nowrap">l<span class="eyes" aria-hidden="true"><span class="eye"><i></i></span><span class="eye"><i></i></span></span>k</span> <em>back</em>.</span>
@@ -207,8 +207,9 @@
         <div class="sticker" aria-hidden="true"><div><span lang="de">Psst!</span><span lang="en">Psst!</span><span lang="de" style="font-family:var(--body);font-size:12px">Maus bewegen</span><span lang="en" style="font-family:var(--body);font-size:12px">Move the mouse</span></div></div>
         <div class="frame">
           <div class="canvas">
-            <!-- DEMO: hero render (thread "Render hero portrait with the AI"), cropped to the head by .canvas -->
-            <looking-portrait class="demo-lp" src="demo/hero.webp" grid="7" blink="demo/hero-blink.webp" blink-box="16 37 577 438" smile="demo/hero-smile.webp" poster="demo/hero-poster.webp" ratio="1920/1280" patch="0.50052 0.11484 0.32448 0.48594" eye-x="0.6563" eye-y="0.3252" look-at=".hero .btn" alt="Demo: Porträt einer Frau mit lila Mütze, das der Maus folgt"></looking-portrait>
+            <!-- DEMO: placeholder until a sellable render exists. Hero-mode tag example (cropped by .canvas):
+              <looking-portrait class="demo-lp" src="demo/x.webp" grid="7" poster="demo/x-poster.webp" ratio="W/H" patch="x y w h" eye-x=".." eye-y=".." look-at=".hero .btn" alt=".."></looking-portrait> -->
+            <div class="placeholder" aria-hidden="true"><span class="eyes"><span class="eye"><i></i></span><span class="eye"><i></i></span></span></div>
           </div>
         </div>
         <div class="label">
@@ -337,8 +338,7 @@
 
 <footer>
   <div class="wrap">
-    <div>© 2026 Looking Portrait · Basel · <a href="impressum.html"><span lang="de">Impressum und Datenschutz</span><span lang="en">Legal notice and privacy</span></a></div>
-    <div><span lang="de">Technik:</span><span lang="en">Built with</span> <a href="https://github.com/KwaiVGI/LivePortrait" rel="noopener">LivePortrait</a> (MIT, © Kuaishou Visual Generation and Interaction Center) · <a href="https://ai.google.dev/edge/mediapipe" rel="noopener">MediaPipe</a> (Apache-2.0) · <span lang="de">Schrift</span><span lang="en">Font</span> Fraunces (OFL)</div>
+    <div>© 2026 Looking Portrait · <a href="impressum.html"><span lang="de">Impressum und Datenschutz</span><span lang="en">Legal notice and privacy</span></a></div>
   </div>
 </footer>
 
