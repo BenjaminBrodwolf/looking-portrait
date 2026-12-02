@@ -17,7 +17,7 @@ let fails = 0;
 const check = (name, ok, info) => { console.log(`${ok ? "ok  " : "FAIL"}  ${name}  ${info}`); if (!ok) fails++; };
 
 (async () => {
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   await page.goto(/^https?:/.test(page_) ? page_ : "file://" + path.resolve(page_));
   await page.waitForSelector("looking-portrait[data-ready]");
@@ -75,7 +75,7 @@ const check = (name, ok, info) => { console.log(`${ok ? "ok  " : "FAIL"}  ${name
   let px = await read();
   check("hover on the button -> smile frame", Math.abs(px[2] - 100) < 12, `blue=${px[2]}`);
   await page.mouse.move(eye.x + 1, eye.y + 1);
-  await page.waitForTimeout(700);
+  await page.waitForTimeout(2500);
   px = await read();
   check("mouse away from the button -> smile goes away", Math.abs(px[2] - 200) < 12, `blue=${px[2]}`);
 
