@@ -1,0 +1,834 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Portrait-Editor</title>
+<!--
+  Editor for one looking portrait: tune the feel live, set the region that may move, render again.
+  Best:   python edit.py          (opens this page; saving and rendering work directly)
+  Also:   open this file and load a dist/<name>/ folder (saving = download)
+-->
+<style>
+:root{
+  --bg:#f3f2ee;--panel:#ffffff;--ink:#1c1f1d;--muted:#646b67;--line:#dedcd5;--accent:#5b3fd1;--accent-ink:#fff;
+  --warn-bg:#fff4d6;--warn-ink:#6b4b00;--ok:#1f7a4a;--stage:#e6e4de;--shadow:0 1px 2px rgba(0,0,0,.06),0 8px 24px -12px rgba(0,0,0,.18);
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#141615;--panel:#1d201e;--ink:#eceeeb;--muted:#9ba29e;--line:#2f3431;--accent:#9d86ff;--accent-ink:#140d33;
+  --warn-bg:#3a2f12;--warn-ink:#ffdf8a;--ok:#5fd39a;--stage:#0f1110;color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#141615;--panel:#1d201e;--ink:#eceeeb;--muted:#9ba29e;--line:#2f3431;--accent:#9d86ff;--accent-ink:#140d33;
+  --warn-bg:#3a2f12;--warn-ink:#ffdf8a;--ok:#5fd39a;--stage:#0f1110;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+button,select,input{font:inherit;color:inherit}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem 1rem;padding:.7rem 16px;border-bottom:1px solid var(--line);background:var(--panel);position:sticky;top:0;z-index:5}
+header h1{font-size:1rem;margin:0;font-weight:650;letter-spacing:.01em}
+header .grow{flex:1}
+.status{color:var(--muted);font-size:.9rem}
+.status.dirty{color:var(--warn-ink)}
+.status.ok{color:var(--ok)}
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:.45rem .8rem;cursor:pointer}
+.btn:hover{border-color:var(--muted)}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:transparent;font-weight:600}
+.btn:disabled{opacity:.5;cursor:default}
+.btn.small{padding:.25rem .55rem;font-size:.85rem}
+main{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:16px;padding:16px;max-width:1700px;margin:0 auto}
+@media (max-width:960px){main{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow)}
+.tabs{display:flex;gap:4px;padding:6px;border-bottom:1px solid var(--line)}
+.tabs button{border:0;background:none;padding:.45rem .9rem;border-radius:8px;cursor:pointer;color:var(--muted);font-weight:600}
+.tabs button[aria-selected="true"]{background:var(--bg);color:var(--ink)}
+.stage{position:relative;background:var(--stage);border-radius:0 0 12px 12px;padding:16px;min-height:320px}
+.stage looking-portrait{width:100%;border-radius:8px}
+.stage .try{position:absolute;left:28px;bottom:28px;display:flex;gap:8px;flex-wrap:wrap}
+.cta{background:var(--accent);color:var(--accent-ink);border:0;border-radius:999px;padding:.7em 1.3em;font-weight:650;cursor:pointer;box-shadow:var(--shadow)}
+.hint{color:var(--muted);font-size:.88rem;margin:.4rem 0 0}
+.empty{display:grid;place-items:center;text-align:center;min-height:420px;color:var(--muted);padding:24px}
+.empty p{max-width:460px}
+aside{display:flex;flex-direction:column;gap:12px;min-width:0}
+details.card{padding:0}
+details.card>summary{list-style:none;cursor:pointer;padding:.75rem 1rem;font-weight:650;display:flex;justify-content:space-between;align-items:center}
+details.card>summary::-webkit-details-marker{display:none}
+details.card>summary::after{content:"+";color:var(--muted);font-weight:400}
+details.card[open]>summary::after{content:"–"}
+.body{padding:0 1rem 1rem}
+.row{display:grid;grid-template-columns:1fr auto;gap:2px 10px;margin:.55rem 0;align-items:center}
+.row label{font-size:.92rem}
+.row output{font-variant-numeric:tabular-nums;color:var(--muted);font-size:.88rem;min-width:4.5em;text-align:right}
+.row input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--accent)}
+.row small{grid-column:1/-1;color:var(--muted);font-size:.8rem;line-height:1.3}
+.row select{grid-column:1/-1;padding:.35rem;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+.row.check{grid-template-columns:auto 1fr}
+.warn{background:var(--warn-bg);color:var(--warn-ink);border-radius:10px;padding:.7rem .9rem;font-size:.9rem;margin:0 0 .8rem}
+.warn strong{display:block;margin-bottom:.15rem}
+pre.code{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:.6rem;font-size:.78rem;white-space:pre-wrap;word-break:break-all;max-height:180px;overflow:auto;margin:.5rem 0}
+.tools{display:flex;flex-wrap:wrap;gap:6px;margin:.4rem 0 .6rem}
+.tools .btn[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:transparent}
+.maskwrap{position:relative;border-radius:0 0 12px 12px;background:var(--stage);padding:16px;touch-action:none}
+#maskView{width:100%;display:block;border-radius:8px;cursor:none;touch-action:none}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:.85rem;color:var(--muted);margin-top:.5rem}
+.legend i{display:inline-block;width:.9em;height:.9em;border-radius:3px;vertical-align:-.1em;margin-right:.35em}
+.log{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:.5rem;font:12px/1.35 ui-monospace,Menlo,monospace;max-height:160px;overflow:auto;white-space:pre-wrap;margin-top:.5rem}
+.bar{height:6px;background:var(--line);border-radius:99px;overflow:hidden;margin-top:.5rem}
+.bar>i{display:block;height:100%;background:var(--accent);width:0;transition:width .4s}
+.hidden{display:none!important}
+.drop{border:2px dashed var(--line);border-radius:12px;padding:20px;margin-top:12px}
+.testbar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:10px 16px 4px}
+.testbar .grow{flex:1}
+.toggle{display:inline-flex;gap:6px;align-items:center;font-size:.9rem;font-weight:600;border:1px solid var(--line);border-radius:999px;padding:.3rem .75rem;cursor:pointer;background:var(--panel)}
+.toggle:has(input:checked){border-color:var(--accent);color:var(--accent)}
+.toggle input{accent-color:var(--accent)}
+.row .desc{grid-column:1/-1;color:var(--muted);font-size:.8rem;line-height:1.3}
+/* wide screens: the preview stays in view, the controls on the right scroll on their own */
+@media (min-width:961px){
+  main{align-items:start}
+  main>section.card{position:sticky;top:76px}
+  aside{position:sticky;top:76px;max-height:calc(100vh - 92px);overflow-y:auto;overscroll-behavior:contain;padding-right:4px;scrollbar-gutter:stable}
+}
+a.btn{text-decoration:none;color:inherit}
+dialog{border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--ink);padding:22px;width:min(460px,calc(100vw - 32px))}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+dialog h2{margin:0 0 .3rem;font-size:1.1rem}
+dialog form{display:grid;gap:12px}
+dialog label{display:grid;gap:4px;font-size:.92rem}
+dialog label.inline{display:flex;gap:8px;align-items:flex-start}
+dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding:.5rem;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+</style>
+</head>
+<body>
+<header>
+  <h1>Portrait-Editor</h1>
+  <select id="headSel" class="btn hidden" aria-label="Kopf wählen"></select>
+  <label class="btn" id="openBtn">Ordner öffnen<input id="folder" type="file" webkitdirectory multiple hidden></label>
+  <button id="newBtn" class="btn hidden">＋ Neuer Kopf</button>
+  <a id="zipBtn" class="btn hidden" href="#" download>ZIP</a>
+  <span class="grow"></span>
+  <span id="status" class="status">Kein Kopf geladen</span>
+  <button id="saveBtn" class="btn primary" disabled>Speichern</button>
+  <a id="logoutBtn" class="btn small hidden" href="/logout">Abmelden</a>
+</header>
+
+<dialog id="newDlg">
+  <form method="dialog" id="newForm">
+    <h2>Neuer Kopf</h2>
+    <p class="hint">Foto hochladen. Der Server rechnet dann die Bilder. Ganzes Hero-Foto: ca. 15 bis 25 Min.</p>
+    <label>Foto (JPG, PNG, WebP)<input type="file" id="newFile" accept="image/jpeg,image/png,image/webp" required></label>
+    <label>Name (nur a–z, 0–9, -)<input id="newName" required pattern="[a-z0-9][a-z0-9-]*" maxlength="60" placeholder="z. B. anna"></label>
+    <label>Text für Screenreader<input id="newAlt" maxlength="300" placeholder="z. B. Porträt von Anna"></label>
+    <label class="inline"><input type="checkbox" id="newFull" checked> Ganzes Foto behalten (Hero). Aus = runder Kopf-Ausschnitt.</label>
+    <label class="inline"><input type="checkbox" id="newPreview"> Erst Schnelltest 3×3 (ca. 3 Min.)</label>
+    <p class="hint" id="newMsg"></p>
+    <div class="tools"><button class="btn" value="cancel" formnovalidate>Abbrechen</button><button class="btn primary" id="newGo" value="go">Hochladen und rechnen</button></div>
+  </form>
+</dialog>
+
+<main>
+  <section class="card" style="min-width:0">
+    <div class="tabs" role="tablist">
+      <button role="tab" aria-selected="true" data-tab="feel">Vorschau &amp; Gefühl</button>
+      <button role="tab" aria-selected="false" data-tab="region">Bereich (was sich bewegt)</button>
+    </div>
+
+    <div id="tab-feel">
+      <div id="stage" class="stage">
+        <div class="empty" id="emptyMsg">
+          <div>
+            <p><strong>Noch kein Kopf geladen.</strong></p>
+            <p>Starte am besten <code>python edit.py</code> im Projektordner. Oder klick auf «Ordner öffnen» und wähle einen Ordner aus <code>dist/</code>.</p>
+          </div>
+        </div>
+      </div>
+      <div class="testbar">
+        <span class="hint" style="margin:0">Beweg die Maus über die Seite. Fahr über den «Test-Knopf»: das Gesicht schaut hin und lächelt.</span>
+        <span class="grow"></span>
+        <label class="toggle"><input type="checkbox" id="testSmile"> Lächeln immer an</label>
+        <label class="toggle"><input type="checkbox" id="testBlink"> Blinzeln dauernd</label>
+      </div>
+      <p class="hint" style="padding:0 16px 14px;margin:0">Die zwei Schalter sind nur zum Testen hier im Editor. Sie werden nicht gespeichert. Beim Lächeln blinzelt das Gesicht nie.</p>
+    </div>
+
+    <div id="tab-region" class="hidden">
+      <div class="maskwrap"><canvas id="maskView" width="10" height="10" aria-label="Bereich malen"></canvas></div>
+      <div style="padding:0 16px 14px">
+        <div class="legend">
+          <span><i style="background:rgba(60,200,120,.55)"></i>darf sich bewegen</span>
+          <span><i style="background:rgba(0,0,0,.55)"></i>bleibt still</span>
+          <span><i style="background:rgba(255,60,40,.7)"></i>bewegt sich jetzt (aus dem letzten Rechnen)</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <aside id="panel">
+    <!-- feel controls -->
+    <div id="feelPanel">
+      <details class="card" open>
+        <summary>Folgen</summary>
+        <div class="body" data-group="follow"></div>
+      </details>
+      <details class="card" open>
+        <summary>Blinzeln</summary>
+        <div class="body" data-group="blink">
+          <div class="tools"><button class="btn small" id="blinkNow">Jetzt blinzeln</button></div>
+        </div>
+      </details>
+      <details class="card" open>
+        <summary>Lächeln</summary>
+        <div class="body" data-group="smile"></div>
+      </details>
+      <details class="card">
+        <summary>Bildwechsel</summary>
+        <div class="body" data-group="frames"></div>
+      </details>
+      <details class="card">
+        <summary>Code für die Webseite</summary>
+        <div class="body">
+          <p class="hint">Diese Werte stehen nach dem Speichern auch in <code>manifest.json</code>, <code>index.html</code> und <code>embed.html</code>.</p>
+          <pre class="code" id="code"></pre>
+          <div class="tools">
+            <button class="btn small" id="copyCode">Kopieren</button>
+            <button class="btn small" id="resetFeel">Ruhige Standardwerte</button>
+          </div>
+        </div>
+      </details>
+    </div>
+
+    <!-- region + render controls -->
+    <div id="regionPanel" class="hidden">
+      <div class="card"><div class="body" style="padding-top:1rem">
+        <div class="warn"><strong>Wichtig: Der Bereich gilt erst nach neuem Rechnen.</strong>
+          Die Vorschau links zeigt noch das alte Rechnen. Male den Bereich, speichere, dann «Neu rechnen».</div>
+        <div class="tools" role="group" aria-label="Pinsel">
+          <button class="btn small" id="toolAdd" aria-pressed="true">＋ Bewegen</button>
+          <button class="btn small" id="toolErase" aria-pressed="false">－ Still</button>
+          <button class="btn small" id="undo">Zurück</button>
+        </div>
+        <p class="hint" style="margin-top:0">«＋ Bewegen» malt grün: dieser Teil darf sich bewegen. «－ Still» malt dunkel: dieser Teil bleibt genau wie im Foto. «Zurück» nimmt den letzten Strich weg (auch Ctrl+Z). Taste x wechselt zwischen den beiden.</p>
+        <div class="row"><label for="brush">Pinsel</label><output id="brushOut"></output><input id="brush" type="range" min="10" max="400" value="120"><small>Grösse vom Pinsel in Bildschirm-Pixeln. Tasten [ und ] machen ihn kleiner und grösser.</small></div>
+        <div class="row"><label for="hard">Kante</label><output id="hardOut"></output><input id="hard" type="range" min="0" max="0.95" step="0.05" value="0.35"><small>Wie hart der Rand vom Pinsel ist. Weich (wenig %) = Bewegung läuft sanft aus, ohne sichtbare Naht. Lieber weich lassen.</small></div>
+        <div class="row check"><input type="checkbox" id="showHeat" checked><label for="showHeat">Zeigen, was sich jetzt bewegt (rot)</label><small style="grid-column:1/-1;color:var(--muted);font-size:.8rem">Rot = dort sind die gerechneten Bilder anders als das Foto. So siehst du, was die KI beim letzten Rechnen bewegt hat.</small></div>
+        <div class="tools">
+          <button class="btn small" id="fromHeat">Von «bewegt sich jetzt» übernehmen</button>
+          <button class="btn small" id="fillAll">Alles</button>
+          <button class="btn small" id="clearMask">Leeren</button>
+          <button class="btn small" id="noMask">Keine Maske (KI entscheidet)</button>
+        </div>
+        <p class="hint">«Von bewegt sich jetzt übernehmen» = Startpunkt aus dem roten Bereich, dann nachbessern. «Alles» = ganzes Bild darf sich bewegen. «Leeren» = alles still, dann den Kopf anmalen. «Keine Maske» = die KI entscheidet wieder selbst.</p>
+        <p class="hint" id="maskState"></p>
+      </div></div>
+
+      <details class="card" open>
+        <summary>Neu rechnen</summary>
+        <div class="body">
+          <p class="hint" style="margin-top:0">Diese Werte brauchen ein neues Rechnen. Sie gelten für den nächsten Durchgang.</p>
+          <div data-group="render"></div>
+          <div id="renderServer">
+            <div class="tools">
+              <button class="btn small" id="renderPreview">Schnelltest 3×3 (~3 Min.)</button>
+              <button class="btn small hidden" id="renderStop">Abbrechen</button>
+              <button class="btn primary small" id="renderFull">Neu rechnen (~15 Min.)</button>
+            </div>
+            <div class="bar"><i id="renderBar"></i></div>
+            <p class="hint" id="renderState"></p>
+            <div class="log hidden" id="renderLog"></div>
+          </div>
+          <div id="renderStatic" class="hidden">
+            <p class="hint">Ohne <code>edit.py</code> kann die Seite nicht selbst rechnen. So geht es:</p>
+            <ol class="hint" style="padding-left:1.2em">
+              <li>«Speichern» lädt <code>manifest.json</code> und die Maske herunter.</li>
+              <li>Beide in den Ordner <code>dist/<span class="nm"></span>/</code> legen.</li>
+              <li>Im Projektordner ausführen:</li>
+            </ol>
+            <pre class="code" id="cmd"></pre>
+            <button class="btn small" id="copyCmd">Befehl kopieren</button>
+          </div>
+        </div>
+      </details>
+    </div>
+  </aside>
+</main>
+
+<script src="looking-portrait.js"></script>
+<script>
+(() => {
+  const $ = (s) => document.querySelector(s);
+
+  // ---------- settings shown in the editor ----------
+  // player settings: live, saved to manifest.player and into the HTML tag
+  const FEEL = [
+    { g: "follow", k: "ease", label: "Tempo", min: 0.01, max: 0.3, step: 0.005, def: 0.05,
+      hint: "Wie schnell der Kopf der Maus folgt. Klein (0.03) = ruhig und gemächlich. Gross (0.2) = flink. Bei Übelkeit: kleiner machen." },
+    { g: "follow", k: "damping", label: "Dämpfung", min: 0.4, max: 2, step: 0.05, def: 1,
+      hint: "Wie der Kopf anhält. 1 = weich, ohne Nachschwingen. Unter 1 = schwingt kurz über das Ziel hinaus (lebendiger). Über 1 = kommt träge an." },
+    { g: "follow", k: "smooth", label: "Glätten", min: 0, max: 0.95, step: 0.05, def: 0.6,
+      hint: "Filtert kleine, zittrige Maus-Bewegungen weg, bevor der Kopf folgt. Mehr = ruhiger, aber der Kopf reagiert etwas später. 0 = aus." },
+    { g: "follow", k: "range", label: "Max. Drehung", min: 0.2, max: 1, step: 0.05, def: 0.85, fmt: (v) => Math.round(v * 100) + " %",
+      hint: "Wie weit sich der Kopf höchstens dreht, als Anteil der gerechneten Drehung. 100 % = ganz. Kleiner = dezenter. Für mehr als 100 %: im Tab «Bereich» mehr Drehung einstellen und neu rechnen." },
+    { g: "follow", k: "reach", label: "Reichweite", min: 0.2, max: 1, step: 0.05, def: 0.6, fmt: (v) => Math.round(v * 100) + " %",
+      hint: "Wie weit die Maus vom Gesicht weg sein muss, bis der Kopf ganz gedreht ist (Anteil vom Bildschirm). Klein = dreht schon bei kleinen Bewegungen stark. Gross = dreht nur langsam mit." },
+    { g: "follow", k: "idle", label: "Zurück zur Mitte nach", min: 1, max: 15, step: 0.5, def: 4, fmt: (v) => v + " s",
+      hint: "Bewegt sich die Maus so lange nicht (oder ist sie weg), schaut das Gesicht wieder nach vorne. Ist auf der Webseite «look-at» gesetzt, schaut es dorthin." },
+    { g: "blink", k: "blink-min", label: "Abstand: mindestens", min: 1, max: 20, step: 0.5, def: 3.5, fmt: (v) => v + " s",
+      hint: "Kürzeste Pause zwischen zwei Blinzeln. Die echte Pause ist zufällig zwischen «mindestens» und «höchstens», wie bei Menschen." },
+    { g: "blink", k: "blink-max", label: "Abstand: höchstens", min: 1, max: 30, step: 0.5, def: 8, fmt: (v) => v + " s",
+      hint: "Längste Pause zwischen zwei Blinzeln." },
+    { g: "blink", k: "blink-ms", label: "Dauer (zu und wieder auf)", min: 120, max: 600, step: 10, def: 280, fmt: (v) => v + " ms",
+      hint: "So lange dauert ein ganzes Blinzeln: Lider gehen zu, bleiben kurz zu, gehen langsamer wieder auf. Echt: ca. 250–350 ms." },
+    { g: "blink", k: "blink-double", label: "Doppelt blinzeln", min: 0, max: 0.5, step: 0.01, def: 0.1, fmt: (v) => Math.round(v * 100) + " %",
+      hint: "So oft folgt gleich ein zweites Blinzeln. Ein wenig wirkt natürlich, viel wirkt nervös." },
+    { g: "blink", k: "blink-off", label: "Nie blinzeln (auch auf der Webseite)", type: "check", def: false },
+    { g: "smile", k: "smile-on", label: "Wann lächeln?", type: "select", def: "hover",
+      options: [["hover", "Maus auf einem Knopf", "Lächelt, solange die Maus auf einem Element mit data-look-here ist (z. B. «Jetzt kaufen»). Hier im Editor: der «Test-Knopf»."],
+                ["near", "Maus nahe beim Gesicht", "Lächelt, wenn die Maus nahe bei den Augen ist (ein Viertel der Bildbreite)."],
+                ["always", "immer", "Lächelt immer. Gut für Tests, auf der Webseite meistens zu viel."],
+                ["never", "nie", "Lächelt nie. Die Lächel-Bilder werden trotzdem geladen, wenn sie da sind."]] },
+    { g: "smile", k: "smile-max", label: "Stärke", min: 0, max: 1, step: 0.05, def: 1, fmt: (v) => Math.round(v * 100) + " %",
+      hint: "Wie stark das Lächeln gezeigt wird. 100 % = so wie gerechnet. Weniger = das Lächeln wird nur halb über das Gesicht gelegt. Für ein stärkeres Lächeln: im Tab «Bereich» neu rechnen." },
+    { g: "smile", k: "smile-in", label: "Lächeln beginnt in", min: 50, max: 2000, step: 25, def: 450, fmt: (v) => v + " ms",
+      hint: "So lange dauert es, bis das Lächeln ganz da ist. Länger = sanfter." },
+    { g: "smile", k: "smile-out", label: "Lächeln endet in", min: 50, max: 3000, step: 25, def: 640, fmt: (v) => v + " ms",
+      hint: "So lange dauert es, bis das Lächeln wieder weg ist." },
+    { g: "frames", k: "morph", label: "Wie wechseln die Bilder?", type: "select", def: "fade",
+      options: [["flow", "fliessend (empfohlen)", "Der Browser rechnet jedes Zwischenbild live aus den Bewegungs-Daten. Ganz weich, scharf, ohne Stufen. Braucht WebGL, sonst automatisch «überblenden»."],
+                ["fade", "überblenden", "Zeigt immer das nächste der gerechneten Bilder. Beim Wechsel wird kurz überblendet. Man sieht kleine Stufen."],
+                ["mix", "mischen", "Mischt immer die 4 nächsten Bilder. Weicher als «überblenden», aber Augen und Kanten wirken doppelt."],
+                ["snap", "hart wechseln", "Springt ohne Übergang von Bild zu Bild. Nur zum Vergleichen."]] },
+    { g: "frames", k: "fade-ms", label: "Überblenden", min: 0, max: 500, step: 10, def: 220, fmt: (v) => v + " ms",
+      hint: "Nur bei «überblenden»: so lange dauert der Übergang zwischen zwei Bildern. Länger = weicher, aber kurz etwas unscharf." },
+  ];
+  // render settings: need a new render, saved to manifest.next_render
+  const RENDER = [
+    { k: "yaw", label: "Kopf drehen links/rechts", min: 4, max: 22, step: 1, def: 12, fmt: (v) => v + "°",
+      hint: "Grösste Drehung zur Seite, die die KI rechnet. Mehr als ca. 18° sieht oft unecht aus (verzogenes Ohr, Hintergrund)." },
+    { k: "pitch", label: "Kopf neigen nach unten", min: 0, max: 15, step: 1, def: 7, fmt: (v) => v + "°",
+      hint: "Grösste Neigung nach unten (Maus unter dem Gesicht)." },
+    { k: "pitch_up", label: "Kopf neigen nach oben", min: 0, max: 12, step: 1, def: 6, fmt: (v) => v + "°",
+      hint: "Grösste Neigung nach oben. Mehr gibt oft eine doppelte Kinn-Linie." },
+    { k: "eye_x", label: "Augen links/rechts", min: 0, max: 20, step: 1, def: 9,
+      hint: "Wie weit die Pupillen zusätzlich zur Seite schauen. 0 = Augen bleiben gerade, nur der Kopf dreht. Empfohlen: 9. Mehr = die Augen rollen in den Ecken stark, wirkt unecht." },
+    { k: "eye_y", label: "Augen oben/unten", min: 0, max: 15, step: 1, def: 6,
+      hint: "Wie weit die Pupillen nach oben und unten schauen. Empfohlen: 6. Zu viel nach oben zeigt viel Weiss im Auge." },
+    { k: "smile", label: "Lächeln (Stärke beim Rechnen)", min: 0, max: 1.5, step: 0.1, def: 0.7,
+      hint: "Wie stark die KI das Lächeln macht. Empfohlen: 0.7 (weich und natürlich). 0 = keine Lächel-Bilder (Datei wird kleiner). Über 1 wirkt schnell übertrieben." },
+    { k: "grid", label: "Bilder pro Reihe", min: 5, max: 9, step: 2, def: 7, fmt: (v) => `${v} × ${v} = ${v * v}`,
+      hint: "Mehr Bilder = genauer, aber die Dateien werden grösser und das Rechnen dauert länger (9 × 9 ca. 1,7× so lange). Mit «fliessend» reicht 7 meistens." },
+  ];
+
+  // ---------- state ----------
+  let head = null;          // { name, manifest, url(file), server }
+  let server = false, heads = [];
+  let dirty = false, maskDirty = false;
+  const values = {};        // feel values
+  const rvalues = {};       // render values
+  let el = null;            // the <looking-portrait> in the stage
+
+  const setStatus = (t, cls = "") => { const s = $("#status"); s.textContent = t; s.className = "status " + cls; };
+  const markDirty = () => { dirty = true; $("#saveBtn").disabled = !head; setStatus("Nicht gespeichert", "dirty"); };
+
+  // ---------- controls ----------
+  const fmt = (c, v) => (c.fmt ? c.fmt(v) : String(v));
+  function buildControl(c, host, store, onChange) {
+    const id = "c-" + c.k;
+    const row = document.createElement("div");
+    row.className = "row" + (c.type === "check" ? " check" : "");
+    if (c.type === "select") {
+      row.innerHTML = `<label for="${id}">${c.label}</label><span></span><select id="${id}">${c.options.map(([v, t]) => `<option value="${v}">${t}</option>`).join("")}</select><small class="desc"></small>`;
+    } else if (c.type === "check") {
+      row.innerHTML = `<input type="checkbox" id="${id}"><label for="${id}">${c.label}</label>`;
+    } else {
+      row.innerHTML = `<label for="${id}">${c.label}</label><output for="${id}"></output><input type="range" id="${id}" min="${c.min}" max="${c.max}" step="${c.step}">`;
+    }
+    if (c.hint) row.insertAdjacentHTML("beforeend", `<small>${c.hint}</small>`);
+    host.append(row);
+    const input = row.querySelector("input,select"), out = row.querySelector("output");
+    c.set = (v) => {
+      store[c.k] = v;
+      if (c.type === "check") input.checked = !!v; else input.value = v;
+      if (out) out.textContent = fmt(c, v);
+      if (c.type === "select") row.querySelector(".desc").textContent = (c.options.find((x) => x[0] === String(v)) || [])[2] || "";
+    };
+    input.addEventListener("input", () => {
+      const v = c.type === "check" ? input.checked : c.type === "select" ? input.value : parseFloat(input.value);
+      c.set(v); onChange(c);
+    });
+  }
+  for (const c of FEEL) buildControl(c, document.querySelector(`[data-group="${c.g}"]`), values, (c) => { applyFeel(c.k); markDirty(); });
+  for (const c of RENDER) buildControl(c, document.querySelector(`[data-group="render"]`), rvalues, () => { markDirty(); updateCmd(); });
+
+  // feel values -> player attributes
+  function playerAttrs() {
+    const a = {};
+    for (const c of FEEL) {
+      if (c.k.startsWith("blink-") && ["blink-min", "blink-max", "blink-off"].includes(c.k)) continue;
+      a[c.k] = values[c.k];
+    }
+    const lo = Math.min(values["blink-min"], values["blink-max"]), hi = Math.max(values["blink-min"], values["blink-max"]);
+    a["blink-every"] = values["blink-off"] ? "0" : `${lo} ${hi}`;
+    return a;
+  }
+  function applyFeel() {
+    if (!el) return;
+    const a = playerAttrs();
+    if ($("#testSmile").checked) a["smile-on"] = "always"; // test only, never saved
+    for (const [k, v] of Object.entries(a)) if (el.getAttribute(k) !== String(v)) el.setAttribute(k, v);
+    updateCode();
+  }
+  // test: blink again and again (not saved)
+  let blinkLoop = 0;
+  function testBlink() {
+    clearTimeout(blinkLoop);
+    if (!$("#testBlink").checked) return;
+    if (el && el.blinkNow) el.blinkNow();
+    blinkLoop = setTimeout(testBlink, (values["blink-ms"] || 280) + 700);
+  }
+  $("#testSmile").onchange = applyFeel;
+  $("#testBlink").onchange = testBlink;
+  function loadFeel(player) {
+    const p = player || {};
+    FEEL.find((c) => c.k === "morph").def = head?.manifest?.extras?.flow ? "flow" : "fade";
+    for (const c of FEEL) c.set(c.def);
+    for (const c of FEEL) if (p[c.k] !== undefined) c.set(c.type === "select" ? String(p[c.k]) : parseFloat(p[c.k]));
+    if (p["blink-every"] !== undefined) {
+      const [lo, hi] = String(p["blink-every"]).trim().split(/[\s,]+/).map(Number);
+      if (!lo) FEEL.find((c) => c.k === "blink-off").set(true);
+      else { FEEL.find((c) => c.k === "blink-min").set(lo); FEEL.find((c) => c.k === "blink-max").set(hi || lo); }
+    }
+  }
+  function loadRender(m) {
+    const st = Object.assign({}, m.settings || {}, m.next_render || {});
+    for (const c of RENDER) {
+      const v = st[c.k] !== undefined ? Number(st[c.k]) : c.def;
+      c.set(Math.min(c.max, Math.max(c.min, v))); // a 3×3 preview has grid 3: the next render uses at least 5
+    }
+  }
+
+  // ---------- the code box ----------
+  function tagHtml(prefix = "") {
+    const m = head.manifest, ex = m.extras || {};
+    const a = { src: prefix + m.sprite, grid: m.grid };
+    if (ex.blink) { a.blink = prefix + ex.blink; a["blink-box"] = ex["blink-box"]; }
+    if (ex.smile) a.smile = prefix + ex.smile;
+    if (ex.flow) { a.flow = prefix + ex.flow; a["flow-max"] = ex["flow-max"]; }
+    if (ex["smile-flow"]) { a["smile-flow"] = prefix + ex["smile-flow"]; a["smile-flow-max"] = ex["smile-flow-max"]; }
+    if (ex.lids) a.lids = ex.lids;
+    if (m.poster) { a.poster = prefix + m.poster; a.ratio = m.ratio.join("/"); a.patch = m.patch.join(" "); }
+    a["eye-x"] = m.eye[0]; a["eye-y"] = m.eye[1];
+    Object.assign(a, playerAttrs());
+    a.alt = m.alt || "";
+    return "<looking-portrait " + Object.entries(a).map(([k, v]) => `${k}="${String(v).replace(/"/g, "&quot;")}"`).join(" ") + "></looking-portrait>";
+  }
+  function updateCode() {
+    if (!head) return;
+    $("#code").textContent = tagHtml() + "\n\n<!-- oder kurz, liest alles aus manifest.json: -->\n" +
+      `<looking-portrait manifest="${head.name}/manifest.json"></looking-portrait>`;
+  }
+  function updateCmd() {
+    if (!head) return;
+    document.querySelectorAll(".nm").forEach((n) => (n.textContent = head.name));
+    $("#cmd").textContent = `python generate.py --from dist/${head.name}/manifest.json --preview   # Schnelltest\npython generate.py --from dist/${head.name}/manifest.json             # alles`;
+  }
+  $("#copyCode").onclick = () => navigator.clipboard?.writeText($("#code").textContent);
+  $("#copyCmd").onclick = () => navigator.clipboard?.writeText($("#cmd").textContent);
+  $("#resetFeel").onclick = () => { loadFeel({}); applyFeel(); markDirty(); };
+  $("#blinkNow").onclick = () => el && el.blinkNow && el.blinkNow();
+
+  // ---------- show a head ----------
+  function showHead(h) {
+    head = h;
+    const m = h.manifest, ex = m.extras || {};
+    const stage = $("#stage");
+    stage.innerHTML = "";
+    el = document.createElement("looking-portrait");
+    const at = { src: h.url(m.sprite), grid: m.grid, "eye-x": m.eye[0], "eye-y": m.eye[1], alt: m.alt || m.name };
+    if (m.poster) { at.poster = h.url(m.poster); at.ratio = m.ratio.join("/"); at.patch = m.patch.join(" "); }
+    else el.style.maxWidth = "560px";
+    if (ex.blink) { at.blink = h.url(ex.blink); at["blink-box"] = ex["blink-box"]; }
+    if (ex.smile) at.smile = h.url(ex.smile);
+    if (ex.flow) { at.flow = h.url(ex.flow); at["flow-max"] = ex["flow-max"]; }
+    if (ex["smile-flow"]) { at["smile-flow"] = h.url(ex["smile-flow"]); at["smile-flow-max"] = ex["smile-flow-max"]; }
+    if (ex.lids) at.lids = ex.lids;
+    for (const [k, v] of Object.entries(at)) el.setAttribute(k, v);
+    stage.append(el);
+    stage.insertAdjacentHTML("beforeend", `<div class="try"><button class="cta" data-look-here>Test-Knopf</button></div>`);
+    loadFeel(m.player);
+    loadRender(m);
+    applyFeel();
+    updateCmd();
+    dirty = maskDirty = false;
+    $("#saveBtn").disabled = true;
+    setStatus(m.player ? "Gespeichert" : "Noch nie eingestellt: ruhige Standardwerte", m.player ? "ok" : "");
+    document.title = "Portrait-Editor – " + m.name;
+    region.load();
+  }
+
+  // ---------- tabs ----------
+  document.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => {
+    document.querySelectorAll("[data-tab]").forEach((x) => x.setAttribute("aria-selected", String(x === b)));
+    const r = b.dataset.tab === "region";
+    $("#tab-feel").classList.toggle("hidden", r); $("#feelPanel").classList.toggle("hidden", r);
+    $("#tab-region").classList.toggle("hidden", !r); $("#regionPanel").classList.toggle("hidden", !r);
+    if (r) region.draw();
+  }));
+
+  // ---------- region (mask) ----------
+  const region = (() => {
+    const view = $("#maskView"), vctx = view.getContext("2d");
+    let W = 0, H = 0, photo = null, heat = null, mask = null, mctx = null, has = false, undo = [];
+    let tool = "add", hover = null, painting = false, last = null;
+    const ui = { brush: $("#brush"), hard: $("#hard") };
+    const showOut = () => { $("#brushOut").textContent = ui.brush.value + " px"; $("#hardOut").textContent = Math.round(ui.hard.value * 100) + " %"; };
+    ui.brush.oninput = ui.hard.oninput = () => { showOut(); draw(); };
+    showOut();
+
+    const img = (src) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
+
+    async function load() {
+      const m = head.manifest;
+      [W, H] = m.ratio;
+      mask = document.createElement("canvas"); mask.width = W; mask.height = H;
+      mctx = mask.getContext("2d", { willReadFrequently: true });
+      undo = []; has = false; heat = null; photo = null;
+      view.width = W; view.height = H;
+      state("Lädt …");
+      const sprite = await img(head.url(m.sprite));
+      photo = m.poster ? await img(head.url(m.poster)) : centerFrame(sprite, m);
+      heat = heatmap(sprite, m);
+      if (m.mask) {
+        try {
+          const mi = await img(head.url(m.mask) + (head.server ? "?v=" + Date.now() : ""));
+          setFromGray(mi); has = true;
+        } catch { /* missing file: no mask */ }
+      }
+      state(); draw();
+    }
+
+    function centerFrame(sprite, m) {
+      const n = m.grid, fw = sprite.naturalWidth / n, fh = sprite.naturalHeight / n, mid = (n - 1) / 2;
+      const c = document.createElement("canvas"); c.width = W; c.height = H;
+      c.getContext("2d").drawImage(sprite, mid * fw, mid * fh, fw, fh, 0, 0, W, H);
+      return c;
+    }
+
+    /** Where the last render moved pixels: compare the middle frame with the outer frames. */
+    function heatmap(sprite, m) {
+      const n = m.grid, fw = sprite.naturalWidth / n, fh = sprite.naturalHeight / n, mid = (n - 1) / 2;
+      const s = Math.min(1, 480 / Math.max(fw, fh)), w = Math.round(fw * s), h = Math.round(fh * s);
+      const c = document.createElement("canvas"); c.width = w; c.height = h;
+      const x = c.getContext("2d", { willReadFrequently: true });
+      const read = (r, col) => { x.clearRect(0, 0, w, h); x.drawImage(sprite, col * fw, r * fh, fw, fh, 0, 0, w, h); return x.getImageData(0, 0, w, h).data; };
+      const base = read(mid, mid), acc = new Float32Array(w * h);
+      const last = n - 1, picks = [[0, 0], [0, mid], [0, last], [mid, 0], [mid, last], [last, 0], [last, mid], [last, last]];
+      for (const [r, col] of picks) {
+        const d = read(r, col);
+        for (let i = 0, p = 0; i < acc.length; i++, p += 4) {
+          const v = Math.abs(d[p] - base[p]) + Math.abs(d[p + 1] - base[p + 1]) + Math.abs(d[p + 2] - base[p + 2]);
+          if (v > acc[i]) acc[i] = v;
+        }
+      }
+      const out = x.createImageData(w, h);
+      for (let i = 0, p = 0; i < acc.length; i++, p += 4) {
+        const px = i % w, py = (i / w) | 0;
+        const edge = px < 2 || py < 2 || px >= w - 2 || py >= h - 2; // sprite edges blur a little in WebP
+        const a = edge ? 0 : Math.min(255, Math.max(0, (acc[i] - 15) * 4));
+        out.data[p] = 255; out.data[p + 1] = 60; out.data[p + 2] = 40; out.data[p + 3] = a;
+      }
+      x.putImageData(out, 0, 0);
+      // place it on the whole photo
+      const full = document.createElement("canvas"); full.width = W; full.height = H;
+      const [px, py, pw, ph] = m.poster ? m.patch : [0, 0, 1, 1];
+      full.getContext("2d").drawImage(c, px * W, py * H, pw * W, ph * H);
+      return full;
+    }
+
+    // the mask is kept as alpha: opaque white = may move
+    function setFromGray(i) {
+      mctx.clearRect(0, 0, W, H); mctx.drawImage(i, 0, 0, W, H);
+      const d = mctx.getImageData(0, 0, W, H);
+      for (let p = 0; p < d.data.length; p += 4) { d.data[p + 3] = d.data[p]; d.data[p] = d.data[p + 1] = d.data[p + 2] = 255; }
+      mctx.putImageData(d, 0, 0);
+    }
+    function snapshot() { undo.push({ d: mctx.getImageData(0, 0, W, H), has }); if (undo.length > 12) undo.shift(); }
+    function changed() { maskDirty = true; markDirty(); state(); draw(); }
+
+    function fromHeat() {
+      snapshot();
+      mctx.clearRect(0, 0, W, H);
+      // grow the red area a bit and make it soft, so the edge does not cut through hair
+      const g = Math.round(Math.max(W, H) * 0.02);
+      mctx.filter = `blur(${g}px)`;
+      for (let i = 0; i < 4; i++) mctx.drawImage(heat, 0, 0);
+      mctx.filter = "none";
+      const d = mctx.getImageData(0, 0, W, H);
+      for (let p = 0; p < d.data.length; p += 4) { const a = Math.min(255, d.data[p + 3] * 2.2); d.data[p] = d.data[p + 1] = d.data[p + 2] = 255; d.data[p + 3] = a; }
+      mctx.putImageData(d, 0, 0);
+      has = true; changed();
+    }
+
+    function dab(x, y) {
+      const r = +ui.brush.value / 2 * (W / view.clientWidth);
+      const hard = +ui.hard.value;
+      const g = mctx.createRadialGradient(x, y, r * hard, x, y, r);
+      g.addColorStop(0, "rgba(255,255,255,1)"); g.addColorStop(1, "rgba(255,255,255,0)");
+      mctx.globalCompositeOperation = tool === "add" ? "source-over" : "destination-out";
+      mctx.fillStyle = g;
+      mctx.beginPath(); mctx.arc(x, y, r, 0, Math.PI * 2); mctx.fill();
+      mctx.globalCompositeOperation = "source-over";
+    }
+    function stroke(a, b) {
+      const r = +ui.brush.value / 2 * (W / view.clientWidth);
+      const dist = Math.hypot(b.x - a.x, b.y - a.y), steps = Math.max(1, Math.ceil(dist / (r * 0.25)));
+      for (let i = 1; i <= steps; i++) dab(a.x + (b.x - a.x) * i / steps, a.y + (b.y - a.y) * i / steps);
+    }
+    const pos = (e) => { const r = view.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H }; };
+    view.addEventListener("pointerdown", (e) => {
+      if (!head) return;
+      view.setPointerCapture(e.pointerId);
+      snapshot();
+      if (!has) { mctx.clearRect(0, 0, W, H); has = true; }
+      painting = true; last = pos(e); dab(last.x, last.y); changed();
+    });
+    view.addEventListener("pointermove", (e) => {
+      hover = pos(e);
+      if (painting) { stroke(last, hover); last = hover; maskDirty = true; }
+      draw();
+    });
+    const end = () => { if (painting) { painting = false; changed(); } };
+    view.addEventListener("pointerup", end);
+    view.addEventListener("pointercancel", end);
+    view.addEventListener("pointerleave", () => { hover = null; draw(); });
+
+    let queued = false;
+    function draw() {
+      if (queued) return; queued = true;
+      requestAnimationFrame(() => {
+        queued = false;
+        if (!photo || $("#tab-region").classList.contains("hidden")) return;
+        vctx.globalCompositeOperation = "source-over";
+        vctx.drawImage(photo, 0, 0, W, H);
+        if ($("#showHeat").checked && heat) { vctx.globalAlpha = has ? 0.45 : 0.7; vctx.drawImage(heat, 0, 0); vctx.globalAlpha = 1; }
+        if (has) {
+          // darken what stays still, tint green what may move
+          const veil = document.createElement("canvas"); veil.width = W; veil.height = H;
+          const v = veil.getContext("2d");
+          v.fillStyle = "rgba(0,0,0,.55)"; v.fillRect(0, 0, W, H);
+          v.globalCompositeOperation = "destination-out"; v.drawImage(mask, 0, 0);
+          vctx.drawImage(veil, 0, 0);
+          const tint = document.createElement("canvas"); tint.width = W; tint.height = H;
+          const t = tint.getContext("2d");
+          t.drawImage(mask, 0, 0); t.globalCompositeOperation = "source-in"; t.fillStyle = "rgba(60,200,120,.28)"; t.fillRect(0, 0, W, H);
+          vctx.drawImage(tint, 0, 0);
+        }
+        if (hover) {
+          const r = +ui.brush.value / 2 * (W / view.clientWidth), lw = 2 * W / view.clientWidth;
+          vctx.lineWidth = lw * 1.5; vctx.strokeStyle = "rgba(0,0,0,.6)";
+          vctx.beginPath(); vctx.arc(hover.x, hover.y, r, 0, Math.PI * 2); vctx.stroke();
+          vctx.lineWidth = lw; vctx.strokeStyle = tool === "add" ? "#7dffb0" : "#ffffff";
+          vctx.beginPath(); vctx.arc(hover.x, hover.y, r, 0, Math.PI * 2); vctx.stroke();
+        }
+      });
+    }
+
+    function state(t) {
+      $("#maskState").textContent = t || (has
+        ? (maskDirty ? "Maske geändert. Speichern, dann neu rechnen." : "Eigene Maske aktiv. Ausserhalb der Maske bleibt das Foto ganz still.")
+        : "Keine Maske: die KI entscheidet selbst, was sich bewegt (rot). Zum Ändern einfach malen.");
+    }
+
+    const setTool = (t) => { tool = t; $("#toolAdd").setAttribute("aria-pressed", String(t === "add")); $("#toolErase").setAttribute("aria-pressed", String(t === "erase")); };
+    $("#toolAdd").onclick = () => setTool("add");
+    $("#toolErase").onclick = () => setTool("erase");
+    $("#undo").onclick = () => { const u = undo.pop(); if (u) { mctx.putImageData(u.d, 0, 0); has = u.has; changed(); } };
+    $("#fromHeat").onclick = () => heat && fromHeat();
+    $("#fillAll").onclick = () => { snapshot(); mctx.fillStyle = "#fff"; mctx.fillRect(0, 0, W, H); has = true; changed(); };
+    $("#clearMask").onclick = () => { snapshot(); mctx.clearRect(0, 0, W, H); has = true; changed(); };
+    $("#noMask").onclick = () => { snapshot(); mctx.clearRect(0, 0, W, H); has = false; changed(); };
+    $("#showHeat").onchange = draw;
+    addEventListener("keydown", (e) => {
+      if ($("#tab-region").classList.contains("hidden") || e.target.closest("input,select,textarea")) return;
+      if (e.key === "[") { ui.brush.value = +ui.brush.value - 10; showOut(); draw(); }
+      if (e.key === "]") { ui.brush.value = +ui.brush.value + 10; showOut(); draw(); }
+      if (e.key === "x") setTool(tool === "add" ? "erase" : "add");
+      if ((e.ctrlKey || e.metaKey) && e.key === "z") { e.preventDefault(); $("#undo").click(); }
+    });
+    addEventListener("resize", draw);
+
+    /** PNG for the renderer: white = may move, black = stays still. null = no mask. */
+    async function png() {
+      if (!has) return null;
+      const c = document.createElement("canvas"); c.width = W; c.height = H;
+      const x = c.getContext("2d");
+      x.fillStyle = "#000"; x.fillRect(0, 0, W, H); x.drawImage(mask, 0, 0);
+      return new Promise((ok) => c.toBlob(ok, "image/png"));
+    }
+    const isEmpty = () => { if (!has) return false; const d = mctx.getImageData(0, 0, W, H).data; for (let p = 3; p < d.length; p += 64) if (d[p] > 2) return false; return true; };
+    return { load, draw, png, has: () => has, isEmpty };
+  })();
+
+  // ---------- saving ----------
+  async function save() {
+    if (!head) return;
+    if (region.isEmpty()) { alertBox("Die Maske ist leer: dann bewegt sich nichts. Male zuerst den Kopf an oder wähle «Keine Maske»."); return false; }
+    const m = head.manifest;
+    const nextRender = Object.fromEntries(RENDER.map((c) => [c.k, rvalues[c.k]]));
+    if (!m.settings || m.settings.size === undefined) nextRender.size = Math.max(...m.frame_size);
+    const patch = { player: playerAttrs(), next_render: nextRender };
+    const maskBlob = maskDirty ? await region.png() : undefined;
+    setStatus("Speichert …");
+    if (head.server) {
+      const base = `/api/heads/${encodeURIComponent(head.name)}`;
+      if (maskBlob !== undefined) {
+        const r = await fetch(base + "/mask", maskBlob ? { method: "PUT", body: maskBlob } : { method: "DELETE" });
+        if (!r.ok) return fail(await r.text());
+      }
+      const r = await fetch(base + "/manifest", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(patch) });
+      if (!r.ok) return fail(await r.text());
+      head.manifest = await r.json();
+    } else if (head.preload) {
+      // a page with a head built in (may not download files): show the values to copy
+      Object.assign(m, patch);
+      $("#code").textContent = '"player": ' + JSON.stringify(patch.player, null, 2) + "\n\n" + tagHtml();
+      $("#code").closest("details").open = true;
+      dirty = false; $("#saveBtn").disabled = true;
+      setStatus("Werte stehen unten im Kasten «Code»", "ok");
+      return true;
+    } else {
+      Object.assign(m, patch);
+      if (maskBlob) { m.mask = `${head.name}-mask.png`; download(maskBlob, m.mask); }
+      else if (maskBlob === null) delete m.mask;
+      download(new Blob([JSON.stringify(m, null, 2)], { type: "application/json" }), "manifest.json");
+    }
+    dirty = maskDirty = false;
+    $("#saveBtn").disabled = true;
+    setStatus(head.server ? "Gespeichert" : "Heruntergeladen: in dist/" + head.name + "/ legen", "ok");
+    return true;
+  }
+  function fail(t) {
+    if (/anmelden/i.test(t)) { location.href = "/login"; return false; } setStatus("Fehler beim Speichern", "dirty"); alertBox(t); return false; }
+  function alertBox(t) { const s = $("#renderState"); s.textContent = t; setStatus(t, "dirty"); }
+  function download(blob, name) { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
+  $("#saveBtn").onclick = save;
+  addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.key === "s") { e.preventDefault(); if (dirty) save(); } });
+  addEventListener("beforeunload", (e) => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
+
+  // ---------- rendering (only with edit.py) ----------
+  let polling = 0;
+  async function startRender(preview) {
+    if (dirty && !(await save())) return;
+    const r = await fetch(`/api/heads/${encodeURIComponent(head.name)}/render`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ preview }) });
+    if (!r.ok) { alertBox(await r.text()); return; }
+    poll();
+  }
+  async function poll() {
+    clearTimeout(polling);
+    let j;
+    try { j = await (await fetch("/api/render")).json(); } catch { return; }
+    const busy = j.running;
+    $("#renderPreview").disabled = $("#renderFull").disabled = busy;
+    $("#renderStop").classList.toggle("hidden", !busy);
+    $("#renderLog").classList.toggle("hidden", !j.log);
+    $("#renderLog").textContent = j.log || "";
+    $("#renderLog").scrollTop = 1e9;
+    $("#renderBar").style.width = (j.progress != null ? Math.round(j.progress * 100) : busy ? 3 : 0) + "%";
+    if (busy) {
+      $("#renderState").textContent = `Rechnet «${j.name}» … ${j.eta || ""}  Du kannst das Fenster schliessen, es rechnet weiter.`;
+      polling = setTimeout(poll, 2000);
+    } else if (j.name) {
+      $("#renderState").textContent = j.exit === 0
+        ? `Fertig: «${j.name}». Neu geladen.`
+        : (j.exit == null ? "" : `Abgebrochen (Fehler ${j.exit}). Details im Protokoll.`);
+    }
+    // a render that ends while this page is open: show its result
+    if (poll.seen === undefined) poll.seen = busy ? null : j.done_at;
+    if (!busy && j.exit === 0 && j.done_at !== poll.seen) { poll.seen = j.done_at; await listHeads(j.name); }
+  }
+  $("#renderPreview").onclick = () => startRender(true);
+  $("#renderStop").onclick = async () => {
+    if (!confirm("Rechnen abbrechen? Fertige Bilder bleiben. Ein neuer Start mit gleichen Werten macht dort weiter.")) return;
+    await fetch("/api/render/stop", { method: "POST" });
+    setTimeout(poll, 800);
+  };
+
+  // ---------- new head: upload a photo, the server renders it ----------
+  $("#newBtn").onclick = () => { $("#newMsg").textContent = ""; $("#newDlg").showModal(); };
+  $("#newFile").onchange = () => {
+    const f = $("#newFile").files[0];
+    if (f && !$("#newName").value) $("#newName").value = f.name.replace(/\.[^.]+$/, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
+  };
+  $("#newForm").addEventListener("submit", async (e) => {
+    if (e.submitter?.value !== "go") return;
+    e.preventDefault();
+    const f = $("#newFile").files[0], name = $("#newName").value.trim();
+    if (!f || !name) return;
+    if (heads.includes(name) && !confirm(`«${name}» gibt es schon. Ersetzen?`)) return;
+    $("#newGo").disabled = true; $("#newMsg").textContent = "Lädt hoch …";
+    const q = new URLSearchParams({ name, alt: $("#newAlt").value, full: $("#newFull").checked ? "1" : "0", preview: $("#newPreview").checked ? "1" : "0" });
+    const r = await fetch("/api/heads?" + q, { method: "POST", body: f });
+    $("#newGo").disabled = false;
+    if (!r.ok) { $("#newMsg").textContent = await r.text(); return; }
+    $("#newDlg").close();
+    document.querySelector('[data-tab="region"]').click();
+    document.querySelector("#renderState").scrollIntoView({ block: "center" });
+    poll();
+  });
+  $("#renderFull").onclick = () => startRender(false);
+
+  // ---------- loading: edit.py server, a folder, or data built into the page ----------
+  async function listHeads(select) {
+    heads = await (await fetch("/api/heads")).json();
+    const sel = $("#headSel");
+    sel.innerHTML = heads.map((h) => `<option>${h}</option>`).join("");
+    sel.classList.toggle("hidden", !heads.length);
+    const pick = select && heads.includes(select) ? select : (new URLSearchParams(location.search).get("head") || heads[0]);
+    if (pick && heads.includes(pick)) { sel.value = pick; await openServerHead(pick); }
+  }
+  async function openServerHead(name) {
+    const v = Date.now();
+    const manifest = await (await fetch(`/dist/${encodeURIComponent(name)}/manifest.json?v=${v}`)).json();
+    showHead({ name, manifest, server: true, url: (f) => `/dist/${encodeURIComponent(name)}/${encodeURIComponent(f)}?v=${v}` });
+    $("#zipBtn").href = `/api/heads/${encodeURIComponent(name)}/zip`;
+    $("#zipBtn").classList.remove("hidden");
+  }
+  $("#headSel").onchange = (e) => {
+    if (dirty && !confirm("Nicht gespeichert. Trotzdem wechseln?")) { e.target.value = head.name; return; }
+    openServerHead(e.target.value);
+  };
+
+  $("#folder").onchange = async (e) => {
+    const files = [...e.target.files];
+    const mf = files.find((f) => f.name === "manifest.json");
+    if (!mf) { setStatus("Im Ordner ist keine manifest.json", "dirty"); return; }
+    const manifest = JSON.parse(await mf.text());
+    const urls = Object.fromEntries(files.map((f) => [f.name, URL.createObjectURL(f)]));
+    showHead({ name: manifest.name, manifest, server: false, url: (f) => urls[f] || f });
+    $("#renderServer").classList.add("hidden"); $("#renderStatic").classList.remove("hidden");
+  };
+
+  (async () => {
+    const pre = document.getElementById("lp-preload");
+    if (pre) {  // a page with a head built in (for sharing the editor without a server)
+      const d = JSON.parse(pre.textContent);
+      $("#renderServer").classList.add("hidden"); $("#renderStatic").classList.remove("hidden");
+      showHead({ name: d.manifest.name, manifest: d.manifest, server: false, preload: true, url: (f) => d.files[f] || f });
+      return;
+    }
+    try {
+      const r = await fetch("/api/heads");
+      if (!r.ok) throw 0;
+      server = true;
+      $("#openBtn").classList.add("hidden");
+      $("#newBtn").classList.remove("hidden");
+      try { if ((await (await fetch("/api/info")).json()).auth) $("#logoutBtn").classList.remove("hidden"); } catch {}
+      await listHeads();
+      poll();
+      if (!heads.length) $("#emptyMsg").innerHTML = "<div><p><strong>Noch kein Kopf in dist/.</strong></p><p>Zuerst rechnen: <code>python generate.py foto.jpg --full --name hero</code></p></div>";
+    } catch {
+      $("#renderServer").classList.add("hidden"); $("#renderStatic").classList.remove("hidden");
+    }
+  })();
+})();
+</script>
+</body>
+</html>

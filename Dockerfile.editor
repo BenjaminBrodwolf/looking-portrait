@@ -1,0 +1,23 @@
+# Online editor with password: tune, paint the region, render on the server.
+#   docker build -f Dockerfile.editor -t lp-editor .
+#   docker run -p 8765:8765 -e EDITOR_PASSWORD=… -v lp-data:/data lp-editor
+# /data holds dist/ (exports), work/ (render cache) and fotos/ (uploads): keep it on a volume.
+FROM python:3.12-slim
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends git curl ca-certificates libgl1 libglib2.0-0 \
+ && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+# small CPU build of PyTorch (no NVIDIA on the server)
+RUN pip install --no-cache-dir torch torchvision --index-url https://download.pytorch.org/whl/cpu
+COPY requirements.txt setup.sh ./
+# LivePortrait code + weights (~500 MB) and the MediaPipe face model, baked into the image
+RUN PIP_NO_CACHE_DIR=1 ./setup.sh && rm -rf /root/.cache vendor/LivePortrait/.git
+
+COPY . .
+ENV LP_DATA=/data PYTHONUNBUFFERED=1
+VOLUME /data
+EXPOSE 8765
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s CMD curl -fs http://127.0.0.1:8765/healthz || exit 1
+CMD ["python", "edit.py", "--host", "0.0.0.0", "--port", "8765", "--no-browser"]

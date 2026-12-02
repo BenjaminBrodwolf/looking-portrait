@@ -93,18 +93,58 @@ Der Export enthält dann zusätzlich `<name>-poster.webp` (das ganze Foto). Eine
 | `--pitch` | `7` | max. Kopfneigung nach unten in Grad |
 | `--pitch-up` | `6` | max. Kopfneigung nach oben in Grad. Mehr gibt oft eine doppelte Kinn-Linie |
 | `--head` | `3.6` | wie viel die KI bewegt. `3.6` = ganzer Kopf mit Haaren und Mütze. `2.3` = nur das Gesicht (gibt Nähte an Kinn und Mütze) |
-| `--smile` | `1.0` | Stärke vom Lächeln (für Hover). `0` = keine Lächel-Bilder |
+| `--smile` | `0.7` | Stärke vom Lächeln (für Hover). `0` = keine Lächel-Bilder |
 | `--no-blink` | – | keine Bilder mit geschlossenen Augen |
 | `--no-detail` | – | Details nicht aus dem Foto zurückholen (schneller, weicher) |
-| `--eye-x` / `--eye-y` | `14` / `9` | wie weit die Augen mitgehen |
+| `--eye-x` / `--eye-y` | `9` / `6` | wie weit die Augen mitgehen. Mehr = Augen rollen stark in den Ecken |
 | `--zoom` | `2.6` | Ausschnitt im Verhältnis zum Gesicht. Grösser = mehr Schultern |
 | `--shift-y` | `-0.12` | Ausschnitt nach oben (−) oder unten (+) schieben |
 | `--device` | `auto` | `cpu`, `cuda` oder `mps` |
 | `--fresh` | – | alle Bilder neu rechnen |
+| `--mask` | – | Bereich, der sich bewegen darf (PNG: weiss = bewegt sich, schwarz = bleibt still). Macht der Editor |
+| `--from` | – | nochmal rechnen mit den Werten (und der Maske) aus `dist/<name>/manifest.json` |
 
 Mehr als ca. 20° Drehung sieht meistens unecht aus.
 
-## 3. Der Export
+## 3. Feinschliff im Editor
+
+```bash
+python edit.py
+```
+
+Öffnet `http://localhost:8765` im Browser. Links die Live-Vorschau, rechts die Regler.
+
+**Vorschau & Gefühl** (wirkt sofort, ohne neu rechnen)
+
+- **Folgen:** Tempo, Dämpfung, Glätten, Max. Drehung, Reichweite, Zurück zur Mitte.
+- **Blinzeln:** wie oft, wie lange, wie oft doppelt. Oder gar nicht.
+- **Lächeln:** wann (Knopf unter der Maus, Maus nahe beim Gesicht, immer, nie), wie stark, wie schnell.
+- **Bildwechsel:** wie lange zwei Bilder überblenden.
+
+«Speichern» schreibt die Werte in `dist/<name>/manifest.json` und auch in `index.html`, `embed.html` und `standalone.html`.
+
+**Bereich (was sich bewegt)** (braucht neues Rechnen)
+
+Die KI findet den Kopf selbst. Rot zeigt, was sich beim letzten Rechnen bewegt hat.
+Willst du es genau bestimmen, male eine Maske: grün = darf sich bewegen, dunkel = bleibt ganz still.
+Am schnellsten: «Von bewegt sich jetzt übernehmen», dann mit «－ Still» wegnehmen, was ruhig bleiben soll.
+Kante weich lassen, sonst sieht man eine Naht. Tasten: `[` `]` Pinselgrösse, `x` wechseln, `Ctrl+Z` zurück.
+
+Die Maske gilt erst nach neuem Rechnen. Dafür gibt es im Editor zwei Knöpfe:
+«Schnelltest 3×3» (ca. 3 Min. auf dem Prozessor) und «Neu rechnen» (alles). Dort stellst du auch
+Kopfdrehung, Neigung, Augen und Lächel-Stärke für das nächste Rechnen ein.
+
+Von Hand geht das gleiche so:
+
+```bash
+python generate.py --from dist/hero/manifest.json --preview   # Schnelltest
+python generate.py --from dist/hero/manifest.json             # alles
+```
+
+Ohne Python (z. B. auf einem anderen Computer): `python tools/editor_page.py dist/hero` baut eine einzige
+HTML-Datei mit dem Kopf drin. Speichern lädt dort `manifest.json` und die Maske herunter.
+
+## 4. Der Export
 
 `dist/<name>/` enthält:
 
@@ -119,9 +159,10 @@ Mehr als ca. 20° Drehung sieht meistens unecht aus.
 | `index.html` | Demo-Seite, nutzt die zwei Dateien daneben |
 | `standalone.html` | alles in einer Datei. Zum schnellen Testen oder Verschicken |
 | `embed.html` | Schnipsel für ein CMS: Script schon eingebaut, nur das Bild hochladen |
-| `manifest.json` | Einstellungen, mit denen der Export gemacht wurde |
+| `manifest.json` | Einstellungen vom Rechnen (`settings`), vom Editor (`player`, `next_render`) und die Maske (`mask`) |
+| `<name>-mask.png` | nur mit Maske: der Bereich, der sich bewegen darf |
 
-## 4. Auf einer Webseite einbauen
+## 5. Auf einer Webseite einbauen
 
 ### Normale Webseite
 
@@ -129,6 +170,12 @@ Mehr als ca. 20° Drehung sieht meistens unecht aus.
 <looking-portrait src="/img/anna.webp" grid="7" alt="Porträt von Anna Muster"
                   style="width:100%;max-width:480px;border-radius:50%"></looking-portrait>
 <script src="/js/looking-portrait.js" defer></script>
+```
+
+Oder kurz, alles aus dem Export (auch die Werte aus dem Editor):
+
+```html
+<looking-portrait manifest="/portraits/hero/manifest.json" style="width:100%"></looking-portrait>
 ```
 
 Die Grösse steuerst du mit CSS. Ohne `ratio` ist das Element quadratisch.
@@ -155,15 +202,32 @@ Nutzt du das Porträt auf mehreren Seiten: `looking-portrait.js` einmal global l
 | `poster` | – | Hero: das ganze Foto hinter dem Kopf |
 | `ratio` | `1/1` | Seitenverhältnis vom Element, z. B. `1920/1280` |
 | `patch` | `0 0 1 1` | Hero: wo der Kopf-Ausschnitt liegt (x y Breite Höhe, Anteile) |
-| `look-at` | – | CSS-Selektor. Ruht die Maus, schaut das Gesicht dorthin (z. B. `.cta`) |
-| `reach` | `0.6` | wie weit die Maus weg muss für die volle Drehung (Anteil vom Bildschirm) |
-| `ease` | `0.05` | Tempo: `0.02` = sehr ruhig, `0.12` = flink, `1` = sofort. Der Kopf startet und stoppt weich |
-| `morph` | `flow` | Bildwechsel. `flow` = jedes Zwischenbild live gerechnet (WebGL, ganz weich, scharf, keine Stufen). Standard, wenn `flow` gesetzt ist. Ohne Flow: `fade` = kurz überblenden, `mix` = 4 Bilder mischen (doppelte Augen), `snap` = hart |
+| `manifest` | – | URL von `manifest.json`. Füllt alle Attribute, die nicht gesetzt sind |
 | `flow` / `flow-max` | – | Bewegungs-Felder für `morph="flow"`. Setzt der Export. Ohne WebGL fällt es auf `fade` zurück |
 | `lids` | – | Augen-Umrisse jedes Bildes (40 Zahlen pro Bild). Damit schliesst das Script die echten Lider live: scharf, auch bei gedrehtem Kopf. Setzt der Export (braucht WebGL) |
 | `smile-flow` / `smile-flow-max` | – | Bewegung vom normalen Bild zum Lächel-Bild. Der Mund wächst ins Lächeln, statt überblendet zu werden (kein doppelter Mund). Setzt der Export |
 | `blink` / `blink-box` | – | Alter Augen-Streifen zum Blinzeln (nur ältere Exporte oder wenn kein Gesicht gefunden wird) |
 | `smile` | – | Lächel-Bilder. Das Gesicht lächelt, solange ein `data-look-here`-Element (Button) unter der Maus ist. Setzt der Export |
+| `look-at` | – | CSS-Selektor. Ruht die Maus, schaut das Gesicht dorthin (z. B. `.cta`) |
+
+Diese Werte stellt der Editor ein (alle ruhig als Standard):
+
+| Attribut | Standard | Wirkung |
+|---|---|---|
+| `ease` | `0.05` | Tempo: `0.02` = sehr ruhig, `0.12` = flink, `1` = sofort. Der Kopf startet und stoppt weich |
+| `damping` | `1` | `1` = hält weich an, unter 1 = schwingt etwas nach, über 1 = träge |
+| `smooth` | `0.6` | glättet eine zittrige Maus (`0` = aus, max. `0.95`) |
+| `range` | `0.85` | Anteil der gerechneten Drehung, der genutzt wird (`0.2`–`1`) |
+| `reach` | `0.6` | wie weit die Maus weg muss für die volle Drehung (Anteil vom Bildschirm) |
+| `idle` | `4` | Sekunden ohne Maus, dann zurück zur Mitte (oder zu `look-at`) |
+| `morph` | `flow` | Bildwechsel. `flow` = jedes Zwischenbild live gerechnet (WebGL, ganz weich, scharf, keine Stufen). Standard, wenn `flow` gesetzt ist. Ohne Flow: `fade` = kurz überblenden, `mix` = 4 Bilder mischen (doppelte Augen), `snap` = hart |
+| `fade-ms` | `220` | Dauer vom Überblenden |
+| `blink-every` | `3.5 8` | Sekunden zwischen zwei Blinzeln (zufällig dazwischen). `0` = nie |
+| `blink-ms` | `280` | ganzes Blinzeln: zu (ca. 1/3), kurz halten, langsamer auf |
+| `blink-double` | `0.1` | Anteil Doppel-Blinzeln |
+| `smile-on` | `hover` | `hover` = Knopf mit `data-look-here` unter der Maus, `near` = Maus nahe beim Gesicht, `always`, `never` |
+| `smile-max` | `1` | Stärke vom Lächeln (`0`–`1`) |
+| `smile-in` / `smile-out` | `450` / `640` | Millisekunden bis zum vollen Lächeln / bis es weg ist |
 
 ### Verhalten
 
@@ -172,7 +236,7 @@ Nutzt du das Porträt auf mehreren Seiten: `looking-portrait.js` einmal global l
 - Ohne Maus-Bewegung dreht der Kopf nach 4 s langsam zur Mitte zurück (oder zu `look-at`).
 - Ein Element mit `data-look-here` (z. B. ein Button) zieht beim Hover oder Fokus den Blick von allen Porträts an.
   Mit Lächel-Bildern lächelt das Gesicht dabei.
-- Alle 3,5 bis 8 Sekunden blinzelt das Gesicht, weich: Lider zu in 0,09 s, auf in 0,14 s (manchmal zweimal kurz hintereinander).
+- Alle 3,5 bis 8 Sekunden blinzelt das Gesicht, weich: Lider zu, kurz halten, langsamer auf (manchmal zweimal kurz hintereinander). Einstellbar mit `blink-every`.
 - Weiche Bewegung ohne Stufen: das Script kennt für jedes der 49 Bilder, wohin sich jeder Punkt bewegt (Flow).
   Daraus rechnet die Grafikkarte jedes Zwischenbild live. Keine Stufen, keine doppelten Augen, kein grösserer Sprite.
 - Blinzel-, Lächel- und Flow-Bilder laden erst nach dem Hauptbild.
@@ -186,6 +250,8 @@ Nutzt du das Porträt auf mehreren Seiten: `looking-portrait.js` einmal global l
 
 ```
 generate.py                 Kommandozeile
+edit.py                     Editor im Browser (Regler, Maske, neu rechnen)
+web/editor.html             die Editor-Seite
 lookingportrait/face.py     Gesicht finden (MediaPipe)
 lookingportrait/render.py   Kopf und Augen drehen (LivePortrait)
 lookingportrait/export.py   Sprite + HTML-Dateien bauen
@@ -195,6 +261,7 @@ demo/hero.html              Test-Seite für ein Hero-Bild
 tools/check_direction.py    prüft die gerechneten Bilder: schaut jedes in die richtige Richtung?
 tools/fake_export.py        Test-Export ohne KI (Farbcode statt Kopf)
 tools/test_web.js           Browser-Test für das Script (mit dem Test-Export)
+tools/editor_page.py        Editor als eine HTML-Datei mit einem Kopf drin
 ```
 
 ## Lizenz

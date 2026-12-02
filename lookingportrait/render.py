@@ -28,7 +28,9 @@ def pick_device(name: str) -> str:
 
 
 class Renderer:
-    def __init__(self, img_rgb: np.ndarray, lmk: np.ndarray, device: str = "auto", detail: bool = True, crop_scale: float = 2.3, crop_y: float = -0.125):
+    def __init__(self, img_rgb: np.ndarray, lmk: np.ndarray, device: str = "auto", detail: bool = True, crop_scale: float = 2.3, crop_y: float = -0.125,
+                 region: np.ndarray | None = None):
+        """region: optional map (H x W, 0..1) the user painted: 1 = may move, 0 = stays the photo."""
         device = pick_device(device)
         cfg = InferenceConfig(
             flag_force_cpu=(device == "cpu"),
@@ -52,6 +54,15 @@ class Renderer:
             self.x_s = self.w.transform_keypoint(self.info)
         self.mask = prepare_paste_back(cfg.mask_crop, self.M_c2o, dsize=(img_rgb.shape[1], img_rgb.shape[0]))
         self.R_s = get_rotation_matrix(self.info["pitch"], self.info["yaw"], self.info["roll"])
+        self.region = None
+        if region is not None:
+            H, W = img_rgb.shape[:2]
+            r = region.astype(np.float32)
+            if r.ndim == 3:
+                r = r[..., 0]
+            if r.shape != (H, W):
+                r = cv2.resize(r, (W, H), interpolation=cv2.INTER_LINEAR)
+            self.region = np.clip(r / 255.0 if r.max() > 1.0 else r, 0, 1)
         self.eye_ratio = eye_open_ratio(lmk)  # (1, 2): how open each eye is in the photo
         self._setup_area()
         self._box = self.patch_box()
@@ -94,13 +105,33 @@ class Renderer:
     def patch_box(self, pad: int = 8):
         """(x, y, w, h) of the area the head animation can change; everything outside stays the photo."""
         if self.detail:
-            return self._area
-        m = self.mask if self.mask.ndim == 2 else self.mask[..., 0]
-        ys, xs = np.nonzero(m > 1e-3)
-        H, W = m.shape
-        x0, y0 = max(0, xs.min() - pad), max(0, ys.min() - pad)
-        x1, y1 = min(W, xs.max() + 1 + pad), min(H, ys.max() + 1 + pad)
+            box = self._area
+        else:
+            m = self.mask if self.mask.ndim == 2 else self.mask[..., 0]
+            ys, xs = np.nonzero(m > 1e-3)
+            H, W = m.shape
+            x0, y0 = max(0, xs.min() - pad), max(0, ys.min() - pad)
+            x1, y1 = min(W, xs.max() + 1 + pad), min(H, ys.max() + 1 + pad)
+            box = int(x0), int(y0), int(x1 - x0), int(y1 - y0)
+        if self.region is None:
+            return box
+        # only where the user allows motion: a smaller patch, so a smaller sprite
+        ys, xs = np.nonzero(self.region > 0.004)
+        if not len(xs):
+            return box
+        H, W = self.region.shape
+        x0, y0 = max(box[0], xs.min() - pad), max(box[1], ys.min() - pad)
+        x1, y1 = min(box[0] + box[2], xs.max() + 1 + pad), min(box[1] + box[3], ys.max() + 1 + pad)
+        if x1 <= x0 or y1 <= y0:
+            return box
         return int(x0), int(y0), int(x1 - x0), int(y1 - y0)
+
+    def _limit(self, frame: np.ndarray) -> np.ndarray:
+        """Keep the photo where the user's region says "stay still"; soft in between."""
+        if self.region is None:
+            return frame
+        r = self.region[..., None]
+        return np.clip(r * frame.astype(np.float32) + (1 - r) * self.img.astype(np.float32), 0, 255).astype(np.uint8)
 
     @staticmethod
     def _eyes(d, ex, ey):
@@ -223,7 +254,7 @@ class Renderer:
     def render(self, look_x, look_y, yaw, pitch, eye_x, eye_y, smile=0.0) -> np.ndarray:
         """look_x/look_y in -1..1 from the viewer's side: +x = right, +y = down."""
         out = self._raw(look_x, look_y, yaw, pitch, eye_x, eye_y, smile)
-        return self._add_detail(out) if self.detail else out
+        return self._limit(self._add_detail(out) if self.detail else out)
 
     def _eye_area(self, img):
         """1 around both eyes and brows of this frame, 0 elsewhere (soft edge)."""
@@ -247,7 +278,7 @@ class Renderer:
         can lay a small eye strip on top of the open frame.
         """
         raw = self._raw(look_x, look_y, yaw, pitch, eye_x, eye_y)
-        out = {"open": self._add_detail(raw) if self.detail else raw}
+        out = {"open": self._limit(self._add_detail(raw) if self.detail else raw)}
         if blink:
             shut = self._raw(look_x, look_y, yaw, pitch, eye_x, eye_y, eyes_closed=1.0)
             # where closing the eyes changes the image: take the shut eyes there, the open frame elsewhere.
@@ -256,6 +287,8 @@ class Renderer:
             a = cv2.GaussianBlur((diff > 6).astype(np.float32), (0, 0), 4)
             a = cv2.dilate(a, np.ones((9, 9), np.uint8))
             a = np.clip(cv2.GaussianBlur(a, (0, 0), 4) * 1.5, 0, 1)[..., None]
+            if self.region is not None:
+                a = a * self.region[..., None]
             out["blink"] = (a * shut + (1 - a) * out["open"]).astype(np.uint8)
             out["blink_alpha"] = a[..., 0]
         if smile:

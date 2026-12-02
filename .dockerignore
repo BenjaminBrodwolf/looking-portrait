@@ -1,0 +1,10 @@
+.git
+.venv
+vendor
+dist
+dist-test
+work
+fotos
+renders
+__pycache__
+*.pyc
