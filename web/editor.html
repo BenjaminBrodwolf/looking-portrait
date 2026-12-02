@@ -76,6 +76,14 @@ pre.code{background:var(--bg);border:1px solid var(--line);border-radius:8px;pad
 .bar>i{display:block;height:100%;background:var(--accent);width:0;transition:width .4s}
 .hidden{display:none!important}
 .drop{border:2px dashed var(--line);border-radius:12px;padding:20px;margin-top:12px}
+a.btn{text-decoration:none;color:inherit}
+dialog{border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--ink);padding:22px;width:min(460px,calc(100vw - 32px))}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+dialog h2{margin:0 0 .3rem;font-size:1.1rem}
+dialog form{display:grid;gap:12px}
+dialog label{display:grid;gap:4px;font-size:.92rem}
+dialog label.inline{display:flex;gap:8px;align-items:flex-start}
+dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding:.5rem;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
 </style>
 </head>
 <body>
@@ -83,10 +91,27 @@ pre.code{background:var(--bg);border:1px solid var(--line);border-radius:8px;pad
   <h1>Portrait-Editor</h1>
   <select id="headSel" class="btn hidden" aria-label="Kopf wählen"></select>
   <label class="btn" id="openBtn">Ordner öffnen<input id="folder" type="file" webkitdirectory multiple hidden></label>
+  <button id="newBtn" class="btn hidden">＋ Neuer Kopf</button>
+  <a id="zipBtn" class="btn hidden" href="#" download>ZIP</a>
   <span class="grow"></span>
   <span id="status" class="status">Kein Kopf geladen</span>
   <button id="saveBtn" class="btn primary" disabled>Speichern</button>
+  <a id="logoutBtn" class="btn small hidden" href="/logout">Abmelden</a>
 </header>
+
+<dialog id="newDlg">
+  <form method="dialog" id="newForm">
+    <h2>Neuer Kopf</h2>
+    <p class="hint">Foto hochladen. Der Server rechnet dann die Bilder. Ganzes Hero-Foto: ca. 15 bis 25 Min.</p>
+    <label>Foto (JPG, PNG, WebP)<input type="file" id="newFile" accept="image/jpeg,image/png,image/webp" required></label>
+    <label>Name (nur a–z, 0–9, -)<input id="newName" required pattern="[a-z0-9][a-z0-9-]*" maxlength="60" placeholder="z. B. anna"></label>
+    <label>Text für Screenreader<input id="newAlt" maxlength="300" placeholder="z. B. Porträt von Anna"></label>
+    <label class="inline"><input type="checkbox" id="newFull" checked> Ganzes Foto behalten (Hero). Aus = runder Kopf-Ausschnitt.</label>
+    <label class="inline"><input type="checkbox" id="newPreview"> Erst Schnelltest 3×3 (ca. 3 Min.)</label>
+    <p class="hint" id="newMsg"></p>
+    <div class="tools"><button class="btn" value="cancel" formnovalidate>Abbrechen</button><button class="btn primary" id="newGo" value="go">Hochladen und rechnen</button></div>
+  </form>
+</dialog>
 
 <main>
   <section class="card" style="min-width:0">
@@ -612,7 +637,8 @@ pre.code{background:var(--bg);border:1px solid var(--line);border-radius:8px;pad
     setStatus(head.server ? "Gespeichert" : "Heruntergeladen: in dist/" + head.name + "/ legen", "ok");
     return true;
   }
-  function fail(t) { setStatus("Fehler beim Speichern", "dirty"); alertBox(t); return false; }
+  function fail(t) {
+    if (/anmelden/i.test(t)) { location.href = "/login"; return false; } setStatus("Fehler beim Speichern", "dirty"); alertBox(t); return false; }
   function alertBox(t) { const s = $("#renderState"); s.textContent = t; setStatus(t, "dirty"); }
   function download(blob, name) { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
   $("#saveBtn").onclick = save;
@@ -638,19 +664,41 @@ pre.code{background:var(--bg);border:1px solid var(--line);border-radius:8px;pad
     $("#renderLog").scrollTop = 1e9;
     $("#renderBar").style.width = (j.progress != null ? Math.round(j.progress * 100) : busy ? 3 : 0) + "%";
     if (busy) {
-      $("#renderState").textContent = `Rechnet «${j.name}» … ${j.eta || ""}  Du kannst das Fenster offen lassen.`;
+      $("#renderState").textContent = `Rechnet «${j.name}» … ${j.eta || ""}  Du kannst das Fenster schliessen, es rechnet weiter.`;
       polling = setTimeout(poll, 2000);
     } else if (j.name) {
       $("#renderState").textContent = j.exit === 0
-        ? `Fertig: «${j.name}». ${j.name !== head?.name ? "Oben im Menü auswählen zum Ansehen." : "Neu geladen."}`
+        ? `Fertig: «${j.name}». Neu geladen.`
         : (j.exit == null ? "" : `Abgebrochen (Fehler ${j.exit}). Details im Protokoll.`);
-      if (j.exit === 0 && j.done_at !== poll.lastDone) {
-        poll.lastDone = j.done_at;
-        await listHeads(j.name === head?.name ? j.name : head?.name);
-      }
     }
+    // a render that ends while this page is open: show its result
+    if (poll.seen === undefined) poll.seen = busy ? null : j.done_at;
+    if (!busy && j.exit === 0 && j.done_at !== poll.seen) { poll.seen = j.done_at; await listHeads(j.name); }
   }
   $("#renderPreview").onclick = () => startRender(true);
+
+  // ---------- new head: upload a photo, the server renders it ----------
+  $("#newBtn").onclick = () => { $("#newMsg").textContent = ""; $("#newDlg").showModal(); };
+  $("#newFile").onchange = () => {
+    const f = $("#newFile").files[0];
+    if (f && !$("#newName").value) $("#newName").value = f.name.replace(/\.[^.]+$/, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
+  };
+  $("#newForm").addEventListener("submit", async (e) => {
+    if (e.submitter?.value !== "go") return;
+    e.preventDefault();
+    const f = $("#newFile").files[0], name = $("#newName").value.trim();
+    if (!f || !name) return;
+    if (heads.includes(name) && !confirm(`«${name}» gibt es schon. Ersetzen?`)) return;
+    $("#newGo").disabled = true; $("#newMsg").textContent = "Lädt hoch …";
+    const q = new URLSearchParams({ name, alt: $("#newAlt").value, full: $("#newFull").checked ? "1" : "0", preview: $("#newPreview").checked ? "1" : "0" });
+    const r = await fetch("/api/heads?" + q, { method: "POST", body: f });
+    $("#newGo").disabled = false;
+    if (!r.ok) { $("#newMsg").textContent = await r.text(); return; }
+    $("#newDlg").close();
+    document.querySelector('[data-tab="region"]').click();
+    document.querySelector("#renderState").scrollIntoView({ block: "center" });
+    poll();
+  });
   $("#renderFull").onclick = () => startRender(false);
 
   // ---------- loading: edit.py server, a folder, or data built into the page ----------
@@ -666,6 +714,8 @@ pre.code{background:var(--bg);border:1px solid var(--line);border-radius:8px;pad
     const v = Date.now();
     const manifest = await (await fetch(`/dist/${encodeURIComponent(name)}/manifest.json?v=${v}`)).json();
     showHead({ name, manifest, server: true, url: (f) => `/dist/${encodeURIComponent(name)}/${encodeURIComponent(f)}?v=${v}` });
+    $("#zipBtn").href = `/api/heads/${encodeURIComponent(name)}/zip`;
+    $("#zipBtn").classList.remove("hidden");
   }
   $("#headSel").onchange = (e) => {
     if (dirty && !confirm("Nicht gespeichert. Trotzdem wechseln?")) { e.target.value = head.name; return; }
@@ -695,6 +745,8 @@ pre.code{background:var(--bg);border:1px solid var(--line);border-radius:8px;pad
       if (!r.ok) throw 0;
       server = true;
       $("#openBtn").classList.add("hidden");
+      $("#newBtn").classList.remove("hidden");
+      try { if ((await (await fetch("/api/info")).json()).auth) $("#logoutBtn").classList.remove("hidden"); } catch {}
       await listHeads();
       poll();
       if (!heads.length) $("#emptyMsg").innerHTML = "<div><p><strong>Noch kein Kopf in dist/.</strong></p><p>Zuerst rechnen: <code>python generate.py foto.jpg --full --name hero</code></p></div>";
