@@ -53,18 +53,52 @@ class Job:
     progress = None
     eta = ""
     done_at = None
+    state: Path | None = None  # the running job is noted here, so a restart of the server continues it
 
     @classmethod
-    def start(cls, name: str, args: list[str], work: Path):
+    def start(cls, name: str, args: list[str], work: Path, resumed: bool = False):
         with cls.lock:
             if cls.proc and cls.proc.poll() is None:
                 return False
             cmd = [sys.executable, "-u", str(ROOT / "generate.py"), *args, "--work", str(work)]
             cls.name = name
             cls.log, cls.exit, cls.progress, cls.eta = ["$ generate.py " + " ".join(args)], None, 0.0, ""
+            if resumed:
+                cls.log.append("(Server wurde neu gestartet: rechnet weiter, fertige Bilder bleiben.)")
             cls.proc = subprocess.Popen(cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
+            if cls.state:
+                cls.state.write_text(json.dumps({"name": name, "args": args, "work": str(work)}))
         threading.Thread(target=cls._read, daemon=True).start()
+        threading.Thread(target=cls._beat, args=(cls.proc,), daemon=True).start()
         return True
+
+    @classmethod
+    def _beat(cls, proc):
+        """While rendering, touch the note every 5 s: another server sees that this one is still at work."""
+        while proc.poll() is None and cls.state:
+            try:
+                cls.state.touch()
+            except OSError:
+                pass
+            time.sleep(5)
+
+    @classmethod
+    def resume(cls):
+        """
+        A render that was running when the server stopped (e.g. an update): start it again.
+        During an update the old server may still run for a moment: wait until its note is quiet.
+        """
+        def run():
+            while cls.state and cls.state.exists() and time.time() - cls.state.stat().st_mtime < 30:
+                time.sleep(5)
+            if not cls.state or not cls.state.exists():
+                return
+            try:
+                j = json.loads(cls.state.read_text())
+                cls.start(j["name"], j["args"], Path(j["work"]), resumed=True)
+            except (ValueError, KeyError, OSError):
+                cls.state.unlink(missing_ok=True)
+        threading.Thread(target=run, daemon=True).start()
 
     @classmethod
     def _read(cls):
@@ -82,6 +116,8 @@ class Job:
                 del cls.log[:-200]
         cls.exit = cls.proc.wait()
         cls.progress = 1.0 if cls.exit == 0 else cls.progress
+        if cls.state:
+            cls.state.unlink(missing_ok=True)
         cls.done_at = time.time()
 
     @classmethod
@@ -434,6 +470,8 @@ def main():
     if password and len(password) < 10:
         sys.exit("EDITOR_PASSWORD ist zu kurz (mindestens 10 Zeichen).")
     auth = Auth(password, data / ".editor-secret")
+    Job.state = data / ".render-job.json"
+    Job.resume()
     srv = ThreadingHTTPServer((a.host, a.port), make_handler(data, auth))
     url = f"http://localhost:{a.port}/"
     print(f"Editor: {url}  Daten: {data}  Passwort: {'ja' if auth.on else 'nein'}   (Ctrl+C zum Beenden)", flush=True)
