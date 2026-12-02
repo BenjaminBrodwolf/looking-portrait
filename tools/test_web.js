@@ -6,6 +6,7 @@
  *
  *   python tools/fake_export.py photo.jpg --full
  *   node tools/test_web.js dist-test/fake/standalone.html
+ *   (cd dist-test/fake && python -m http.server 8000) & node tools/test_web.js http://localhost:8000/index.html   # + manifest test
  */
 const { chromium } = require("playwright");
 const path = require("path");
@@ -18,9 +19,10 @@ const check = (name, ok, info) => { console.log(`${ok ? "ok  " : "FAIL"}  ${name
 (async () => {
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-  await page.goto("file://" + path.resolve(page_));
+  await page.goto(/^https?:/.test(page_) ? page_ : "file://" + path.resolve(page_));
   await page.waitForSelector("looking-portrait[data-ready]");
-  await page.evaluate(() => { document.querySelector("looking-portrait").setAttribute("ease", "1"); });
+  // instant follow and a short fade, so the test can read clean frames
+  await page.evaluate(() => { const el = document.querySelector("looking-portrait"); el.setAttribute("ease", "1"); el.setAttribute("fade-ms", "40"); el.setAttribute("range", "1"); });
 
   const eye = await page.evaluate(() => {
     const el = document.querySelector("looking-portrait"), r = el.getBoundingClientRect();
@@ -107,6 +109,33 @@ const check = (name, ok, info) => { console.log(`${ok ? "ok  " : "FAIL"}  ${name
   await page.waitForTimeout(2500);
   f = decode(await read());
   check("mouse leaves the window -> back to the middle", near(f.row, 3) && near(f.col, 3), JSON.stringify(f));
+
+  // range: only part of the rendered turn is used
+  await page.evaluate(() => document.querySelector("looking-portrait").setAttribute("range", "0.5"));
+  f = await at(2000, 0);
+  check("range 0.5 + far right -> only half the turn", f.col > 3.5 && f.col < 5.4, JSON.stringify(f));
+  await page.evaluate(() => document.querySelector("looking-portrait").setAttribute("range", "1"));
+
+  // calm spring (default ease): the head does not jump to the target at once
+  await page.mouse.move(eye.x, eye.y); await page.waitForTimeout(300);
+  await page.evaluate(() => document.querySelector("looking-portrait").setAttribute("ease", "0.06"));
+  await page.mouse.move(clampX(eye.x + 2000), eye.y);
+  await page.waitForTimeout(80);
+  const early = decode(await read());
+  await page.waitForTimeout(2200);
+  const late = decode(await read());
+  check("default ease -> starts slowly, arrives later", early.col < 5 && late.col > 5.4, `${early.col} -> ${late.col}`);
+
+  // manifest="…": a second portrait reads everything from manifest.json
+  const ok = await page.evaluate(async () => {
+    if (location.protocol === "file:") return "skip";
+    const el = document.createElement("looking-portrait");
+    el.setAttribute("manifest", "manifest.json"); el.style.width = "300px";
+    document.body.append(el);
+    for (let i = 0; i < 50 && !el.hasAttribute("data-ready"); i++) await new Promise((r) => setTimeout(r, 100));
+    return el.hasAttribute("data-ready") && el.opt("grid") && el.opt("src").endsWith(".webp") ? "ok" : "no";
+  });
+  if (ok !== "skip") check("manifest attribute -> loads sprite and settings", ok === "ok", ok);
 
   await browser.close();
   console.log(fails ? `\n${fails} check(s) failed` : "\nall checks ok");
