@@ -12,7 +12,7 @@ sys.path.insert(0, str(LIVEPORTRAIT))
 
 from src.config.inference_config import InferenceConfig  # noqa: E402
 from src.live_portrait_wrapper import LivePortraitWrapper  # noqa: E402
-from src.utils.crop import crop_image, prepare_paste_back, paste_back  # noqa: E402
+from src.utils.crop import crop_image, prepare_paste_back, paste_back, _transform_img  # noqa: E402
 from src.utils.camera import get_rotation_matrix  # noqa: E402
 import cv2  # noqa: E402
 
@@ -53,16 +53,48 @@ class Renderer:
         self.mask = prepare_paste_back(cfg.mask_crop, self.M_c2o, dsize=(img_rgb.shape[1], img_rgb.shape[0]))
         self.R_s = get_rotation_matrix(self.info["pitch"], self.info["yaw"], self.info["roll"])
         self.eye_ratio = eye_open_ratio(lmk)  # (1, 2): how open each eye is in the photo
+        self._setup_area()
         self._box = self.patch_box()
         self._flow = cv2.DISOpticalFlow_create(cv2.DISOPTICAL_FLOW_PRESET_MEDIUM)
         self.base = None
         self.blink = self._blink_delta()
-        if detail:
-            # what the model makes of the unchanged photo; the difference to the photo is the lost detail
-            self.base = self._raw(0, 0, 0, 0, 0, 0)
+        # what the model makes of the unchanged photo: reference for the optical flow
+        self.base = self._raw(0, 0, 0, 0, 0, 0)
+        self.base_sq = self._square(self._crop_out)
+
+    def _setup_area(self):
+        """
+        Where the motion goes. Inside the model's square the model decides. Outside, the motion
+        does not stop at a hard edge: it fades out smoothly over some distance, so hair, neck
+        and chin bend along instead of showing a kink where the model's area ends.
+        """
+        H, W = self.img.shape[:2]
+        sq = _transform_img(np.full((512, 512), 255, np.uint8), self.M_c2o, dsize=(W, H)).astype(np.float32) / 255
+        self.side = float(np.sqrt(sq.sum()))
+        self.sq = sq
+        e = max(3, int(0.06 * self.side))
+        core = cv2.erode((sq > 0.5).astype(np.uint8), np.ones((e, e), np.uint8))  # model edges are unreliable
+        dist = cv2.distanceTransform((1 - core).astype(np.uint8), cv2.DIST_L2, 5)
+        self.fade_len = 0.22 * self.side
+        fall = np.exp(-(dist / self.fade_len) ** 2)
+        m = self.mask if self.mask.ndim == 2 else self.mask[..., 0]
+        ys, xs = np.nonzero((fall > 0.02) | (m > 1e-3))
+        x0, y0, x1, y1 = xs.min(), ys.min(), xs.max() + 1, ys.max() + 1
+        self._area = (int(x0), int(y0), int(x1 - x0), int(y1 - y0))
+        sl = (slice(y0, y1), slice(x0, x1))
+        self._core = cv2.GaussianBlur(core.astype(np.float32), (0, 0), 0.02 * self.side)[sl]
+        self._fall = fall[sl]
+
+    def _square(self, crop_out):
+        """The model output in the whole square it covers (no soft mask), on the photo."""
+        H, W = self.img.shape[:2]
+        t = _transform_img(crop_out, self.M_c2o, dsize=(W, H)).astype(np.float32)
+        return self.sq[..., None] * t + (1 - self.sq[..., None]) * self.img.astype(np.float32)
 
     def patch_box(self, pad: int = 8):
         """(x, y, w, h) of the area the head animation can change; everything outside stays the photo."""
+        if self.detail:
+            return self._area
         m = self.mask if self.mask.ndim == 2 else self.mask[..., 0]
         ys, xs = np.nonzero(m > 1e-3)
         H, W = m.shape
@@ -119,6 +151,7 @@ class Renderer:
     def _decode(self, x_d):
         x_d = self.w.stitching(self.x_s, x_d)
         out = self.w.parse_output(self.w.warp_decode(self.feat, self.x_s, x_d)["out"])[0]
+        self._crop_out = out
         return paste_back(out, self.M_c2o, self.img, self.mask)
 
     @torch.no_grad()
@@ -137,32 +170,50 @@ class Renderer:
 
     def _add_detail(self, out: np.ndarray) -> np.ndarray:
         """
-        The model works at 512 px, so skin, lashes and knit look soft. The photo has that detail.
-        Optical flow tells where each pixel of the new pose comes from in the unchanged pose.
-        Where the flow fits well, the photo itself is moved there (sharp, and it also hides
-        smeared bands the model sometimes draws, e.g. on a hat). Where it does not fit
-        (new parts like the far side of the face, or eyes that move on their own), only the
-        lost detail is added, weaker the worse the fit, so no ghost eyes appear.
+        Makes the final frame from the model output of the last _raw() call.
+
+        1. Optical flow tells where each pixel of the new pose comes from in the unchanged pose.
+        2. Outside the model's square the flow is carried on and fades out slowly, so hair,
+           neck and shoulders bend along smoothly (no kink, the chin area moves too).
+        3. The photo is moved along this flow: sharp skin, lashes, knit and hair.
+        4. Where the flow does not fit (new parts like the far side of the face, or eyes that
+           move on their own), the model output is used, with only the lost detail added,
+           weaker the worse the fit, so no ghost eyes appear.
         """
-        x, y, w, h = self._box
-        P = out[y:y + h, x:x + w].astype(np.float32)
-        B = self.base[y:y + h, x:x + w].astype(np.float32)
-        S = self.img[y:y + h, x:x + w].astype(np.float32)
-        g = lambda a: cv2.cvtColor(a.astype(np.uint8), cv2.COLOR_RGB2GRAY)
+        x, y, w, h = self._area
+        sl = (slice(y, y + h), slice(x, x + w))
+        P = self._square(self._crop_out)[sl]
+        B = self.base_sq[sl]
+        S = self.img[sl].astype(np.float32)
+        g = lambda a: cv2.cvtColor(np.clip(a, 0, 255).astype(np.uint8), cv2.COLOR_RGB2GRAY)
         flow = self._flow.calc(g(P), g(B), None)  # P(p) ~ B(p + flow(p))
         flow = cv2.GaussianBlur(flow, (0, 0), self.flow_blur) if self.flow_blur else flow  # no folds or cracks
+        # carry the motion of the head outwards (normalized blur), fading with distance
+        c = self._core
+        sig = 0.06 * self.side
+        num = cv2.GaussianBlur(flow * c[..., None], (0, 0), sig)
+        den = cv2.GaussianBlur(c, (0, 0), sig)
+        out_flow = num / np.maximum(den, 1e-3)[..., None]
+        near = np.clip(den / 0.5, 0, 1)  # where the blur reached, use it; beyond, keep spreading the edge value
+        far_flow = (cv2.GaussianBlur(out_flow * near[..., None], (0, 0), 3 * sig)
+                    / np.maximum(cv2.GaussianBlur(near, (0, 0), 3 * sig), 1e-3)[..., None])
+        out_flow = near[..., None] * out_flow + (1 - near[..., None]) * far_flow
+        flow = c[..., None] * flow + (1 - c[..., None]) * out_flow * self._fall[..., None]
         gx, gy = np.meshgrid(np.arange(w, dtype=np.float32), np.arange(h, dtype=np.float32))
         mx, my = gx + flow[..., 0], gy + flow[..., 1]
         warp = lambda a: cv2.remap(a, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
         soft = lambda a: cv2.GaussianBlur(a, (0, 0), 2.5)
+        moved = warp(S)
+        wB = warp(B)
         # fit of the flow: compare the shapes (blurred), not the knit or skin texture
-        err = cv2.GaussianBlur(np.abs(soft(warp(B)) - soft(P)).mean(2), (0, 0), 3)
+        err = cv2.GaussianBlur(np.abs(soft(wB) - soft(P)).mean(2), (0, 0), 3)
         photo = np.clip(1.5 - err / 8.0, 0, 1)[..., None]       # take the moved photo
         detail = np.clip(1.5 - err / 16.0, 0, 1)[..., None]     # add only the lost detail
-        moved = warp(S)
-        mixed = P + detail * (moved - warp(B))
-        res = out.copy()
-        res[y:y + h, x:x + w] = np.clip(photo * moved + (1 - photo) * mixed, 0, 255).astype(np.uint8)
+        inside = photo * moved + (1 - photo) * (P + detail * (moved - wB))
+        m = self.mask if self.mask.ndim == 2 else self.mask[..., 0]
+        k = m[sl][..., None]  # the model's own area; outside it, only the moved photo
+        res = self.img.copy()
+        res[sl] = np.clip(k * inside + (1 - k) * moved, 0, 255).astype(np.uint8)
         return res
 
     def render(self, look_x, look_y, yaw, pitch, eye_x, eye_y, smile=0.0) -> np.ndarray:

@@ -54,7 +54,10 @@ Ohne Blinzeln und Lächeln (`--no-blink --smile 0`) geht es 3× schneller.
 Die KI rechnet mit 512 Pixeln. Darum wird das Gesicht weich. Der Generator holt die feinen Details
 (Haut, Wimpern, Strick) aus dem Foto zurück: Er misst, wohin sich jeder Punkt bewegt, und schiebt
 die Details aus dem Foto mit. Wo das nicht passt (z. B. Augenlider), lässt er es weg, damit keine
-doppelten Augen entstehen. Ausschalten mit `--no-detail`.
+doppelten Augen entstehen. Die Bewegung endet nicht hart am Rand vom KI-Bereich. Sie läuft weich nach aussen aus,
+so biegen sich Haare, Hals und Kinn mit. Ausschalten mit `--no-detail`.
+
+Für ein Hero-Bild `--size 1000` nehmen: der bewegte Bereich ist gross, mit 720 wird er weich.
 
 **Abbruch?** Einfach den gleichen Befehl nochmal starten. Fertige Bilder bleiben in `work/<name>/`.
 Ändert sich eine Einstellung, rechnet er alles neu.

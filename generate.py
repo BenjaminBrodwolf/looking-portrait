@@ -109,7 +109,7 @@ def main():
 
     settings = {k: getattr(a, k) for k in ("grid", "yaw", "pitch", "pitch_up", "eye_x", "eye_y", "zoom", "shift_y",
                                             "full", "max_side", "smile", "no_blink", "no_detail", "head")}
-    settings["version"] = 3  # bump when the renderer changes, so old frames are made again
+    settings["version"] = 4  # bump when the renderer changes, so old frames are made again
     settings["photo"] = str(a.photo.resolve())
     frames = a.work / name
     frames.mkdir(parents=True, exist_ok=True)
