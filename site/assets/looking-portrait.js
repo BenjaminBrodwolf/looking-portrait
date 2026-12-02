@@ -17,8 +17,8 @@
  *   alt      text for screen readers                                                 default ""
  *   eye-x    eye position inside the element, 0 = left, 1 = right                    default 0.5
  *   eye-y    eye position inside the element, 0 = top, 1 = bottom                    default 0.42
- *   reach    how far the mouse must go for the full turn (share of the screen)      default 0.45
- *   ease     follow speed, 0.02 = slow … 1 = instant                                 default 0.12
+ *   reach    how far the mouse must go for the full turn (share of the screen)      default 0.6
+ *   ease     follow speed, 0.02 = slow … 1 = instant (per 1/60 s)                    default 0.05
  *   poster   full photo behind the sprite (hero mode)                                optional
  *   ratio    width/height of the element, e.g. "1920/1280"                           default 1/1
  *   patch    "x y w h" of the sprite inside the element, shares 0…1                  default "0 0 1 1"
@@ -37,8 +37,16 @@
   if (customElements.get("looking-portrait")) return;
 
   const IDLE_MS = 4000;
-  const FADE_MS = 110;   // cross-fade when the shown frame changes
-  const BLINK_MS = 130;  // eyes shut this long
+  const FADE_MS = 220;   // cross-fade when the shown frame changes
+  // a blink: lids close in 90 ms, stay shut 50 ms, open in 140 ms (opening is slower, like real eyes)
+  const BLINK_CLOSE = 90, BLINK_HOLD = 50, BLINK_OPEN = 140;
+  const BLINK_MS = BLINK_CLOSE + BLINK_HOLD + BLINK_OPEN;
+  const eased = (t) => t * t * (3 - 2 * t);
+  /** How shut the eyes are, 0…1, at time t (ms) after the blink started. */
+  const blinkAt = (t) => t < 0 || t >= BLINK_MS ? 0
+    : t < BLINK_CLOSE ? eased(t / BLINK_CLOSE)
+    : t < BLINK_CLOSE + BLINK_HOLD ? 1
+    : 1 - eased((t - BLINK_CLOSE - BLINK_HOLD) / BLINK_OPEN);
   const all = new Set();
 
   // one shared pointer for all portraits on the page
@@ -221,14 +229,14 @@
       img.src = src;
     }
 
-    /** Next blink in 2.5 … 7 s; sometimes two blinks close together, like people do. */
+    /** Next blink in 3.5 … 8 s; sometimes two blinks close together, like people do. */
     planBlink(soon) {
       clearTimeout(this.blinkTimer);
       if (reduced.matches) return;
-      const wait = soon ? 260 : 2500 + Math.random() * 4500;
+      const wait = soon ? BLINK_MS + 180 : 3500 + Math.random() * 4500;
       this.blinkTimer = setTimeout(() => {
         if (this.visible && !document.hidden) { this.blinkT0 = performance.now(); wake(); }
-        this.planBlink(!soon && Math.random() < 0.15);
+        this.planBlink(!soon && Math.random() < 0.1);
       }, wait);
     }
 
@@ -238,7 +246,7 @@
     }
 
     /** One frame with its extras: smile laid over the face, blink strip over the eyes. */
-    cellTo(ctx, [r, c], blinking) {
+    cellTo(ctx, [r, c], shut) {
       ctx.globalAlpha = 1;
       this.frame(ctx, r, c);
       const smile = this.extra.smile;
@@ -249,11 +257,15 @@
         ctx.globalAlpha = 1;
       }
       const blink = this.extra.blink;
-      if (blink && blinking && this.smileA < 0.01) {
+      if (blink && shut > 0.01 && this.smileA < 0.01) {
         const [x, y, w, h] = (this.getAttribute("blink-box") || "").trim().split(/[\s,]+/).map(Number);
         // the strip may be stored smaller than it is drawn
         const sw = blink.naturalWidth / this.n, sh = blink.naturalHeight / this.n;
-        if ([x, y, w, h].every(Number.isFinite)) ctx.drawImage(blink, c * sw, r * sh, sw, sh, x, y, w, h);
+        if ([x, y, w, h].every(Number.isFinite)) {
+          ctx.globalAlpha = shut;
+          ctx.drawImage(blink, c * sw, r * sh, sw, sh, x, y, w, h);
+          ctx.globalAlpha = 1;
+        }
       }
     }
 
@@ -264,16 +276,19 @@
       const { ctx, octx } = this;
       this.drawn.x = gx; this.drawn.y = gy;
       if (mode === "mix") return this.mix(x, y);
-      // show the nearest frame; when it changes, fade over from the last one (short, so no double eyes stay)
-      const cell = [Math.round(y), Math.round(x)];
-      if (!this.cell) this.cell = cell;
+      // show the nearest frame; when it changes, fade over from the last one (short, so no double eyes stay).
+      // A frame changes only when the head is clearly past the middle between two frames,
+      // so a head that rests near the middle does not flip back and forth.
+      if (!this.cell) this.cell = [Math.round(y), Math.round(x)];
+      const keep = (v, c) => (Math.abs(v - c) < 0.62 ? c : Math.round(v));
+      const cell = [keep(y, this.cell[0]), keep(x, this.cell[1])];
       if (cell[0] !== this.cell[0] || cell[1] !== this.cell[1]) {
         this.prevCell = this.cell; this.cell = cell;
         this.fadeT0 = mode === "snap" || reduced.matches ? -Infinity : now;
       }
-      const blinking = now - this.blinkT0 < BLINK_MS;
+      const shut = blinkAt(now - this.blinkT0);
       const t = (now - this.fadeT0) / FADE_MS;
-      if (t >= 1 || !this.prevCell) return this.cellTo(ctx, this.cell, blinking);
+      if (t >= 1 || !this.prevCell) return this.cellTo(ctx, this.cell, shut);
       this.cellTo(ctx, this.prevCell, false);
       this.cellTo(octx, this.cell, false);
       ctx.globalAlpha = t * t * (3 - 2 * t);
@@ -309,28 +324,37 @@
       const idle = !pointer.inside || now - pointer.t > IDLE_MS;
       const sel = this.getAttribute("look-at");
       const spot = lookHere || (idle && sel ? document.querySelector(sel) : null);
-      const reachPx = Math.max(innerWidth, innerHeight) * num(this, "reach", 0.45);
+      const reachPx = Math.max(innerWidth, innerHeight) * num(this, "reach", 0.6);
+      const dt = Math.min(100, now - (this.lastT || now)); this.lastT = now;
       if (spot) {
         const e = this.eyes(), c = center(spot);
         this.target = gaze(c.x - e.x, c.y - e.y, reachPx);
       } else if (idle) {
-        this.target.x *= 0.96; this.target.y *= 0.96;
+        const f = Math.pow(0.97, dt / 16.7);
+        this.target.x *= f; this.target.y *= f;
       } else {
         const e = this.eyes();
         this.target = gaze(pointer.x - e.x, pointer.y - e.y, reachPx);
       }
-      const k = reduced.matches ? 1 : Math.min(1, Math.max(0.01, num(this, "ease", 0.12)));
-      this.cur.x += (this.target.x - this.cur.x) * k;
-      this.cur.y += (this.target.y - this.cur.y) * k;
+      // Two soft followers in a row: the head starts and stops gently instead of jerking.
+      // Time based, so it feels the same at 60 Hz and 120 Hz.
+      const e1 = Math.min(1, Math.max(0.005, num(this, "ease", 0.05)));
+      const k = reduced.matches ? 1 : 1 - Math.pow(1 - e1, dt / 16.7);
+      const k2 = reduced.matches ? 1 : 1 - Math.pow(1 - Math.min(1, e1 * 2.5), dt / 16.7);
+      this.mid = this.mid || { x: this.cur.x, y: this.cur.y };
+      this.mid.x += (this.target.x - this.mid.x) * k2;
+      this.mid.y += (this.target.y - this.mid.y) * k2;
+      this.cur.x += (this.mid.x - this.cur.x) * k;
+      this.cur.y += (this.mid.y - this.cur.y) * k;
       // smile while a data-look-here element (the button) is hovered or focused
-      const dt = Math.min(100, now - (this.lastT || now)); this.lastT = now;
       const smileGoal = this.extra.smile && lookHere ? 1 : 0;
-      const smileStep = reduced.matches ? 1 : dt / 280;
+      const smileStep = reduced.matches ? 1 : dt / 450;
       const smileOld = this.smileA;
       this.smileA = smileGoal > this.smileA ? Math.min(smileGoal, this.smileA + smileStep) : Math.max(smileGoal, this.smileA - smileStep * 0.7);
-      const blinking = now - this.blinkT0 < BLINK_MS + 20;
+      const blinking = now - this.blinkT0 < BLINK_MS + 40;
       const fading = now - this.fadeT0 < FADE_MS + 20;
-      const moved = !(Math.abs(this.cur.x - this.drawn.x) < 5e-4 && Math.abs(this.cur.y - this.drawn.y) < 5e-4);
+      const moved = !(Math.abs(this.cur.x - this.drawn.x) < 5e-4 && Math.abs(this.cur.y - this.drawn.y) < 5e-4)
+        || Math.hypot(this.mid.x - this.cur.x, this.mid.y - this.cur.y) > 1e-3;
       const anim = fading || blinking || this.smileA !== smileOld || this.blinkDrawn !== blinking;
       if (moved || anim) this.draw(this.cur.x, this.cur.y, now);
       this.blinkDrawn = now - this.blinkT0 < BLINK_MS;
