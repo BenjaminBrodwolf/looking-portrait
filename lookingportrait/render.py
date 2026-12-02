@@ -4,7 +4,7 @@ import numpy as np
 import torch
 
 from .paths import LIVEPORTRAIT
-from .face import five_points
+from .face import five_points, eye_open_ratio
 
 if not (LIVEPORTRAIT / "src").exists():
     raise FileNotFoundError(f"{LIVEPORTRAIT} fehlt. Zuerst ./setup.sh ausführen.")
@@ -12,7 +12,7 @@ sys.path.insert(0, str(LIVEPORTRAIT))
 
 from src.config.inference_config import InferenceConfig  # noqa: E402
 from src.live_portrait_wrapper import LivePortraitWrapper  # noqa: E402
-from src.utils.crop import crop_image, prepare_paste_back, paste_back  # noqa: E402
+from src.utils.crop import crop_image, prepare_paste_back, paste_back, _transform_img  # noqa: E402
 from src.utils.camera import get_rotation_matrix  # noqa: E402
 import cv2  # noqa: E402
 
@@ -28,7 +28,7 @@ def pick_device(name: str) -> str:
 
 
 class Renderer:
-    def __init__(self, img_rgb: np.ndarray, lmk: np.ndarray, device: str = "auto"):
+    def __init__(self, img_rgb: np.ndarray, lmk: np.ndarray, device: str = "auto", detail: bool = True, crop_scale: float = 2.3, crop_y: float = -0.125):
         device = pick_device(device)
         cfg = InferenceConfig(
             flag_force_cpu=(device == "cpu"),
@@ -36,10 +36,13 @@ class Renderer:
             device_id=0,
         )
         self.device = device
+        self.detail = detail
+        self.flow_blur = 2.5
         self.w = LivePortraitWrapper(inference_cfg=cfg)
         self.img = img_rgb
+        self.lmk = lmk
         # same crop settings as LivePortrait's own cropper
-        crop = crop_image(img_rgb, five_points(lmk), dsize=512, scale=2.3, vx_ratio=0, vy_ratio=-0.125, flag_do_rot=True)
+        crop = crop_image(img_rgb, five_points(lmk), dsize=512, scale=crop_scale, vx_ratio=0, vy_ratio=crop_y, flag_do_rot=True)
         self.M_c2o = crop["M_c2o"]
         src = cv2.resize(crop["img_crop"], (256, 256), interpolation=cv2.INTER_AREA)
         with torch.no_grad():
@@ -49,9 +52,49 @@ class Renderer:
             self.x_s = self.w.transform_keypoint(self.info)
         self.mask = prepare_paste_back(cfg.mask_crop, self.M_c2o, dsize=(img_rgb.shape[1], img_rgb.shape[0]))
         self.R_s = get_rotation_matrix(self.info["pitch"], self.info["yaw"], self.info["roll"])
+        self.eye_ratio = eye_open_ratio(lmk)  # (1, 2): how open each eye is in the photo
+        self._setup_area()
+        self._box = self.patch_box()
+        self._flow = cv2.DISOpticalFlow_create(cv2.DISOPTICAL_FLOW_PRESET_MEDIUM)
+        self.base = None
+        self.blink = self._blink_delta()
+        # what the model makes of the unchanged photo: reference for the optical flow
+        self.base = self._raw(0, 0, 0, 0, 0, 0)
+        self.base_sq = self._square(self._crop_out)
+
+    def _setup_area(self):
+        """
+        Where the motion goes. Inside the model's square the model decides. Outside, the motion
+        does not stop at a hard edge: it fades out smoothly over some distance, so hair, neck
+        and chin bend along instead of showing a kink where the model's area ends.
+        """
+        H, W = self.img.shape[:2]
+        sq = _transform_img(np.full((512, 512), 255, np.uint8), self.M_c2o, dsize=(W, H)).astype(np.float32) / 255
+        self.side = float(np.sqrt(sq.sum()))
+        self.sq = sq
+        e = max(3, int(0.14 * self.side))  # kernel size: the edge moves in by half of it
+        core = cv2.erode((sq > 0.5).astype(np.uint8), np.ones((e, e), np.uint8))  # model edges are unreliable
+        dist = cv2.distanceTransform((1 - core).astype(np.uint8), cv2.DIST_L2, 5)
+        self.fade_len = 0.22 * self.side
+        fall = np.exp(-(dist / self.fade_len) ** 2)
+        m = self.mask if self.mask.ndim == 2 else self.mask[..., 0]
+        ys, xs = np.nonzero((fall > 0.02) | (m > 1e-3))
+        x0, y0, x1, y1 = xs.min(), ys.min(), xs.max() + 1, ys.max() + 1
+        self._area = (int(x0), int(y0), int(x1 - x0), int(y1 - y0))
+        sl = (slice(y0, y1), slice(x0, x1))
+        self._core = cv2.GaussianBlur(core.astype(np.float32), (0, 0), 0.015 * self.side)[sl]
+        self._fall = fall[sl]
+
+    def _square(self, crop_out):
+        """The model output in the whole square it covers (no soft mask), on the photo."""
+        H, W = self.img.shape[:2]
+        t = _transform_img(crop_out, self.M_c2o, dsize=(W, H)).astype(np.float32)
+        return self.sq[..., None] * t + (1 - self.sq[..., None]) * self.img.astype(np.float32)
 
     def patch_box(self, pad: int = 8):
         """(x, y, w, h) of the area the head animation can change; everything outside stays the photo."""
+        if self.detail:
+            return self._area
         m = self.mask if self.mask.ndim == 2 else self.mask[..., 0]
         ys, xs = np.nonzero(m > 1e-3)
         H, W = m.shape
@@ -61,7 +104,8 @@ class Renderer:
 
     @staticmethod
     def _eyes(d, ex, ey):
-        # eyeball offsets, same formulas as LivePortrait's retargeting UI
+        # eyeball offsets, same formulas as LivePortrait's retargeting UI.
+        # ex > 0 moves the irises to the viewer's right, ey > 0 moves them up.
         if ex > 0:
             d[0, 11, 0] += ex * 0.0007
             d[0, 15, 0] += ex * 0.001
@@ -77,14 +121,143 @@ class Renderer:
         d[0, 16, 1] += blink * 0.0003
         return d
 
+    @staticmethod
+    def _smile(d, s):
+        # same as LivePortrait's retargeting UI "smile" slider
+        d[0, 20, 1] += s * -0.01
+        d[0, 14, 1] += s * -0.02
+        d[0, 17, 1] += s * 0.0065
+        d[0, 17, 2] += s * 0.003
+        d[0, 13, 1] += s * -0.00275
+        d[0, 16, 1] += s * -0.00275
+        d[0, 3, 1] += s * -0.0035
+        d[0, 7, 1] += s * -0.0035
+        return d
+
     @torch.no_grad()
-    def render(self, look_x, look_y, yaw, pitch, eye_x, eye_y) -> np.ndarray:
-        """look_x/look_y in -1..1 from the viewer's side: +x = right, +y = down."""
+    def _raw(self, look_x, look_y, yaw, pitch, eye_x, eye_y, smile=0.0, eyes_closed=0.0) -> np.ndarray:
         info = self.info
         R_d = get_rotation_matrix(info["pitch"] + look_y * pitch, info["yaw"] - look_x * yaw, info["roll"])
         R_new = (R_d @ self.R_s.permute(0, 2, 1)) @ self.R_s
-        d = self._eyes(info["exp"].clone(), -look_x * eye_x, -look_y * eye_y)
+        d = self._eyes(info["exp"].clone(), look_x * eye_x, -look_y * eye_y)
+        if smile:
+            d = self._smile(d, smile)
         x_d = info["scale"] * (info["kp"] @ R_new + d) + info["t"]
+        if eyes_closed:
+            x_d = x_d + self.blink * eyes_closed
+        return self._decode(x_d)
+
+    @torch.no_grad()
+    def _decode(self, x_d):
         x_d = self.w.stitching(self.x_s, x_d)
         out = self.w.parse_output(self.w.warp_decode(self.feat, self.x_s, x_d)["out"])[0]
+        self._crop_out = out
         return paste_back(out, self.M_c2o, self.img, self.mask)
+
+    @torch.no_grad()
+    def _blink_delta(self):
+        """
+        Keypoint change that closes both eyes. LivePortrait's eye network does the main work.
+        On a turned head it closes the far eye only half, so that lid gets extra movement
+        (keypoint 13 = viewer's left lid, 16 = viewer's right lid).
+        """
+        src = torch.tensor(np.concatenate([self.eye_ratio, [[0.0]]], 1), dtype=torch.float32, device=self.x_s.device)
+        d = self.w.retarget_eye(self.x_s, src)
+        yaw = float(self.info["yaw"])
+        far = 16 if yaw > 0 else 13
+        d[0, far, 1] -= 0.05 * min(1.0, abs(yaw) / 8)
+        return d
+
+    def _add_detail(self, out: np.ndarray) -> np.ndarray:
+        """
+        Makes the final frame from the model output of the last _raw() call.
+
+        1. Optical flow tells where each pixel of the new pose comes from in the unchanged pose.
+        2. Outside the model's square the flow is carried on and fades out slowly, so hair,
+           neck and shoulders bend along smoothly (no kink, the chin area moves too).
+        3. The photo is moved along this flow: sharp skin, lashes, knit and hair.
+        4. Where the flow does not fit (new parts like the far side of the face, or eyes that
+           move on their own), the model output is used, with only the lost detail added,
+           weaker the worse the fit, so no ghost eyes appear.
+        """
+        x, y, w, h = self._area
+        sl = (slice(y, y + h), slice(x, x + w))
+        P = self._square(self._crop_out)[sl]
+        B = self.base_sq[sl]
+        S = self.img[sl].astype(np.float32)
+        g = lambda a: cv2.cvtColor(np.clip(a, 0, 255).astype(np.uint8), cv2.COLOR_RGB2GRAY)
+        flow = self._flow.calc(g(P), g(B), None)  # P(p) ~ B(p + flow(p))
+        flow = cv2.GaussianBlur(flow, (0, 0), self.flow_blur) if self.flow_blur else flow  # no folds or cracks
+        # carry the motion of the head outwards (normalized blur), fading with distance
+        c = self._core
+        sig = 0.06 * self.side
+        num = cv2.GaussianBlur(flow * c[..., None], (0, 0), sig)
+        den = cv2.GaussianBlur(c, (0, 0), sig)
+        out_flow = num / np.maximum(den, 1e-3)[..., None]
+        near = np.clip(den / 0.5, 0, 1)  # where the blur reached, use it; beyond, keep spreading the edge value
+        far_flow = (cv2.GaussianBlur(out_flow * near[..., None], (0, 0), 3 * sig)
+                    / np.maximum(cv2.GaussianBlur(near, (0, 0), 3 * sig), 1e-3)[..., None])
+        out_flow = near[..., None] * out_flow + (1 - near[..., None]) * far_flow
+        flow = c[..., None] * flow + (1 - c[..., None]) * out_flow * self._fall[..., None]
+        gx, gy = np.meshgrid(np.arange(w, dtype=np.float32), np.arange(h, dtype=np.float32))
+        mx, my = gx + flow[..., 0], gy + flow[..., 1]
+        warp = lambda a: cv2.remap(a, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
+        soft = lambda a: cv2.GaussianBlur(a, (0, 0), 2.5)
+        moved = warp(S)
+        wB = warp(B)
+        # fit of the flow: compare the shapes (blurred), not the knit or skin texture
+        err = np.abs(soft(wB) - soft(P)).max(2)
+        err = cv2.dilate(err, np.ones((5, 5), np.uint8))       # a small dark spot must count fully
+        err = cv2.GaussianBlur(err, (0, 0), 3)
+        photo = np.clip(1.5 - err / 8.0, 0, 1)[..., None]       # take the moved photo
+        detail = np.clip(1.5 - err / 16.0, 0, 1)[..., None]     # add only the lost detail
+        inside = photo * moved + (1 - photo) * (P + detail * (moved - wB))
+        # The fit check runs on the whole reliable part of the model's square, not only on the
+        # face mask: at the face edge the flow sometimes pulls hair pixels onto the cheek
+        # (dark spots). There the model output wins.
+        k = c[..., None]
+        res = self.img.copy()
+        res[sl] = np.clip(k * inside + (1 - k) * moved, 0, 255).astype(np.uint8)
+        return res
+
+    def render(self, look_x, look_y, yaw, pitch, eye_x, eye_y, smile=0.0) -> np.ndarray:
+        """look_x/look_y in -1..1 from the viewer's side: +x = right, +y = down."""
+        out = self._raw(look_x, look_y, yaw, pitch, eye_x, eye_y, smile)
+        return self._add_detail(out) if self.detail else out
+
+    def _eye_area(self, img):
+        """1 around both eyes and brows of this frame, 0 elsewhere (soft edge)."""
+        from .face import landmarks, NoFaceError
+        m = np.zeros(img.shape[:2], np.float32)
+        try:
+            p = landmarks(img)
+        except NoFaceError:
+            p = self.lmk
+        eyes = p[[33, 133, 159, 145, 362, 263, 386, 374, 70, 105, 300, 334]]
+        iod = np.linalg.norm(p[468] - p[473])
+        x0, y0 = eyes.min(0) - [0.25 * iod, 0.25 * iod]
+        x1, y1 = eyes.max(0) + [0.25 * iod, 0.3 * iod]
+        m[max(0, int(y0)):int(y1), max(0, int(x0)):int(x1)] = 1
+        return cv2.GaussianBlur(m, (0, 0), 0.08 * iod)
+
+    def pose(self, look_x, look_y, yaw, pitch, eye_x, eye_y, blink=True, smile=0.0) -> dict:
+        """
+        All images for one head pose: "open", plus "blink" (eyes shut) and "smile" if asked.
+        The blink image is the open image with only the eye area replaced, so the browser
+        can lay a small eye strip on top of the open frame.
+        """
+        raw = self._raw(look_x, look_y, yaw, pitch, eye_x, eye_y)
+        out = {"open": self._add_detail(raw) if self.detail else raw}
+        if blink:
+            shut = self._raw(look_x, look_y, yaw, pitch, eye_x, eye_y, eyes_closed=1.0)
+            # where closing the eyes changes the image: take the shut eyes there, the open frame elsewhere.
+            # Lost photo detail is not added on the lids: it would show the iris through them.
+            diff = np.abs(shut.astype(np.float32) - raw.astype(np.float32)).max(2) * self._eye_area(raw)
+            a = cv2.GaussianBlur((diff > 6).astype(np.float32), (0, 0), 4)
+            a = cv2.dilate(a, np.ones((9, 9), np.uint8))
+            a = np.clip(cv2.GaussianBlur(a, (0, 0), 4) * 1.5, 0, 1)[..., None]
+            out["blink"] = (a * shut + (1 - a) * out["open"]).astype(np.uint8)
+            out["blink_alpha"] = a[..., 0]
+        if smile:
+            out["smile"] = self.render(look_x, look_y, yaw, pitch, eye_x, eye_y, smile=smile)
+        return out

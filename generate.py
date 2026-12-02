@@ -63,12 +63,21 @@ def main():
     p.add_argument("--grid", type=int, default=7, help="frames per row/column (7 = 49 frames)")
     p.add_argument("--size", type=int, default=720, help="max pixel size (longest side) of one frame in the export; frames are never scaled up")
     p.add_argument("--quality", type=int, default=80, help="WebP quality 1-100")
-    p.add_argument("--yaw", type=float, default=16, help="max head turn left/right in degrees")
-    p.add_argument("--pitch", type=float, default=12, help="max head tilt up/down in degrees")
+    p.add_argument("--yaw", type=float, default=12, help="max head turn left/right in degrees")
+    p.add_argument("--pitch", type=float, default=7, help="max head tilt down in degrees")
+    p.add_argument("--pitch-up", type=float, default=6,
+                   help="max head tilt up in degrees (more gives a double chin line on many photos)")
     p.add_argument("--eye-x", type=float, default=14, help="eye movement left/right (0-20)")
     p.add_argument("--eye-y", type=float, default=9, help="eye movement up/down (0-15)")
     p.add_argument("--zoom", type=float, default=2.6, help="crop size relative to the face (bigger = more shoulders)")
     p.add_argument("--shift-y", type=float, default=-0.12, help="move the crop up (-) or down (+), share of face size")
+    p.add_argument("--head", type=float, default=3.6,
+                   help="size of the area the AI moves, relative to the face. 3.6 = whole head with hat and hair, "
+                        "2.3 = face only (the old way: hair and hat stay still, gives seams at chin and hat)")
+    p.add_argument("--smile", type=float, default=1.0, help="smile strength for hover frames, 0 = no smile frames")
+    p.add_argument("--no-blink", action="store_true", help="no blink frames")
+    p.add_argument("--no-detail", action="store_true",
+                   help="do not add the photo's fine detail back (faster, softer)")
     p.add_argument("--device", default="auto", help="auto | cpu | cuda | mps")
     p.add_argument("--out", type=Path, default=Path("dist"))
     p.add_argument("--work", type=Path, default=Path("work"))
@@ -98,19 +107,23 @@ def main():
     except NoFaceError as e:
         sys.exit(str(e))
 
-    settings = {k: getattr(a, k) for k in ("grid", "yaw", "pitch", "eye_x", "eye_y", "zoom", "shift_y", "full", "max_side")}
+    settings = {k: getattr(a, k) for k in ("grid", "yaw", "pitch", "pitch_up", "eye_x", "eye_y", "zoom", "shift_y",
+                                            "full", "max_side", "smile", "no_blink", "no_detail", "head")}
+    settings["version"] = 6  # bump when the renderer changes, so old frames are made again
     settings["photo"] = str(a.photo.resolve())
     frames = a.work / name
     frames.mkdir(parents=True, exist_ok=True)
     stamp = frames / "settings.json"
     if a.fresh or not stamp.exists() or json.loads(stamp.read_text()) != settings:
-        for f in frames.glob("*.png"):
+        for f in [*frames.glob("*.png"), *frames.glob("*.npy")]:
             f.unlink()
         stamp.write_text(json.dumps(settings, indent=2))
     cv2.imwrite(str(frames / "source.png"), cv2.cvtColor(work_img, cv2.COLOR_RGB2BGR))
 
     from lookingportrait.render import Renderer  # heavy import, only now
-    r = Renderer(work_img, lmk, a.device)
+    # bigger area: the model sees (and moves) hair and hat too; shift it up a bit for the top of the head
+    r = Renderer(work_img, lmk, a.device, detail=not a.no_detail, crop_scale=a.head,
+                 crop_y=-0.125 - 0.12 * max(0.0, a.head - 2.3))
     H, W = work_img.shape[:2]
     if a.full:
         bx, by, bw, bh = r.patch_box()
@@ -125,15 +138,21 @@ def main():
         "patch_px": [bx, by, bw, bh],
     }
     n = a.grid
-    todo = [(i, j) for i in range(n) for j in range(n) if not (frames / f"{i}_{j}.png").exists()]
-    print(f"{name}: {n}x{n} frames on {r.device}, {len(todo)} to render", flush=True)
+    kinds = ["open"] + ([] if a.no_blink else ["blink"]) + (["smile"] if a.smile else [])
+    path = lambda kind, i, j: frames / (f"{i}_{j}.png" if kind == "open" else f"{kind}_{i}_{j}.png")
+    todo = [(i, j) for i in range(n) for j in range(n) if not all(path(k, i, j).exists() for k in kinds)]
+    print(f"{name}: {n}x{n} poses x {len(kinds)} ({', '.join(kinds)}) on {r.device}, {len(todo)} to render", flush=True)
     t0 = time.time()
     for k, (i, j) in enumerate(todo, 1):
         look_x, look_y = j / (n - 1) * 2 - 1, i / (n - 1) * 2 - 1
-        out = r.render(look_x, look_y, a.yaw, a.pitch, a.eye_x, a.eye_y)[by:by + bh, bx:bx + bw]
-        tmp = frames / f"{i}_{j}.tmp.png"
-        cv2.imwrite(str(tmp), cv2.cvtColor(out, cv2.COLOR_RGB2BGR))
-        tmp.replace(frames / f"{i}_{j}.png")  # atomic: a stopped run never leaves a broken frame
+        pitch = a.pitch_up if look_y < 0 else a.pitch
+        imgs = r.pose(look_x, look_y, a.yaw, pitch, a.eye_x, a.eye_y, blink="blink" in kinds, smile=a.smile)
+        for kind in kinds:
+            if kind == "blink":  # where the blink changes the frame (for the eye strip in the export)
+                np.save(frames / f"blink_alpha_{i}_{j}.npy", (imgs["blink_alpha"][by:by + bh, bx:bx + bw] * 255).astype(np.uint8))
+            tmp = frames / f"{kind}_{i}_{j}.tmp.png"
+            cv2.imwrite(str(tmp), cv2.cvtColor(imgs[kind][by:by + bh, bx:bx + bw], cv2.COLOR_RGB2BGR))
+            tmp.replace(path(kind, i, j))  # atomic: a stopped run never leaves a broken frame
         left = (time.time() - t0) / k * (len(todo) - k)
         print(f"  [{k}/{len(todo)}] {i}_{j}  ~{left:.0f}s left", flush=True)
 

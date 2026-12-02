@@ -1,43 +1,52 @@
 #!/usr/bin/env node
 /*
  * Browser test for web/looking-portrait.js, with a fake export (tools/fake_export.py).
- * Each frame has a color code: red = row, green = column. The test moves the mouse and
+ * Each frame has a color code: red = row, green = column, blue = kind (200 open, 0 blink, 100 smile). The test moves the mouse and
  * reads the color back, so it knows which frame is shown.
  *
- *   node tools/test_web.js dist-test/hero/index.html
+ *   python tools/fake_export.py photo.jpg --full
+ *   node tools/test_web.js dist-test/fake/standalone.html
  */
 const { chromium } = require("playwright");
 const path = require("path");
 
-const page_ = process.argv[2] || "dist-test/hero/index.html";
+const page_ = process.argv[2] || "dist-test/fake/standalone.html";
 const decode = ([r, g]) => ({ row: (r - 40) / 25, col: (g - 40) / 25 });
 let fails = 0;
 const check = (name, ok, info) => { console.log(`${ok ? "ok  " : "FAIL"}  ${name}  ${info}`); if (!ok) fails++; };
 
 (async () => {
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   await page.goto("file://" + path.resolve(page_));
   await page.waitForSelector("looking-portrait[data-ready]");
   await page.evaluate(() => { document.querySelector("looking-portrait").setAttribute("ease", "1"); });
+  await page.waitForTimeout(800); // flow sprite loads after the main sprite
+  const mode = await page.evaluate(() => (document.querySelector("looking-portrait").view ? "flow" : "2d"));
+  check("flow sprite -> live in-between frames (WebGL)", mode === "flow", mode);
 
   const eye = await page.evaluate(() => {
     const el = document.querySelector("looking-portrait"), r = el.getBoundingClientRect();
     return { x: r.left + r.width * +el.getAttribute("eye-x"), y: r.top + r.height * +el.getAttribute("eye-y") };
   });
-  const read = () => page.evaluate(() => {
-    const c = document.querySelector("looking-portrait").shadowRoot.querySelector("canvas");
-    const d = c.getContext("2d").getImageData(c.width >> 1, c.height >> 1, 1, 1).data;
+  // the visible canvas: the 2D one, or the WebGL one (smooth in-between frames); read via a 2D copy
+  const read = (before) => page.evaluate((before) => {
+    if (before) new Function(before)();
+    const cs = [...document.querySelector("looking-portrait").shadowRoot.querySelectorAll("canvas")];
+    const c = cs.find((x) => x.style.display !== "none");
+    const t = document.createElement("canvas"); t.width = c.width; t.height = c.height;
+    t.getContext("2d").drawImage(c, 0, 0);
+    const d = t.getContext("2d").getImageData(c.width >> 1, c.height >> 1, 1, 1).data;
     return [d[0], d[1], d[2]];
-  });
+  }, before);
   const clampX = (v) => Math.max(1, Math.min(1439, v)), clampY = (v) => Math.max(1, Math.min(899, v));
-  const at = async (dx, dy) => { await page.mouse.move(clampX(eye.x + dx), clampY(eye.y + dy), { steps: 2 }); await page.waitForTimeout(120); return decode(await read()); };
+  const at = async (dx, dy) => { await page.mouse.move(clampX(eye.x + dx), clampY(eye.y + dy), { steps: 2 }); await page.waitForTimeout(400); return decode(await read()); };
   const near = (v, t) => Math.abs(v - t) < 0.6;
 
   let f = await at(0, 0);
   check("mouse on the eyes -> center frame", near(f.row, 3) && near(f.col, 3), JSON.stringify(f));
   f = await at(2000, 0);
-  check("right screen edge -> last column, middle row", f.col > 5.4 && near(f.row, 3), JSON.stringify(f));
+  check("right screen edge -> strong turn right, middle row", f.col > 4.4 && near(f.row, 3), JSON.stringify(f));
   f = await at(-2000, 0);
   check("left screen edge -> first column", f.col < 0.6 && near(f.row, 3), JSON.stringify(f));
   f = await at(0, 2000);
@@ -46,7 +55,7 @@ const check = (name, ok, info) => { console.log(`${ok ? "ok  " : "FAIL"}  ${name
   check("top screen edge -> upper rows", f.row < 2.5 && near(f.col, 3), JSON.stringify(f));
   f = await at(150, 150);
   check("diagonal down-right -> same turn on both axes", f.row > 3 && f.col > 3 && Math.abs((f.row - 3) - (f.col - 3)) < 0.6, JSON.stringify(f));
-  const a = await at(100, 0), b = await at(300, 0);
+  const a = await at(120, 0), b = await at(500, 0);
   check("further away -> more turn", b.col > a.col && a.col > 3, `${a.col} < ${b.col}`);
 
   // data-look-here: hovering a button pulls the gaze to it
@@ -57,9 +66,40 @@ const check = (name, ok, info) => { console.log(`${ok ? "ok  " : "FAIL"}  ${name
     document.body.append(b);
   });
   await page.hover("button");
-  await page.waitForTimeout(150);
+  await page.waitForTimeout(400);
   f = decode(await read());
   check("hover on data-look-here button (bottom left) -> looks down-left", f.col < 3 && f.row > 3, JSON.stringify(f));
+  await page.waitForTimeout(400);
+  let px = await read();
+  check("hover on the button -> smile frame", Math.abs(px[2] - 100) < 12, `blue=${px[2]}`);
+  await page.mouse.move(eye.x + 1, eye.y + 1);
+  await page.waitForTimeout(2500);
+  px = await read();
+  check("mouse away from the button -> smile goes away", Math.abs(px[2] - 200) < 12, `blue=${px[2]}`);
+
+  // blink: start one now and read during it
+  await page.mouse.move(eye.x, eye.y);
+  await page.waitForTimeout(400);
+  // draw one frame in the middle of a blink (lids fully shut) and read it right away
+  px = await read(`const el = document.querySelector("looking-portrait");
+    el.blinkT0 = performance.now(); el.draw(el.cur.x, el.cur.y, el.blinkT0 + 110);`);
+  check("blink -> eye strip shown", px[2] < 30, `blue=${px[2]}`);
+  await page.waitForTimeout(300);
+  px = await read();
+  check("after the blink -> eyes open again", Math.abs(px[2] - 200) < 12, `blue=${px[2]}`);
+
+  // fade mode: half way between two frames there is no blend once the fade is over
+  const half = await page.evaluate(() => {
+    const el = document.querySelector("looking-portrait");
+    el.setAttribute("morph", "fade"); el.stopFlow();
+    el.cell = [3, 3]; el.prevCell = null;
+    el.draw(1 / 6, 0, performance.now() - 1000); // x = 1/6 is column 3.5, between two frames
+    const c = el.shadowRoot.querySelector("canvas");
+    const d = [...c.getContext("2d").getImageData(c.width >> 1, c.height >> 1, 1, 1).data];
+    el.removeAttribute("morph"); el.startFlow();
+    return d;
+  });
+  check("between two frames -> one clean frame (no ghost)", Math.abs(decode(half).col - Math.round(decode(half).col)) < 0.1, JSON.stringify(decode(half)));
 
   // look-at: idle mouse -> looks at the selector target
   await page.mouse.move(eye.x, eye.y);

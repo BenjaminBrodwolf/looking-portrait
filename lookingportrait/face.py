@@ -35,3 +35,13 @@ def landmarks(img_rgb: np.ndarray) -> np.ndarray:
 def five_points(lmk: np.ndarray) -> np.ndarray:
     """5 points in the order LivePortrait's crop expects: eye, eye, nose, mouth, mouth."""
     return lmk[[IRIS_A, IRIS_B, NOSE_TIP, MOUTH_A, MOUTH_B]]
+
+
+# eyelid top, bottom and the two corners for each eye (MediaPipe face mesh)
+EYE_LIDS = ((159, 145, 33, 133), (386, 374, 362, 263))
+
+
+def eye_open_ratio(lmk: np.ndarray) -> np.ndarray:
+    """Eye height / eye width for both eyes, shape (1, 2). Same kind of number LivePortrait uses."""
+    r = [np.linalg.norm(lmk[t] - lmk[b]) / (np.linalg.norm(lmk[a] - lmk[c]) + 1e-6) for t, b, a, c in EYE_LIDS]
+    return np.array([r], dtype=np.float32)

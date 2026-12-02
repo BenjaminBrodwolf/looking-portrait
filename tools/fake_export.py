@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
 Test export without the AI: every frame is the photo with a colored code block in the
-middle of the head area. Red = row, green = column. The browser test reads this color
-back to check which frame the script shows.
+middle of the head area. Red = row, green = column, blue = kind (200 open, 0 blink,
+100 smile). The browser test reads this color back to check which frame the script shows.
 
   python tools/fake_export.py photo.jpg --full --out dist-test
 """
@@ -19,8 +19,8 @@ from lookingportrait.export import export  # noqa: E402
 from lookingportrait.face import landmarks  # noqa: E402
 
 
-def code_color(r, c):
-    return (40 + r * 25, 40 + c * 25, 200)  # RGB
+def code_color(r, c, blue=200):
+    return (40 + r * 25, 40 + c * 25, blue)  # RGB
 
 
 def main():
@@ -49,17 +49,21 @@ def main():
 
     frames = Path("work") / (a.name + "-fake")
     frames.mkdir(parents=True, exist_ok=True)
-    for f in frames.glob("*.png"):
+    for f in [*frames.glob("*.png"), *frames.glob("*.npy")]:
         f.unlink()
     if a.full:
         cv2.imwrite(str(frames / "poster.png"), cv2.cvtColor(work, cv2.COLOR_RGB2BGR))
     n = a.grid
     for r in range(n):
         for c in range(n):
-            fr = work[by:by + bh, bx:bx + bw].copy()
             cx, cy, s = bw // 2, bh // 2, max(8, min(bw, bh) // 6)
-            fr[cy - s:cy + s, cx - s:cx + s] = code_color(r, c)
-            cv2.imwrite(str(frames / f"{r}_{c}.png"), cv2.cvtColor(fr, cv2.COLOR_RGB2BGR))
+            for prefix, blue in (("", 200), ("blink_", 0), ("smile_", 100)):
+                fr = work[by:by + bh, bx:bx + bw].copy()
+                fr[cy - s:cy + s, cx - s:cx + s] = code_color(r, c, blue)
+                cv2.imwrite(str(frames / f"{prefix}{r}_{c}.png"), cv2.cvtColor(fr, cv2.COLOR_RGB2BGR))
+            alpha = np.zeros((bh, bw), np.uint8)  # the "eyes": here the code block
+            alpha[cy - s:cy + s, cx - s:cx + s] = 255
+            np.save(frames / f"blink_alpha_{r}_{c}.npy", alpha)
     layout = {"eye": [ex, ey], "ratio": [W, H],
               "patch": [round(bx / W, 5), round(by / H, 5), round(bw / W, 5), round(bh / H, 5)],
               "patch_px": [bx, by, bw, bh]}
