@@ -159,7 +159,7 @@ def main():
         if region.max() < 0.01:
             sys.exit(f"Mask {a.mask} is all black: nothing may move")
         settings["mask"] = hashlib.sha1(a.mask.read_bytes()).hexdigest()[:12]
-    settings["version"] = 4  # bump when the renderer changes, so old frames are made again
+    settings["version"] = 6  # bump when the renderer changes, so old frames are made again
     settings["photo"] = str(a.photo.resolve())
     frames = a.work / name
     frames.mkdir(parents=True, exist_ok=True)

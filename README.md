@@ -209,20 +209,20 @@ Diese Werte stellt der Editor ein (alle ruhig als Standard):
 
 | Attribut | Standard | Wirkung |
 |---|---|---|
-| `ease` | `0.06` | Tempo: `0.03` = sehr ruhig, `1` = sofort |
+| `ease` | `0.05` | Tempo: `0.02` = sehr ruhig, `0.12` = flink, `1` = sofort. Der Kopf startet und stoppt weich |
 | `damping` | `1` | `1` = hält weich an, unter 1 = schwingt etwas nach, über 1 = träge |
 | `smooth` | `0.6` | glättet eine zittrige Maus (`0` = aus, max. `0.95`) |
 | `range` | `0.85` | Anteil der gerechneten Drehung, der genutzt wird (`0.2`–`1`) |
-| `reach` | `0.5` | wie weit die Maus weg muss für die volle Drehung (Anteil vom Bildschirm) |
+| `reach` | `0.6` | wie weit die Maus weg muss für die volle Drehung (Anteil vom Bildschirm) |
 | `idle` | `4` | Sekunden ohne Maus, dann zurück zur Mitte (oder zu `look-at`) |
 | `morph` | `fade` | Bildwechsel. `fade` = kurz überblenden (keine doppelten Augen), `mix` = immer 4 Bilder mischen (weicher, aber doppelte Augen), `snap` = hart |
-| `fade-ms` | `160` | Dauer vom Überblenden |
-| `blink-every` | `4 9` | Sekunden zwischen zwei Blinzeln (zufällig dazwischen). `0` = nie |
-| `blink-ms` | `150` | so lange sind die Augen zu |
-| `blink-double` | `0.08` | Anteil Doppel-Blinzeln |
+| `fade-ms` | `220` | Dauer vom Überblenden |
+| `blink-every` | `3.5 8` | Sekunden zwischen zwei Blinzeln (zufällig dazwischen). `0` = nie |
+| `blink-ms` | `280` | ganzes Blinzeln: zu (ca. 1/3), kurz halten, langsamer auf |
+| `blink-double` | `0.1` | Anteil Doppel-Blinzeln |
 | `smile-on` | `hover` | `hover` = Knopf mit `data-look-here` unter der Maus, `near` = Maus nahe beim Gesicht, `always`, `never` |
 | `smile-max` | `1` | Stärke vom Lächeln (`0`–`1`) |
-| `smile-in` / `smile-out` | `350` / `600` | Millisekunden bis zum vollen Lächeln / bis es weg ist |
+| `smile-in` / `smile-out` | `450` / `640` | Millisekunden bis zum vollen Lächeln / bis es weg ist |
 
 ### Verhalten
 
@@ -231,7 +231,7 @@ Diese Werte stellt der Editor ein (alle ruhig als Standard):
 - Ohne Maus-Bewegung dreht der Kopf nach 4 s langsam zur Mitte zurück (oder zu `look-at`).
 - Ein Element mit `data-look-here` (z. B. ein Button) zieht beim Hover oder Fokus den Blick von allen Porträts an.
   Mit Lächel-Bildern lächelt das Gesicht dabei.
-- Alle 4 bis 9 Sekunden blinzelt das Gesicht (manchmal zweimal kurz hintereinander). Einstellbar mit `blink-every`.
+- Alle 3,5 bis 8 Sekunden blinzelt das Gesicht, weich: Lider zu, kurz halten, langsamer auf (manchmal zweimal kurz hintereinander). Einstellbar mit `blink-every`.
 - Blinzel- und Lächel-Bilder laden erst nach dem Hauptbild.
 - Bei «Bewegung reduzieren» im System: kein Blinzeln, keine Überblendung.
 - Viele Porträts auf einer Seite: ein gemeinsamer Animations-Loop, Bilder laden erst kurz bevor sie sichtbar werden.

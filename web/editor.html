@@ -213,25 +213,25 @@ pre.code{background:var(--bg);border:1px solid var(--line);border-radius:8px;pad
   // ---------- settings shown in the editor ----------
   // player settings: live, saved to manifest.player and into the HTML tag
   const FEEL = [
-    { g: "follow", k: "ease", label: "Tempo", min: 0.01, max: 0.3, step: 0.005, def: 0.06, hint: "Klein = ruhig und langsam. Gross = schnell." },
+    { g: "follow", k: "ease", label: "Tempo", min: 0.01, max: 0.3, step: 0.005, def: 0.05, hint: "Klein = ruhig und langsam. Gross = schnell." },
     { g: "follow", k: "damping", label: "Dämpfung", min: 0.4, max: 2, step: 0.05, def: 1, hint: "1 = hält weich an. Unter 1 schwingt der Kopf etwas nach. Über 1 = träge." },
     { g: "follow", k: "smooth", label: "Glätten", min: 0, max: 0.95, step: 0.05, def: 0.6, hint: "Filtert eine zittrige Maus. Mehr = ruhiger, aber etwas später." },
     { g: "follow", k: "range", label: "Max. Drehung", min: 0.2, max: 1, step: 0.05, def: 0.85, fmt: (v) => Math.round(v * 100) + " %", hint: "Wie viel der gerechneten Drehung genutzt wird. Für mehr als 100 %: unten bei «Bereich» neu rechnen." },
-    { g: "follow", k: "reach", label: "Reichweite", min: 0.2, max: 1, step: 0.05, def: 0.5, fmt: (v) => Math.round(v * 100) + " %", hint: "Wie weit die Maus weg muss für die volle Drehung (Anteil vom Bildschirm)." },
+    { g: "follow", k: "reach", label: "Reichweite", min: 0.2, max: 1, step: 0.05, def: 0.6, fmt: (v) => Math.round(v * 100) + " %", hint: "Wie weit die Maus weg muss für die volle Drehung (Anteil vom Bildschirm)." },
     { g: "follow", k: "idle", label: "Zurück zur Mitte nach", min: 1, max: 15, step: 0.5, def: 4, fmt: (v) => v + " s" },
-    { g: "blink", k: "blink-min", label: "Abstand: mindestens", min: 1, max: 20, step: 0.5, def: 4, fmt: (v) => v + " s" },
-    { g: "blink", k: "blink-max", label: "Abstand: höchstens", min: 1, max: 30, step: 0.5, def: 9, fmt: (v) => v + " s" },
-    { g: "blink", k: "blink-ms", label: "Dauer (Augen zu)", min: 60, max: 400, step: 10, def: 150, fmt: (v) => v + " ms" },
-    { g: "blink", k: "blink-double", label: "Doppelt blinzeln", min: 0, max: 0.5, step: 0.01, def: 0.08, fmt: (v) => Math.round(v * 100) + " %" },
+    { g: "blink", k: "blink-min", label: "Abstand: mindestens", min: 1, max: 20, step: 0.5, def: 3.5, fmt: (v) => v + " s" },
+    { g: "blink", k: "blink-max", label: "Abstand: höchstens", min: 1, max: 30, step: 0.5, def: 8, fmt: (v) => v + " s" },
+    { g: "blink", k: "blink-ms", label: "Dauer (zu und wieder auf)", min: 120, max: 600, step: 10, def: 280, fmt: (v) => v + " ms" },
+    { g: "blink", k: "blink-double", label: "Doppelt blinzeln", min: 0, max: 0.5, step: 0.01, def: 0.1, fmt: (v) => Math.round(v * 100) + " %" },
     { g: "blink", k: "blink-off", label: "Nicht blinzeln", type: "check", def: false },
     { g: "smile", k: "smile-on", label: "Wann lächeln?", type: "select", def: "hover",
       options: [["hover", "Maus auf dem Knopf (data-look-here)"], ["near", "Maus nahe beim Gesicht"], ["always", "immer"], ["never", "nie"]] },
     { g: "smile", k: "smile-max", label: "Stärke", min: 0, max: 1, step: 0.05, def: 1, fmt: (v) => Math.round(v * 100) + " %" },
-    { g: "smile", k: "smile-in", label: "Lächeln beginnt in", min: 50, max: 2000, step: 25, def: 350, fmt: (v) => v + " ms" },
-    { g: "smile", k: "smile-out", label: "Lächeln endet in", min: 50, max: 3000, step: 25, def: 600, fmt: (v) => v + " ms" },
+    { g: "smile", k: "smile-in", label: "Lächeln beginnt in", min: 50, max: 2000, step: 25, def: 450, fmt: (v) => v + " ms" },
+    { g: "smile", k: "smile-out", label: "Lächeln endet in", min: 50, max: 3000, step: 25, def: 640, fmt: (v) => v + " ms" },
     { g: "frames", k: "morph", label: "Art", type: "select", def: "fade",
       options: [["fade", "überblenden (empfohlen)"], ["mix", "mischen (weicher, aber doppelte Augen)"], ["snap", "hart wechseln"]] },
-    { g: "frames", k: "fade-ms", label: "Überblenden", min: 0, max: 400, step: 10, def: 160, fmt: (v) => v + " ms", hint: "Länger = weicher Wechsel zwischen zwei Bildern." },
+    { g: "frames", k: "fade-ms", label: "Überblenden", min: 0, max: 500, step: 10, def: 220, fmt: (v) => v + " ms", hint: "Länger = weicher Wechsel zwischen zwei Bildern." },
   ];
   // render settings: need a new render, saved to manifest.next_render
   const RENDER = [

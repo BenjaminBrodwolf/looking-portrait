@@ -34,13 +34,13 @@ const check = (name, ok, info) => { console.log(`${ok ? "ok  " : "FAIL"}  ${name
     return [d[0], d[1], d[2]];
   });
   const clampX = (v) => Math.max(1, Math.min(1439, v)), clampY = (v) => Math.max(1, Math.min(899, v));
-  const at = async (dx, dy) => { await page.mouse.move(clampX(eye.x + dx), clampY(eye.y + dy), { steps: 2 }); await page.waitForTimeout(120); return decode(await read()); };
+  const at = async (dx, dy) => { await page.mouse.move(clampX(eye.x + dx), clampY(eye.y + dy), { steps: 2 }); await page.waitForTimeout(400); return decode(await read()); };
   const near = (v, t) => Math.abs(v - t) < 0.6;
 
   let f = await at(0, 0);
   check("mouse on the eyes -> center frame", near(f.row, 3) && near(f.col, 3), JSON.stringify(f));
   f = await at(2000, 0);
-  check("right screen edge -> last column, middle row", f.col > 5.4 && near(f.row, 3), JSON.stringify(f));
+  check("right screen edge -> strong turn right, middle row", f.col > 4.4 && near(f.row, 3), JSON.stringify(f));
   f = await at(-2000, 0);
   check("left screen edge -> first column", f.col < 0.6 && near(f.row, 3), JSON.stringify(f));
   f = await at(0, 2000);
@@ -49,7 +49,7 @@ const check = (name, ok, info) => { console.log(`${ok ? "ok  " : "FAIL"}  ${name
   check("top screen edge -> upper rows", f.row < 2.5 && near(f.col, 3), JSON.stringify(f));
   f = await at(150, 150);
   check("diagonal down-right -> same turn on both axes", f.row > 3 && f.col > 3 && Math.abs((f.row - 3) - (f.col - 3)) < 0.6, JSON.stringify(f));
-  const a = await at(100, 0), b = await at(300, 0);
+  const a = await at(120, 0), b = await at(500, 0);
   check("further away -> more turn", b.col > a.col && a.col > 3, `${a.col} < ${b.col}`);
 
   // data-look-here: hovering a button pulls the gaze to it
@@ -60,7 +60,7 @@ const check = (name, ok, info) => { console.log(`${ok ? "ok  " : "FAIL"}  ${name
     document.body.append(b);
   });
   await page.hover("button");
-  await page.waitForTimeout(150);
+  await page.waitForTimeout(400);
   f = decode(await read());
   check("hover on data-look-here button (bottom left) -> looks down-left", f.col < 3 && f.row > 3, JSON.stringify(f));
   await page.waitForTimeout(400);
@@ -72,7 +72,7 @@ const check = (name, ok, info) => { console.log(`${ok ? "ok  " : "FAIL"}  ${name
   check("mouse away from the button -> smile goes away", Math.abs(px[2] - 200) < 12, `blue=${px[2]}`);
 
   // blink: start one now and read during it
-  await page.evaluate(() => { const el = document.querySelector("looking-portrait"); el.blinkT0 = performance.now(); });
+  await page.evaluate(() => { const el = document.querySelector("looking-portrait"); el.blinkT0 = performance.now() - 110; }); // in the middle of a blink: lids shut
   await page.mouse.move(eye.x, eye.y);
   px = await read();
   check("blink -> eye strip shown", px[2] < 30, `blue=${px[2]}`);
@@ -83,6 +83,7 @@ const check = (name, ok, info) => { console.log(`${ok ? "ok  " : "FAIL"}  ${name
   // fade mode: half way between two frames there is no blend once the fade is over
   const half = await page.evaluate(() => {
     const el = document.querySelector("looking-portrait");
+    el.cell = [3, 3]; el.prevCell = null;
     el.draw(1 / 6, 0, performance.now() - 1000); // x = 1/6 is column 3.5, between two frames
     const c = el.shadowRoot.querySelector("canvas");
     return [...c.getContext("2d").getImageData(c.width >> 1, c.height >> 1, 1, 1).data];

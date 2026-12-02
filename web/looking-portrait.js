@@ -29,24 +29,24 @@
  *   smile    smile sprite                                                            optional
  *
  * Attributes (feel; the editor in web/editor.html sets these live):
- *   ease     follow speed, 0.02 = slow … 1 = instant                                 default 0.06
+ *   ease     follow speed, 0.02 = slow … 1 = instant                                 default 0.05
  *   damping  1 = stops softly, < 1 = swings a little past, > 1 = sluggish             default 1
  *   smooth   calms a shaky mouse before the head follows, 0 = off … 0.95             default 0.6
- *   reach    how far the mouse must go for the full turn (share of the screen)      default 0.5
+ *   reach    how far the mouse must go for the full turn (share of the screen)      default 0.6
  *   range    share of the rendered turn that is used, 0.2 … 1                        default 0.85
  *   idle     seconds without mouse movement, then back to the middle (or look-at)    default 4
  *   look-at  CSS selector: where to look when the mouse is idle or away              optional
  *   morph    how frames change: "fade" = short cross-fade when the frame changes     default fade
  *            (no double eyes), "mix" = always blend 4 frames (smoother, but ghost
  *            eyes between frames), "snap" = hard switch
- *   fade-ms  length of the cross-fade                                                default 160
- *   blink-every "min max" seconds between blinks, "0" = no blinking                  default "4 9"
- *   blink-ms how long the eyes stay shut                                             default 150
- *   blink-double share of blinks that come twice, 0 … 1                              default 0.08
+ *   fade-ms  length of the cross-fade                                                default 220
+ *   blink-every "min max" seconds between blinks, "0" = no blinking                  default "3.5 8"
+ *   blink-ms whole blink: close, hold, open (soft)                                   default 280
+ *   blink-double share of blinks that come twice, 0 … 1                              default 0.1
  *   smile-on when to smile: "hover" (a data-look-here element is hovered or focused),
  *            "near" (mouse close to the face), "always", "never"                     default hover
  *   smile-max how strong the smile is shown, 0 … 1                                   default 1
- *   smile-in / smile-out  milliseconds to start / stop smiling                       default 350 / 600
+ *   smile-in / smile-out  milliseconds to start / stop smiling                       default 450 / 640
  *
  * Any element with the attribute data-look-here (e.g. a button) pulls the gaze of
  * every portrait while it is hovered or focused.
@@ -56,9 +56,16 @@
 
   // calm defaults; every value can be changed per portrait with an attribute or in manifest.json ("player")
   const DEFAULTS = {
-    ease: 0.06, damping: 1, smooth: 0.6, reach: 0.5, range: 0.85, idle: 4, morph: "fade", "fade-ms": 160,
-    "blink-every": "4 9", "blink-ms": 150, "blink-double": 0.08,
-    "smile-on": "hover", "smile-max": 1, "smile-in": 350, "smile-out": 600,
+    ease: 0.05, damping: 1, smooth: 0.6, reach: 0.6, range: 0.85, idle: 4, morph: "fade", "fade-ms": 220,
+    "blink-every": "3.5 8", "blink-ms": 280, "blink-double": 0.1,
+    "smile-on": "hover", "smile-max": 1, "smile-in": 450, "smile-out": 640,
+  };
+  const eased = (t) => t * t * (3 - 2 * t);
+  /** How shut the eyes are, 0…1, at time t after the blink started. A blink of `ms` total:
+   *  lids close in 32 %, stay shut 18 %, open in 50 % (opening is slower, like real eyes). */
+  const blinkAt = (t, ms) => {
+    const c = ms * 0.32, h = ms * 0.18, o = ms - c - h;
+    return t < 0 || t >= ms ? 0 : t < c ? eased(t / c) : t < c + h ? 1 : 1 - eased((t - c - h) / o);
   };
   const all = new Set();
 
@@ -285,7 +292,7 @@
       let [lo, hi] = String(this.opt("blink-every") ?? DEFAULTS["blink-every"]).trim().split(/[\s,]+/).map(Number);
       if (!Number.isFinite(lo) || lo <= 0) return; // "0" = no blinking
       if (!Number.isFinite(hi) || hi < lo) hi = lo;
-      const wait = soon ? 260 + num(this, "blink-ms") : (lo + Math.random() * (hi - lo)) * 1000;
+      const wait = soon ? 180 + num(this, "blink-ms") : (lo + Math.random() * (hi - lo)) * 1000;
       this.blinkTimer = setTimeout(() => {
         if (this.visible && !document.hidden) this.blinkNow();
         this.planBlink(!soon && Math.random() < num(this, "blink-double"));
@@ -301,7 +308,7 @@
     }
 
     /** One frame with its extras: smile laid over the face, blink strip over the eyes. */
-    cellTo(ctx, [r, c], blinking) {
+    cellTo(ctx, [r, c], shut) {
       ctx.globalAlpha = 1;
       this.frame(ctx, r, c);
       const smile = this.extra.smile;
@@ -312,11 +319,15 @@
         ctx.globalAlpha = 1;
       }
       const blink = this.extra.blink;
-      if (blink && blinking && this.smileA < 0.01) {
+      if (blink && shut > 0.01 && this.smileA < 0.01) {
         const [x, y, w, h] = (this.opt("blink-box") || "").trim().split(/[\s,]+/).map(Number);
         // the strip may be stored smaller than it is drawn
         const sw = blink.naturalWidth / this.n, sh = blink.naturalHeight / this.n;
-        if ([x, y, w, h].every(Number.isFinite)) ctx.drawImage(blink, c * sw, r * sh, sw, sh, x, y, w, h);
+        if ([x, y, w, h].every(Number.isFinite)) {
+          ctx.globalAlpha = shut;
+          ctx.drawImage(blink, c * sw, r * sh, sw, sh, x, y, w, h);
+          ctx.globalAlpha = 1;
+        }
       }
     }
 
@@ -328,15 +339,18 @@
       this.drawn.x = gx; this.drawn.y = gy;
       if (mode === "mix") return this.mix(x, y);
       // show the nearest frame; when it changes, fade over from the last one (short, so no double eyes stay)
-      const cell = [Math.round(y), Math.round(x)];
-      if (!this.cell) this.cell = cell;
+      // A frame changes only when the head is clearly past the middle between two frames,
+      // so a head that rests near the middle does not flip back and forth.
+      if (!this.cell) this.cell = [Math.round(y), Math.round(x)];
+      const keep = (v, c) => (Math.abs(v - c) < 0.62 ? c : Math.round(v));
+      const cell = [keep(y, this.cell[0]), keep(x, this.cell[1])];
       if (cell[0] !== this.cell[0] || cell[1] !== this.cell[1]) {
         this.prevCell = this.cell; this.cell = cell;
         this.fadeT0 = mode === "snap" || reduced.matches ? -Infinity : now;
       }
-      const blinking = now - this.blinkT0 < num(this, "blink-ms");
+      const shut = blinkAt(now - this.blinkT0, num(this, "blink-ms"));
       const t = (now - this.fadeT0) / Math.max(1, num(this, "fade-ms"));
-      if (t >= 1 || !this.prevCell) return this.cellTo(ctx, this.cell, blinking);
+      if (t >= 1 || !this.prevCell) return this.cellTo(ctx, this.cell, shut);
       this.cellTo(ctx, this.prevCell, false);
       this.cellTo(octx, this.cell, false);
       ctx.globalAlpha = t * t * (3 - 2 * t);
@@ -425,7 +439,7 @@
       else this.smileA = Math.max(smileGoal, this.smileA - dt / Math.max(1, num(this, "smile-out")));
 
       const blinkMs = num(this, "blink-ms");
-      const blinking = now - this.blinkT0 < blinkMs + 20;
+      const blinking = now - this.blinkT0 < blinkMs + 40;
       const fading = now - this.fadeT0 < num(this, "fade-ms") + 20;
       const moved = !(Math.abs(cur.x - this.drawn.x) < 5e-4 && Math.abs(cur.y - this.drawn.y) < 5e-4);
       const anim = fading || blinking || this.smileA !== smileOld || this.blinkDrawn !== blinking;

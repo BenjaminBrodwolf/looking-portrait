@@ -83,7 +83,7 @@ class Renderer:
         sq = _transform_img(np.full((512, 512), 255, np.uint8), self.M_c2o, dsize=(W, H)).astype(np.float32) / 255
         self.side = float(np.sqrt(sq.sum()))
         self.sq = sq
-        e = max(3, int(0.06 * self.side))
+        e = max(3, int(0.14 * self.side))  # kernel size: the edge moves in by half of it
         core = cv2.erode((sq > 0.5).astype(np.uint8), np.ones((e, e), np.uint8))  # model edges are unreliable
         dist = cv2.distanceTransform((1 - core).astype(np.uint8), cv2.DIST_L2, 5)
         self.fade_len = 0.22 * self.side
@@ -93,7 +93,7 @@ class Renderer:
         x0, y0, x1, y1 = xs.min(), ys.min(), xs.max() + 1, ys.max() + 1
         self._area = (int(x0), int(y0), int(x1 - x0), int(y1 - y0))
         sl = (slice(y0, y1), slice(x0, x1))
-        self._core = cv2.GaussianBlur(core.astype(np.float32), (0, 0), 0.02 * self.side)[sl]
+        self._core = cv2.GaussianBlur(core.astype(np.float32), (0, 0), 0.015 * self.side)[sl]
         self._fall = fall[sl]
 
     def _square(self, crop_out):
@@ -237,12 +237,16 @@ class Renderer:
         moved = warp(S)
         wB = warp(B)
         # fit of the flow: compare the shapes (blurred), not the knit or skin texture
-        err = cv2.GaussianBlur(np.abs(soft(wB) - soft(P)).mean(2), (0, 0), 3)
+        err = np.abs(soft(wB) - soft(P)).max(2)
+        err = cv2.dilate(err, np.ones((5, 5), np.uint8))       # a small dark spot must count fully
+        err = cv2.GaussianBlur(err, (0, 0), 3)
         photo = np.clip(1.5 - err / 8.0, 0, 1)[..., None]       # take the moved photo
         detail = np.clip(1.5 - err / 16.0, 0, 1)[..., None]     # add only the lost detail
         inside = photo * moved + (1 - photo) * (P + detail * (moved - wB))
-        m = self.mask if self.mask.ndim == 2 else self.mask[..., 0]
-        k = m[sl][..., None]  # the model's own area; outside it, only the moved photo
+        # The fit check runs on the whole reliable part of the model's square, not only on the
+        # face mask: at the face edge the flow sometimes pulls hair pixels onto the cheek
+        # (dark spots). There the model output wins.
+        k = c[..., None]
         res = self.img.copy()
         res[sl] = np.clip(k * inside + (1 - k) * moved, 0, 255).astype(np.uint8)
         return res
