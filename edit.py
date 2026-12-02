@@ -317,7 +317,8 @@ def make_handler(data: Path, auth: Auth):
             if not self.allowed():
                 return
             if path in ("/", "/editor", "/editor/"):
-                self.redirect("/web/editor.html")
+                head = parse_qs(urlparse(self.path).query).get("head", [""])[0]
+                self.redirect("/web/editor.html" + ("?head=" + head if NAME.match(head) else ""))
             elif path.startswith("/web/"):
                 self.file(WEB, path[5:])
             elif path.startswith("/dist/"):
