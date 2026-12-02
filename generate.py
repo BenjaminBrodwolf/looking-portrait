@@ -63,14 +63,17 @@ def main():
     p.add_argument("--grid", type=int, default=7, help="frames per row/column (7 = 49 frames)")
     p.add_argument("--size", type=int, default=720, help="max pixel size (longest side) of one frame in the export; frames are never scaled up")
     p.add_argument("--quality", type=int, default=80, help="WebP quality 1-100")
-    p.add_argument("--yaw", type=float, default=16, help="max head turn left/right in degrees")
-    p.add_argument("--pitch", type=float, default=10, help="max head tilt down in degrees")
-    p.add_argument("--pitch-up", type=float, default=7,
+    p.add_argument("--yaw", type=float, default=12, help="max head turn left/right in degrees")
+    p.add_argument("--pitch", type=float, default=7, help="max head tilt down in degrees")
+    p.add_argument("--pitch-up", type=float, default=6,
                    help="max head tilt up in degrees (more gives a double chin line on many photos)")
     p.add_argument("--eye-x", type=float, default=14, help="eye movement left/right (0-20)")
     p.add_argument("--eye-y", type=float, default=9, help="eye movement up/down (0-15)")
     p.add_argument("--zoom", type=float, default=2.6, help="crop size relative to the face (bigger = more shoulders)")
     p.add_argument("--shift-y", type=float, default=-0.12, help="move the crop up (-) or down (+), share of face size")
+    p.add_argument("--head", type=float, default=3.6,
+                   help="size of the area the AI moves, relative to the face. 3.6 = whole head with hat and hair, "
+                        "2.3 = face only (the old way: hair and hat stay still, gives seams at chin and hat)")
     p.add_argument("--smile", type=float, default=1.0, help="smile strength for hover frames, 0 = no smile frames")
     p.add_argument("--no-blink", action="store_true", help="no blink frames")
     p.add_argument("--no-detail", action="store_true",
@@ -105,7 +108,7 @@ def main():
         sys.exit(str(e))
 
     settings = {k: getattr(a, k) for k in ("grid", "yaw", "pitch", "pitch_up", "eye_x", "eye_y", "zoom", "shift_y",
-                                            "full", "max_side", "smile", "no_blink", "no_detail")}
+                                            "full", "max_side", "smile", "no_blink", "no_detail", "head")}
     settings["version"] = 3  # bump when the renderer changes, so old frames are made again
     settings["photo"] = str(a.photo.resolve())
     frames = a.work / name
@@ -118,7 +121,9 @@ def main():
     cv2.imwrite(str(frames / "source.png"), cv2.cvtColor(work_img, cv2.COLOR_RGB2BGR))
 
     from lookingportrait.render import Renderer  # heavy import, only now
-    r = Renderer(work_img, lmk, a.device, detail=not a.no_detail)
+    # bigger area: the model sees (and moves) hair and hat too; shift it up a bit for the top of the head
+    r = Renderer(work_img, lmk, a.device, detail=not a.no_detail, crop_scale=a.head,
+                 crop_y=-0.125 - 0.12 * max(0.0, a.head - 2.3))
     H, W = work_img.shape[:2]
     if a.full:
         bx, by, bw, bh = r.patch_box()

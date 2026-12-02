@@ -86,9 +86,10 @@ Der Export enthält dann zusätzlich `<name>-poster.webp` (das ganze Foto). Eine
 | `--full` | – | ganzes Foto behalten, nur der Kopf bewegt sich (Hero) |
 | `--max-side` | `2400` | mit `--full`: Foto auf diese längste Seite verkleinern |
 | `--quality` | `80` | WebP-Qualität 1–100 |
-| `--yaw` | `16` | max. Kopfdrehung links/rechts in Grad |
-| `--pitch` | `10` | max. Kopfneigung nach unten in Grad |
-| `--pitch-up` | `7` | max. Kopfneigung nach oben in Grad. Mehr gibt oft eine doppelte Kinn-Linie |
+| `--yaw` | `12` | max. Kopfdrehung links/rechts in Grad |
+| `--pitch` | `7` | max. Kopfneigung nach unten in Grad |
+| `--pitch-up` | `6` | max. Kopfneigung nach oben in Grad. Mehr gibt oft eine doppelte Kinn-Linie |
+| `--head` | `3.6` | wie viel die KI bewegt. `3.6` = ganzer Kopf mit Haaren und Mütze. `2.3` = nur das Gesicht (gibt Nähte an Kinn und Mütze) |
 | `--smile` | `1.0` | Stärke vom Lächeln (für Hover). `0` = keine Lächel-Bilder |
 | `--no-blink` | – | keine Bilder mit geschlossenen Augen |
 | `--no-detail` | – | Details nicht aus dem Foto zurückholen (schneller, weicher) |

@@ -28,7 +28,7 @@ def pick_device(name: str) -> str:
 
 
 class Renderer:
-    def __init__(self, img_rgb: np.ndarray, lmk: np.ndarray, device: str = "auto", detail: bool = True):
+    def __init__(self, img_rgb: np.ndarray, lmk: np.ndarray, device: str = "auto", detail: bool = True, crop_scale: float = 2.3, crop_y: float = -0.125):
         device = pick_device(device)
         cfg = InferenceConfig(
             flag_force_cpu=(device == "cpu"),
@@ -42,7 +42,7 @@ class Renderer:
         self.img = img_rgb
         self.lmk = lmk
         # same crop settings as LivePortrait's own cropper
-        crop = crop_image(img_rgb, five_points(lmk), dsize=512, scale=2.3, vx_ratio=0, vy_ratio=-0.125, flag_do_rot=True)
+        crop = crop_image(img_rgb, five_points(lmk), dsize=512, scale=crop_scale, vx_ratio=0, vy_ratio=crop_y, flag_do_rot=True)
         self.M_c2o = crop["M_c2o"]
         src = cv2.resize(crop["img_crop"], (256, 256), interpolation=cv2.INTER_AREA)
         with torch.no_grad():
