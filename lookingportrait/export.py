@@ -92,6 +92,77 @@ def flow_sprite(frames_dir: Path, grid: int, w: int, h: int, down: int = 4):
     return buf.getvalue(), fmax
 
 
+def _flow_sheet(flows: dict, grid: int, sw: int, sh: int):
+    """Flow fields (frame pixels) -> lossless WebP sheet: red = x, green = y, 128 = no motion."""
+    import numpy as np
+    fmax = float(np.ceil(max(np.abs(f).max() for f in flows.values()) + 1e-6)) or 1.0
+    sheet = np.full((grid * sh, grid * sw, 3), 128, np.uint8)
+    for (r, c), f in flows.items():
+        q = np.clip(np.round(128 + f / fmax * 127), 1, 255).astype(np.uint8)
+        sheet[r * sh:(r + 1) * sh, c * sw:(c + 1) * sw, :2] = q
+    buf = io.BytesIO()
+    Image.fromarray(sheet).save(buf, "WEBP", lossless=True, quality=100, method=6)
+    return buf.getvalue(), fmax
+
+
+def smile_flow_sprite(frames_dir: Path, grid: int, w: int, h: int, down: int = 4):
+    """
+    For every frame: where each point of its smile frame comes from in the normal frame
+    (smile(x) ~ open(x + S(x))). The browser bends both frames to the same in-between shape,
+    so the mouth grows into the smile instead of fading (no double lips).
+    """
+    import cv2
+    import numpy as np
+    load = lambda f: cv2.cvtColor(np.array(Image.open(frames_dir / f).convert("RGB").resize((w, h), Image.LANCZOS)),
+                                  cv2.COLOR_RGB2GRAY)
+    dis = cv2.DISOpticalFlow_create(cv2.DISOPTICAL_FLOW_PRESET_MEDIUM)
+    sw, sh = max(1, w // down), max(1, h // down)
+    flows = {}
+    for r in range(grid):
+        for c in range(grid):
+            f = cv2.GaussianBlur(dis.calc(load(f"smile_{r}_{c}.png"), load(f"{r}_{c}.png"), None), (0, 0), 3)
+            flows[r, c] = cv2.resize(f, (sw, sh), interpolation=cv2.INTER_AREA)
+    return _flow_sheet(flows, grid, sw, sh)
+
+
+# MediaPipe face mesh: upper and lower lid line of each eye, from corner to corner
+_LIDS = (([33, 246, 161, 160, 159, 158, 157, 173, 133], [33, 7, 163, 144, 145, 153, 154, 155, 133]),
+         ([362, 398, 384, 385, 386, 387, 388, 466, 263], [362, 382, 381, 380, 374, 373, 390, 249, 263]))
+
+
+def eye_lids(frames_dir: Path, grid: int, w: int, h: int):
+    """
+    Eye outlines of every frame, in frame pixels, for the live blink. Per frame and eye: the
+    left and right corner x, then the upper and the lower lid y at 9 even steps between the
+    corners (20 numbers per eye, 40 per frame, frames row by row). None if no face is found.
+    """
+    import numpy as np
+    from .face import landmarks, NoFaceError
+
+    def one(r, c):
+        img = np.array(Image.open(frames_dir / f"{r}_{c}.png").convert("RGB").resize((w, h), Image.LANCZOS))
+        try:
+            p = landmarks(img)
+        except NoFaceError:
+            return None
+        out = []
+        for up, lo in sorted(_LIDS, key=lambda e: p[e[0][0], 0]):
+            U, L = p[up][:, :2], p[lo][:, :2]
+            U, L = U[np.argsort(U[:, 0])], L[np.argsort(L[:, 0])]
+            xs = np.linspace(U[0, 0], U[-1, 0], 9)
+            out += [U[0, 0], U[-1, 0], *np.interp(xs, U[:, 0], U[:, 1]), *np.interp(xs, L[:, 0], L[:, 1])]
+        return out
+
+    mid = grid // 2
+    ref = one(mid, mid)
+    if ref is None:
+        return None
+    vals = []
+    for r in range(grid):
+        for c in range(grid):
+            vals += (one(r, c) or ref) if (r, c) != (mid, mid) else ref
+    return " ".join(f"{v:.1f}" for v in vals)
+
 def blink_box(frames_dir: Path, grid: int, w: int, h: int, pad: int = 4):
     """Smallest box (in export pixels) that holds the eye change of every blink frame."""
     import numpy as np
@@ -175,7 +246,10 @@ def export(frames_dir: Path, out_dir: Path, name: str, grid: int, size: int, qua
 
     # extras: eye strip for blinking, smile frames for hover. Loaded by the browser after the main sprite.
     extra = {}  # attribute -> (file name, bytes) or plain value
-    if (frames_dir / "blink_0_0.png").exists():
+    lids = eye_lids(frames_dir, grid, w, h) if grid % 2 == 1 else None
+    if lids:  # live lids in the browser: sharp, no eye strip needed
+        extra["lids"] = lids
+    elif (frames_dir / "blink_0_0.png").exists():
         box = blink_box(frames_dir, grid, w, h)
         if box:
             extra["blink"] = (f"{name}-blink.webp", blink_sprite(frames_dir, grid, w, h, box, quality))
@@ -186,6 +260,9 @@ def export(frames_dir: Path, out_dir: Path, name: str, grid: int, size: int, qua
         extra["flow-max"] = f"{fmax:g}"
     if (frames_dir / "smile_0_0.png").exists():
         extra["smile"] = (f"{name}-smile.webp", sprite(frames_dir, grid, w, h, quality, "smile_"))
+        data_s, smax = smile_flow_sprite(frames_dir, grid, w, h)
+        extra["smile-flow"] = (f"{name}-smile-flow.webp", data_s)
+        extra["smile-flow-max"] = f"{smax:g}"
     for v in extra.values():
         if isinstance(v, tuple):
             (out_dir / v[0]).write_bytes(v[1])
