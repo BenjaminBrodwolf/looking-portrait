@@ -93,10 +93,10 @@ Der Export enthält dann zusätzlich `<name>-poster.webp` (das ganze Foto). Eine
 | `--pitch` | `7` | max. Kopfneigung nach unten in Grad |
 | `--pitch-up` | `6` | max. Kopfneigung nach oben in Grad. Mehr gibt oft eine doppelte Kinn-Linie |
 | `--head` | `3.6` | wie viel die KI bewegt. `3.6` = ganzer Kopf mit Haaren und Mütze. `2.3` = nur das Gesicht (gibt Nähte an Kinn und Mütze) |
-| `--smile` | `1.0` | Stärke vom Lächeln (für Hover). `0` = keine Lächel-Bilder |
+| `--smile` | `0.7` | Stärke vom Lächeln (für Hover). `0` = keine Lächel-Bilder |
 | `--no-blink` | – | keine Bilder mit geschlossenen Augen |
 | `--no-detail` | – | Details nicht aus dem Foto zurückholen (schneller, weicher) |
-| `--eye-x` / `--eye-y` | `14` / `9` | wie weit die Augen mitgehen |
+| `--eye-x` / `--eye-y` | `9` / `6` | wie weit die Augen mitgehen. Mehr = Augen rollen stark in den Ecken |
 | `--zoom` | `2.6` | Ausschnitt im Verhältnis zum Gesicht. Grösser = mehr Schultern |
 | `--shift-y` | `-0.12` | Ausschnitt nach oben (−) oder unten (+) schieben |
 | `--device` | `auto` | `cpu`, `cuda` oder `mps` |

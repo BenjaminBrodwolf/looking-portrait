@@ -228,6 +228,7 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
           <div id="renderServer">
             <div class="tools">
               <button class="btn small" id="renderPreview">Schnelltest 3×3 (~3 Min.)</button>
+              <button class="btn small hidden" id="renderStop">Abbrechen</button>
               <button class="btn primary small" id="renderFull">Neu rechnen (~15 Min.)</button>
             </div>
             <div class="bar"><i id="renderBar"></i></div>
@@ -306,12 +307,12 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
       hint: "Grösste Neigung nach unten (Maus unter dem Gesicht)." },
     { k: "pitch_up", label: "Kopf neigen nach oben", min: 0, max: 12, step: 1, def: 6, fmt: (v) => v + "°",
       hint: "Grösste Neigung nach oben. Mehr gibt oft eine doppelte Kinn-Linie." },
-    { k: "eye_x", label: "Augen links/rechts", min: 0, max: 20, step: 1, def: 14,
-      hint: "Wie weit die Pupillen zusätzlich zur Seite schauen. 0 = Augen bleiben gerade, nur der Kopf dreht. Zu viel = Schielblick." },
-    { k: "eye_y", label: "Augen oben/unten", min: 0, max: 15, step: 1, def: 9,
-      hint: "Wie weit die Pupillen nach oben und unten schauen. Zu viel nach oben zeigt viel Weiss im Auge." },
-    { k: "smile", label: "Lächeln (Stärke beim Rechnen)", min: 0, max: 1.5, step: 0.1, def: 1,
-      hint: "Wie stark die KI das Lächeln macht. 0 = keine Lächel-Bilder (Datei wird kleiner). Über 1 wirkt schnell übertrieben." },
+    { k: "eye_x", label: "Augen links/rechts", min: 0, max: 20, step: 1, def: 9,
+      hint: "Wie weit die Pupillen zusätzlich zur Seite schauen. 0 = Augen bleiben gerade, nur der Kopf dreht. Empfohlen: 9. Mehr = die Augen rollen in den Ecken stark, wirkt unecht." },
+    { k: "eye_y", label: "Augen oben/unten", min: 0, max: 15, step: 1, def: 6,
+      hint: "Wie weit die Pupillen nach oben und unten schauen. Empfohlen: 6. Zu viel nach oben zeigt viel Weiss im Auge." },
+    { k: "smile", label: "Lächeln (Stärke beim Rechnen)", min: 0, max: 1.5, step: 0.1, def: 0.7,
+      hint: "Wie stark die KI das Lächeln macht. Empfohlen: 0.7 (weich und natürlich). 0 = keine Lächel-Bilder (Datei wird kleiner). Über 1 wirkt schnell übertrieben." },
     { k: "grid", label: "Bilder pro Reihe", min: 5, max: 9, step: 2, def: 7, fmt: (v) => `${v} × ${v} = ${v * v}`,
       hint: "Mehr Bilder = genauer, aber die Dateien werden grösser und das Rechnen dauert länger (9 × 9 ca. 1,7× so lange). Mit «fliessend» reicht 7 meistens." },
   ];
@@ -726,6 +727,7 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
     try { j = await (await fetch("/api/render")).json(); } catch { return; }
     const busy = j.running;
     $("#renderPreview").disabled = $("#renderFull").disabled = busy;
+    $("#renderStop").classList.toggle("hidden", !busy);
     $("#renderLog").classList.toggle("hidden", !j.log);
     $("#renderLog").textContent = j.log || "";
     $("#renderLog").scrollTop = 1e9;
@@ -743,6 +745,11 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
     if (!busy && j.exit === 0 && j.done_at !== poll.seen) { poll.seen = j.done_at; await listHeads(j.name); }
   }
   $("#renderPreview").onclick = () => startRender(true);
+  $("#renderStop").onclick = async () => {
+    if (!confirm("Rechnen abbrechen? Fertige Bilder bleiben. Ein neuer Start mit gleichen Werten macht dort weiter.")) return;
+    await fetch("/api/render/stop", { method: "POST" });
+    setTimeout(poll, 800);
+  };
 
   // ---------- new head: upload a photo, the server renders it ----------
   $("#newBtn").onclick = () => { $("#newMsg").textContent = ""; $("#newDlg").showModal(); };

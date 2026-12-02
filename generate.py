@@ -103,14 +103,14 @@ def main():
     p.add_argument("--pitch", type=float, default=7, help="max head tilt down in degrees")
     p.add_argument("--pitch-up", type=float, default=6,
                    help="max head tilt up in degrees (more gives a double chin line on many photos)")
-    p.add_argument("--eye-x", type=float, default=14, help="eye movement left/right (0-20)")
-    p.add_argument("--eye-y", type=float, default=9, help="eye movement up/down (0-15)")
+    p.add_argument("--eye-x", type=float, default=9, help="eye movement left/right (0-20)")
+    p.add_argument("--eye-y", type=float, default=6, help="eye movement up/down (0-15)")
     p.add_argument("--zoom", type=float, default=2.6, help="crop size relative to the face (bigger = more shoulders)")
     p.add_argument("--shift-y", type=float, default=-0.12, help="move the crop up (-) or down (+), share of face size")
     p.add_argument("--head", type=float, default=3.6,
                    help="size of the area the AI moves, relative to the face. 3.6 = whole head with hat and hair, "
                         "2.3 = face only (the old way: hair and hat stay still, gives seams at chin and hat)")
-    p.add_argument("--smile", type=float, default=1.0, help="smile strength for hover frames, 0 = no smile frames")
+    p.add_argument("--smile", type=float, default=0.7, help="smile strength for hover frames, 0 = no smile frames")
     p.add_argument("--no-blink", action="store_true", help="no blink frames")
     p.add_argument("--no-detail", action="store_true",
                    help="do not add the photo's fine detail back (faster, softer)")

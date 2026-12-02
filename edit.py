@@ -77,7 +77,8 @@ class Job:
         """While rendering, touch the note every 5 s: another server sees that this one is still at work."""
         while proc.poll() is None and cls.state:
             try:
-                cls.state.touch()
+                if cls.state.exists():
+                    cls.state.touch()
             except OSError:
                 pass
             time.sleep(5)
@@ -116,9 +117,21 @@ class Job:
                 del cls.log[:-200]
         cls.exit = cls.proc.wait()
         cls.progress = 1.0 if cls.exit == 0 else cls.progress
-        if cls.state:
+        if cls.state and cls.exit == 0:
             cls.state.unlink(missing_ok=True)
         cls.done_at = time.time()
+
+    @classmethod
+    def stop(cls) -> bool:
+        """Stop the render. Finished frames stay in work/, so the same render later goes on from there."""
+        with cls.lock:
+            if not cls.proc or cls.proc.poll() is not None:
+                return False
+            if cls.state:
+                cls.state.unlink(missing_ok=True)  # no resume after a restart
+            cls.proc.terminate()
+            cls.log.append("(Abgebrochen.)")
+            return True
 
     @classmethod
     def status(cls):
@@ -357,6 +370,8 @@ def make_handler(data: Path, auth: Auth):
                 return
             if path == "/api/heads":
                 return self.new_head()
+            if path == "/api/render/stop":
+                return self.json({"stopped": Job.stop()})
             name, what, d = self.route()
             if not d:
                 return self.send(404, "Kopf nicht gefunden")
