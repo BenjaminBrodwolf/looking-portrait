@@ -411,6 +411,8 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
     if (ex.blink) { a.blink = prefix + ex.blink; a["blink-box"] = ex["blink-box"]; }
     if (ex.smile) a.smile = prefix + ex.smile;
     if (ex.flow) { a.flow = prefix + ex.flow; a["flow-max"] = ex["flow-max"]; }
+    if (ex["smile-flow"]) { a["smile-flow"] = prefix + ex["smile-flow"]; a["smile-flow-max"] = ex["smile-flow-max"]; }
+    if (ex.lids) a.lids = ex.lids;
     if (m.poster) { a.poster = prefix + m.poster; a.ratio = m.ratio.join("/"); a.patch = m.patch.join(" "); }
     a["eye-x"] = m.eye[0]; a["eye-y"] = m.eye[1];
     Object.assign(a, playerAttrs());
@@ -445,6 +447,8 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
     if (ex.blink) { at.blink = h.url(ex.blink); at["blink-box"] = ex["blink-box"]; }
     if (ex.smile) at.smile = h.url(ex.smile);
     if (ex.flow) { at.flow = h.url(ex.flow); at["flow-max"] = ex["flow-max"]; }
+    if (ex["smile-flow"]) { at["smile-flow"] = h.url(ex["smile-flow"]); at["smile-flow-max"] = ex["smile-flow-max"]; }
+    if (ex.lids) at.lids = ex.lids;
     for (const [k, v] of Object.entries(at)) el.setAttribute(k, v);
     stage.append(el);
     stage.insertAdjacentHTML("beforeend", `<div class="try"><button class="cta" data-look-here>Test-Knopf</button></div>`);

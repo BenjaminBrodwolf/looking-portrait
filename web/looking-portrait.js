@@ -52,6 +52,13 @@
  *            "near" (mouse close to the face), "always", "never"                     default hover
  *   smile-max how strong the smile is shown, 0 … 1                                   default 1
  *   smile-in / smile-out  milliseconds to start / stop smiling                       default 450 / 640
+ *   lids     eye outlines of the middle frame (made by the generator): the lids close live,
+ *            sharp, by moving the real lid skin down. Needs WebGL ("flow")             optional
+ *   smile-flow / smile-flow-max  motion from each frame to its smile frame: the smile grows
+ *            smoothly instead of fading in (no double mouth)                          optional
+ *   blink    eye-strip sprite for blinking, transparent outside the eyes (old exports) optional
+ *   blink-box "x y w h" where the eye strip goes inside one frame, in frame pixels   with blink
+ *   smile    smile sprite (when it shows: smile-on)                                   optional
  *
  * Any element with the attribute data-look-here (e.g. a button) pulls the gaze of
  * every portrait while it is hovered or focused.
@@ -165,12 +172,37 @@
         void main(){ p = vec2(a.x * .5 + .5, .5 - a.y * .5); gl_Position = vec4(a, 0., 1.); }`;
       const fs = `precision highp float;
         varying vec2 p;
-        uniform sampler2D uImg, uFlow, uSmile, uBlink;
-        uniform float n, fx, fy, smileA, shut;
-        uniform vec2 c0, fScale, uHalf;
+        uniform sampler2D uImg, uFlow, uSmile, uBlink, uSFlow;
+        uniform float n, fx, fy, smileA, shut, lidShut, hasSF;
+        uniform vec2 c0, fScale, uHalf, sScale;
+        uniform sampler2D uLids;
         uniform vec4 box, kx, ky, wx, wy;
         vec2 cellUV(vec2 cell, vec2 q){ return (cell + clamp(q, uHalf, 1. - uHalf)) / n; }
         vec2 G(vec2 cell, vec2 r){ return (texture2D(uFlow, cellUV(cell, r)).xy * 255. - 128.) / 127. * fScale; }
+        // smile frame of a cell at x = its normal frame at x + S(x)
+        vec2 S(vec2 cell, vec2 q){ return (texture2D(uSFlow, cellUV(cell, q)).xy * 255. - 128.) / 127. * sScale; }
+        // Eye outlines of every frame (texture: 40 values per frame, 16-bit, frame pixels × 16).
+        float LV(float ci, float j){ vec4 t = texture2D(uLids, vec2((j + .5) / 40., (ci + .5) / (n * n))); return (t.r * 65280. + t.g * 255.) / 16.; }
+        // Blink: the upper lid skin is stretched down over the eye (and the lower lid comes up a little).
+        // Each frame closes its own lids, with real photo pixels, so they stay as sharp as the frame.
+        vec2 lid(vec2 cell, vec2 q){
+          float ci = cell.y * n + cell.x;
+          vec2 px = q / (2. * uHalf);
+          for (int e = 0; e < 2; e++) {
+            float b = float(e) * 20., x0 = LV(ci, b), x1 = LV(ci, b + 1.), ew = x1 - x0, ext = .25 * ew;
+            if (ew < 1. || px.x < x0 - ext || px.x > x1 + ext) continue;
+            float u = clamp((px.x - x0) / ew, 0., 1.) * 8., k = min(floor(u), 7.), f = u - k;
+            float yu = mix(LV(ci, b + 2. + k), LV(ci, b + 3. + k), f);
+            float yl = mix(LV(ci, b + 11. + k), LV(ci, b + 12. + k), f) + .03 * ew;  // just below the lower lid line
+            float w = clamp(1. - max(x0 - px.x, px.x - x1) / ext, 0., 1.);
+            float t = lidShut * w * w * (3. - 2. * w);
+            float yc = yu + t * .8 * (yl - yu), yd = yl - t * .2 * (yl - yu), yt = yu - .45 * ew, yb = yl + .2 * ew;
+            if (px.y >= yt && px.y <= yc) px.y = yt + (px.y - yt) * (yu - yt) / max(yc - yt, 1e-3);
+            else if (px.y >= yd && px.y <= yb) px.y = yb - (yb - px.y) * (yb - yl) / max(yb - yd, 1e-3);
+            return px * 2. * uHalf;
+          }
+          return q;
+        }
         // Motion of the pose: Catmull-Rom over the 4x4 nearest frames, so the speed does not jump at grid lines.
         vec2 M(vec2 r){
           vec2 m = vec2(0.);
@@ -193,9 +225,17 @@
           return c;
         }
         vec4 look(vec2 cell, vec2 q){
+          if (lidShut > 0.004) q = lid(cell, q);
           vec2 uv = cellUV(cell, q);
-          vec3 c = cr(uImg, cell, q);
-          if (smileA > 0.004) c = mix(c, cr(uSmile, cell, q), smileA);
+          vec3 c;
+          if (smileA > 0.004 && hasSF > .5) {
+            // the mouth moves into the smile: both frames are bent to the same in-between shape first
+            vec2 b = S(cell, q);
+            c = mix(cr(uImg, cell, q + smileA * b), cr(uSmile, cell, q - (1. - smileA) * b), smileA);
+          } else {
+            c = cr(uImg, cell, q);
+            if (smileA > 0.004) c = mix(c, cr(uSmile, cell, q), smileA);
+          }
           if (shut > 0.004) {
             vec2 b = (q - box.xy) / box.zw;
             if (b.x > 0. && b.y > 0. && b.x < 1. && b.y < 1.) {
@@ -240,7 +280,7 @@
       const loc = gl.getAttribLocation(pr, "a");
       gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
       this.u = {};
-      for (const k of ["uImg", "uFlow", "uSmile", "uBlink", "n", "fx", "fy", "smileA", "shut", "c0", "fScale", "uHalf", "box", "kx", "ky", "wx", "wy"])
+      for (const k of ["uImg", "uFlow", "uSmile", "uBlink", "uSFlow", "n", "fx", "fy", "smileA", "shut", "lidShut", "hasSF", "c0", "fScale", "sScale", "uHalf", "box", "kx", "ky", "wx", "wy", "uLids"])
         this.u[k] = gl.getUniformLocation(pr, k);
       this.max = gl.getParameter(gl.MAX_TEXTURE_SIZE);
       this.tex = {};
@@ -248,6 +288,8 @@
       this.setLayer("flow", flowImg, 1, "uFlow", true);
       this.setLayer("smile", null, 2, "uSmile");
       this.setLayer("blink", null, 3, "uBlink");
+      this.setLayer("smile-flow", null, 4, "uSFlow");
+      this.setLayer("lids", null, 5, "uLids");
       gl.uniform1f(this.u.n, n);
       gl.uniform2f(this.u.fScale, flowMax / cw, flowMax / ch);
       gl.uniform2f(this.u.uHalf, 0.5 / cw, 0.5 / ch);
@@ -257,10 +299,11 @@
     /** Upload an image as a texture. Too big for this GPU: scaled down first. Flow is never filtered between cells. */
     setLayer(kind, img, unit, uname, nearest) {
       const gl = this.gl;
-      const slots = { img: [0, "uImg"], flow: [1, "uFlow"], smile: [2, "uSmile"], blink: [3, "uBlink"] };
+      const slots = { img: [0, "uImg"], flow: [1, "uFlow"], smile: [2, "uSmile"], blink: [3, "uBlink"], "smile-flow": [4, "uSFlow"], lids: [5, "uLids"] };
       [unit, uname] = slots[kind];
       let src = img || new ImageData(1, 1);
-      if (img && (img.naturalWidth > this.max || img.naturalHeight > this.max)) {
+      if (img && img.data) src = img;  // raw pixels (eye outlines)
+      else if (img && (img.naturalWidth > this.max || img.naturalHeight > this.max)) {
         const f = this.max / Math.max(img.naturalWidth, img.naturalHeight);
         const c = document.createElement("canvas");
         c.width = Math.floor(img.naturalWidth * f); c.height = Math.floor(img.naturalHeight * f);
@@ -272,7 +315,7 @@
       gl.bindTexture(gl.TEXTURE_2D, t);
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
-      const f = gl.LINEAR;
+      const f = kind === "lids" ? gl.NEAREST : gl.LINEAR;
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, f);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, f);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -280,6 +323,18 @@
       gl.uniform1i(this.u[uname], unit);
       if (kind === "smile") this.hasSmile = !!img;
       if (kind === "blink") this.hasBlink = !!img;
+      if (kind === "smile-flow") gl.uniform1f(this.u.hasSF, img ? 1 : 0);
+    }
+
+    /** Smile motion strength (smile-flow-max) and eye outlines (lids: 40 numbers per frame, frame pixels). */
+    setShape(smileFlowMax, lids) {
+      this.gl.uniform2f(this.u.sScale, smileFlowMax / this.cw, smileFlowMax / this.ch);
+      const cells = this.n * this.n;
+      this.hasLids = !!(lids && lids.length === 40 * cells && lids.every(Number.isFinite));
+      if (!this.hasLids) return;
+      const px = new Uint8ClampedArray(40 * cells * 4);
+      lids.forEach((v, i) => { const q = Math.max(0, Math.min(65535, Math.round(v * 16))); px[i * 4] = q >> 8; px[i * 4 + 1] = q & 255; px[i * 4 + 3] = 255; });
+      this.setLayer("lids", new ImageData(px, 40, cells));
     }
 
     /** x, y: position in the grid (0 … n-1, fractions allowed). box: blink strip [x y w h] in frame pixels. */
@@ -294,7 +349,8 @@
       gl.uniform4fv(this.u.kx, kx); gl.uniform4fv(this.u.wx, wx);
       gl.uniform4fv(this.u.ky, ky); gl.uniform4fv(this.u.wy, wy);
       gl.uniform1f(this.u.smileA, this.hasSmile ? smileA : 0);
-      gl.uniform1f(this.u.shut, this.hasBlink && box && smileA < 0.01 ? shut : 0);
+      gl.uniform1f(this.u.lidShut, this.hasLids ? shut : 0);
+      gl.uniform1f(this.u.shut, !this.hasLids && this.hasBlink && box && smileA < 0.01 ? shut : 0);
       if (box) gl.uniform4f(this.u.box, box[0] / this.cw, box[1] / this.ch, box[2] / this.cw, box[3] / this.ch);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
@@ -307,7 +363,7 @@
   }
 
   class LookingPortrait extends HTMLElement {
-    static observedAttributes = ["manifest", "src", "grid", "alt", "poster", "ratio", "patch", "blink", "smile", "flow", "morph", "blink-every"];
+    static observedAttributes = ["manifest", "src", "grid", "alt", "poster", "ratio", "patch", "blink", "smile", "flow", "smile-flow", "lids", "morph", "blink-every"];
 
     constructor() {
       super();
@@ -386,6 +442,8 @@
         if (ex.blink) { c.blink = file(ex.blink); c["blink-box"] = ex["blink-box"]; }
         if (ex.smile) c.smile = file(ex.smile);
         if (ex.flow) { c.flow = file(ex.flow); c["flow-max"] = ex["flow-max"]; }
+        if (ex["smile-flow"]) { c["smile-flow"] = file(ex["smile-flow"]); c["smile-flow-max"] = ex["smile-flow-max"]; }
+        if (ex.lids) c.lids = ex.lids;
         Object.assign(c, m.player || {});
         for (const k in c) if (c[k] === null || c[k] === undefined) delete c[k]; else c[k] = String(c[k]);
         this.conf = c;
@@ -402,9 +460,10 @@
     attributeChangedCallback(name) {
       if (name === "alt") this.canvas.setAttribute("aria-label", this.opt("alt") || "");
       else if (name === "manifest") { if (this.isConnected) this.loadManifest(); }
-      else if (name === "blink-every") { if (this.extra.blink) this.planBlink(); }
+      else if (name === "blink-every") { if (this.extra.blink || this.view?.hasLids) this.planBlink(); }
       else if (name === "ratio" || name === "patch" || name === "poster") this.layout();
-      else if (name === "blink" || name === "smile" || name === "flow") { if (this.img) this.loadExtra(name); }
+      else if (name === "blink" || name === "smile" || name === "flow" || name === "smile-flow") { if (this.img) this.loadExtra(name); }
+      else if (name === "lids") { if (this.view) this.shapeView(); this.planBlink(); }
       else if (name === "morph") { if (this.extra.flow) this.startFlow(); this.drawn.x = NaN; wake(); }
       else if (this.isConnected) this.load();
     }
@@ -457,7 +516,7 @@
         this.drawn.x = NaN; this.cell = null;
         this.draw(this.cur.x, this.cur.y, performance.now());
         this.setAttribute("data-ready", "");
-        this.loadExtra("flow"); this.loadExtra("blink"); this.loadExtra("smile");
+        this.loadExtra("flow"); this.loadExtra("blink"); this.loadExtra("smile"); this.loadExtra("smile-flow");
         wake();
       };
       img.onerror = () => console.warn("<looking-portrait> could not load", src);
@@ -547,12 +606,19 @@
         this.view = null;
         return;
       }
-      for (const k of ["smile", "blink"]) if (this.extra[k]) this.view.setLayer(k, this.extra[k]);
+      for (const k of ["smile", "blink", "smile-flow"]) if (this.extra[k]) this.view.setLayer(k, this.extra[k]);
+      this.shapeView();
+      if (this.view.hasLids) this.planBlink();
       this.glCanvas.style.display = "";
       this.canvas.style.display = "none";
       this.glCanvas.setAttribute("role", "img");
       this.glCanvas.setAttribute("aria-label", this.opt("alt") || "");
       this.canvas.removeAttribute("role");
+    }
+
+    shapeView() {
+      const lids = (this.opt("lids") || "").trim().split(/[\s,]+/).map(Number);
+      this.view.setShape(num(this, "smile-flow-max", 0), lids);
     }
 
     stopFlow() {

@@ -153,6 +153,7 @@ HTML-Datei mit dem Kopf drin. Speichern lädt dort `manifest.json` und die Maske
 | `<name>.webp` | alle Bilder in einem Bild (Sprite). Bei 7 × 7 und 720 px ca. 1 MB |
 | `<name>-blink.webp` | nur die Augen, geschlossen (klein) |
 | `<name>-smile.webp` | alle Bilder mit Lächeln |
+| `<name>-smile-flow.webp` | Bewegung ins Lächeln (klein, ca. 0,35 MB) |
 | `<name>-flow.webp` | Bewegungs-Felder (Optical Flow, klein, ca. 0,5 MB). Damit rechnet der Browser jedes Zwischenbild live |
 | `looking-portrait.js` | das Script (ca. 6 KB, keine Abhängigkeiten) |
 | `index.html` | Demo-Seite, nutzt die zwei Dateien daneben |
@@ -203,8 +204,10 @@ Nutzt du das Porträt auf mehreren Seiten: `looking-portrait.js` einmal global l
 | `patch` | `0 0 1 1` | Hero: wo der Kopf-Ausschnitt liegt (x y Breite Höhe, Anteile) |
 | `manifest` | – | URL von `manifest.json`. Füllt alle Attribute, die nicht gesetzt sind |
 | `flow` / `flow-max` | – | Bewegungs-Felder für `morph="flow"`. Setzt der Export. Ohne WebGL fällt es auf `fade` zurück |
-| `blink` / `blink-box` | – | Augen-Streifen zum Blinzeln. Setzt der Export |
-| `smile` | – | Lächel-Bilder. Setzt der Export |
+| `lids` | – | Augen-Umrisse jedes Bildes (40 Zahlen pro Bild). Damit schliesst das Script die echten Lider live: scharf, auch bei gedrehtem Kopf. Setzt der Export (braucht WebGL) |
+| `smile-flow` / `smile-flow-max` | – | Bewegung vom normalen Bild zum Lächel-Bild. Der Mund wächst ins Lächeln, statt überblendet zu werden (kein doppelter Mund). Setzt der Export |
+| `blink` / `blink-box` | – | Alter Augen-Streifen zum Blinzeln (nur ältere Exporte oder wenn kein Gesicht gefunden wird) |
+| `smile` | – | Lächel-Bilder. Das Gesicht lächelt, solange ein `data-look-here`-Element (Button) unter der Maus ist. Setzt der Export |
 | `look-at` | – | CSS-Selektor. Ruht die Maus, schaut das Gesicht dorthin (z. B. `.cta`) |
 
 Diese Werte stellt der Editor ein (alle ruhig als Standard):

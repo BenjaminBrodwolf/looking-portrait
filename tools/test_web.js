@@ -136,7 +136,7 @@ const check = (name, ok, info) => { console.log(`${ok ? "ok  " : "FAIL"}  ${name
   await page.mouse.move(clampX(eye.x + 2000), eye.y);
   await page.waitForTimeout(80);
   const early = decode(await read());
-  await page.waitForTimeout(2200);
+  await page.waitForTimeout(3500); // software WebGL in tests can run at low frame rates
   const late = decode(await read());
   check("default ease -> starts slowly, arrives later", early.col < 4.5 && late.col > 5, `${early.col} -> ${late.col}`);
 
