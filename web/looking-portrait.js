@@ -36,7 +36,12 @@
  *   range    share of the rendered turn that is used, 0.2 … 1                        default 0.85
  *   idle     seconds without mouse movement, then back to the middle (or look-at)    default 4
  *   look-at  CSS selector: where to look when the mouse is idle or away              optional
- *   morph    how frames change: "fade" = short cross-fade when the frame changes     default fade
+ *   flow     motion sprite (made by the generator): with it, every in-between pose  optional
+ *            is computed live in WebGL by moving the 4 nearest frames along their
+ *            optical flow, so the head turns smoothly with no steps and no ghosts
+ *   flow-max largest motion stored in the flow sprite, in frame pixels             with flow
+ *   morph    how frames change: "flow" (default when a flow sprite is set),
+ *            "fade" = short cross-fade when the frame changes (default without flow)
  *            (no double eyes), "mix" = always blend 4 frames (smoother, but ghost
  *            eyes between frames), "snap" = hard switch
  *   fade-ms  length of the cross-fade                                                default 220
@@ -121,8 +126,143 @@
     if (busy || (pointer.inside && now - pointer.t < idleMs + 3000)) wake();
   }
 
+  /**
+   * Live in-between frames. Each frame k has a flow field G_k: the point r of the middle
+   * frame is found at r + G_k(r) in frame k. For a pose between 4 frames (weights w_k), a
+   * screen point p belongs to the middle-frame point r with p = r + sum(w_k G_k(r)) (solved
+   * by a few fixed-point steps), and frame k is read at p + G_k(r) - sum(w_j G_j(r)).
+   * At a grid point this is exactly that frame; in between, the frames are moved onto each
+   * other before they are mixed, so there are no double eyes and no jumps.
+   */
+  class FlowView {
+    constructor(canvas, img, flowImg, n, flowMax, cw, ch) {
+      const gl = canvas.getContext("webgl", { premultipliedAlpha: false, antialias: false, preserveDrawingBuffer: true });
+      if (!gl) throw new Error("WebGL not available");
+      if (!(flowMax > 0)) throw new Error("flow-max missing");
+      this.gl = gl; this.n = n;
+      canvas.width = cw; canvas.height = ch;
+      gl.viewport(0, 0, cw, ch);
+      const vs = `attribute vec2 a; varying vec2 p;
+        void main(){ p = vec2(a.x * .5 + .5, .5 - a.y * .5); gl_Position = vec4(a, 0., 1.); }`;
+      const fs = `precision highp float;
+        varying vec2 p;
+        uniform sampler2D uImg, uFlow, uSmile, uBlink;
+        uniform float n, fx, fy, smileA, shut;
+        uniform vec2 c0, fScale, uHalf;
+        uniform vec4 box;
+        vec2 cellUV(vec2 cell, vec2 q){ return (cell + clamp(q, uHalf, 1. - uHalf)) / n; }
+        vec2 G(vec2 cell, vec2 r){ return (texture2D(uFlow, cellUV(cell, r)).xy * 255. - 128.) / 127. * fScale; }
+        vec4 look(vec2 cell, vec2 q){
+          vec2 uv = cellUV(cell, q);
+          vec3 c = texture2D(uImg, uv).rgb;
+          if (smileA > 0.004) c = mix(c, texture2D(uSmile, uv).rgb, smileA);
+          if (shut > 0.004) {
+            vec2 b = (q - box.xy) / box.zw;
+            if (b.x > 0. && b.y > 0. && b.x < 1. && b.y < 1.) {
+              vec4 e = texture2D(uBlink, (cell + b) / n);
+              c = mix(c, e.rgb, e.a * shut);
+            }
+          }
+          return vec4(c, 1.);
+        }
+        void main(){
+          vec2 A = c0, B = c0 + vec2(1., 0.), C = c0 + vec2(0., 1.), D = c0 + vec2(1., 1.);
+          float wa = (1. - fx) * (1. - fy), wb = fx * (1. - fy), wc = (1. - fx) * fy, wd = fx * fy;
+          vec2 r = p, ga, gb, gc, gd, m;
+          for (int i = 0; i < 5; i++) {
+            ga = G(A, r); gb = G(B, r); gc = G(C, r); gd = G(D, r);
+            m = wa * ga + wb * gb + wc * gc + wd * gd;
+            r = p - m;
+          }
+          ga = G(A, r); gb = G(B, r); gc = G(C, r); gd = G(D, r);
+          m = wa * ga + wb * gb + wc * gc + wd * gd;
+          vec4 col = vec4(0.);
+          if (wa > 0.) col += wa * look(A, p + ga - m);
+          if (wb > 0.) col += wb * look(B, p + gb - m);
+          if (wc > 0.) col += wc * look(C, p + gc - m);
+          if (wd > 0.) col += wd * look(D, p + gd - m);
+          gl_FragColor = col;
+        }`;
+      const sh = (type, src) => {
+        const o = gl.createShader(type); gl.shaderSource(o, src); gl.compileShader(o);
+        if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o));
+        return o;
+      };
+      const pr = this.prog = gl.createProgram();
+      gl.attachShader(pr, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, fs));
+      gl.linkProgram(pr);
+      if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(pr));
+      gl.useProgram(pr);
+      const buf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+      const loc = gl.getAttribLocation(pr, "a");
+      gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+      this.u = {};
+      for (const k of ["uImg", "uFlow", "uSmile", "uBlink", "n", "fx", "fy", "smileA", "shut", "c0", "fScale", "uHalf", "box"])
+        this.u[k] = gl.getUniformLocation(pr, k);
+      this.max = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+      this.tex = {};
+      this.setLayer("img", img, 0, "uImg");
+      this.setLayer("flow", flowImg, 1, "uFlow", true);
+      this.setLayer("smile", null, 2, "uSmile");
+      this.setLayer("blink", null, 3, "uBlink");
+      gl.uniform1f(this.u.n, n);
+      gl.uniform2f(this.u.fScale, flowMax / cw, flowMax / ch);
+      gl.uniform2f(this.u.uHalf, 0.5 / cw, 0.5 / ch);
+      this.cw = cw; this.ch = ch;
+    }
+
+    /** Upload an image as a texture. Too big for this GPU: scaled down first. Flow is never filtered between cells. */
+    setLayer(kind, img, unit, uname, nearest) {
+      const gl = this.gl;
+      const slots = { img: [0, "uImg"], flow: [1, "uFlow"], smile: [2, "uSmile"], blink: [3, "uBlink"] };
+      [unit, uname] = slots[kind];
+      let src = img || new ImageData(1, 1);
+      if (img && (img.naturalWidth > this.max || img.naturalHeight > this.max)) {
+        const f = this.max / Math.max(img.naturalWidth, img.naturalHeight);
+        const c = document.createElement("canvas");
+        c.width = Math.floor(img.naturalWidth * f); c.height = Math.floor(img.naturalHeight * f);
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+        src = c;
+      }
+      const t = this.tex[kind] || (this.tex[kind] = gl.createTexture());
+      gl.activeTexture(gl.TEXTURE0 + unit);
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+      const f = gl.LINEAR;
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, f);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, f);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.uniform1i(this.u[uname], unit);
+      if (kind === "smile") this.hasSmile = !!img;
+      if (kind === "blink") this.hasBlink = !!img;
+    }
+
+    /** x, y: position in the grid (0 … n-1, fractions allowed). box: blink strip [x y w h] in frame pixels. */
+    draw(x, y, smileA, shut, box) {
+      const gl = this.gl, max = this.n - 1;
+      const c = Math.max(0, Math.min(max - 1, Math.floor(x))), r = Math.max(0, Math.min(max - 1, Math.floor(y)));
+      gl.uniform2f(this.u.c0, c, r);
+      gl.uniform1f(this.u.fx, Math.max(0, Math.min(1, x - c)));
+      gl.uniform1f(this.u.fy, Math.max(0, Math.min(1, y - r)));
+      gl.uniform1f(this.u.smileA, this.hasSmile ? smileA : 0);
+      gl.uniform1f(this.u.shut, this.hasBlink && box && smileA < 0.01 ? shut : 0);
+      if (box) gl.uniform4f(this.u.box, box[0] / this.cw, box[1] / this.ch, box[2] / this.cw, box[3] / this.ch);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+
+    dispose() {
+      const gl = this.gl;
+      for (const t of Object.values(this.tex)) gl.deleteTexture(t);
+      gl.deleteProgram(this.prog);
+    }
+  }
+
   class LookingPortrait extends HTMLElement {
-    static observedAttributes = ["manifest", "src", "grid", "alt", "poster", "ratio", "patch", "blink", "smile", "blink-every"];
+    static observedAttributes = ["manifest", "src", "grid", "alt", "poster", "ratio", "patch", "blink", "smile", "flow", "morph", "blink-every"];
 
     constructor() {
       super();
@@ -133,8 +273,8 @@
         canvas{position:absolute;display:block;opacity:0;transition:opacity .25s;
                left:var(--lp-x,0%);top:var(--lp-y,0%);width:var(--lp-w,100%);height:var(--lp-h,100%)}
         :host([data-ready]) canvas{opacity:1}
-      </style><canvas role="img"></canvas>`;
-      this.canvas = root.querySelector("canvas");
+      </style><canvas role="img"></canvas><canvas aria-hidden="true" style="display:none"></canvas>`;
+      [this.canvas, this.glCanvas] = root.querySelectorAll("canvas");
       this.ctx = this.canvas.getContext("2d");
       this.off = document.createElement("canvas");
       this.octx = this.off.getContext("2d");
@@ -198,6 +338,7 @@
         const ex = m.extras || {};
         if (ex.blink) { c.blink = file(ex.blink); c["blink-box"] = ex["blink-box"]; }
         if (ex.smile) c.smile = file(ex.smile);
+        if (ex.flow) { c.flow = file(ex.flow); c["flow-max"] = ex["flow-max"]; }
         Object.assign(c, m.player || {});
         for (const k in c) if (c[k] === null || c[k] === undefined) delete c[k]; else c[k] = String(c[k]);
         this.conf = c;
@@ -216,7 +357,8 @@
       else if (name === "manifest") { if (this.isConnected) this.loadManifest(); }
       else if (name === "blink-every") { if (this.extra.blink) this.planBlink(); }
       else if (name === "ratio" || name === "patch" || name === "poster") this.layout();
-      else if (name === "blink" || name === "smile") { if (this.img) this.loadExtra(name); }
+      else if (name === "blink" || name === "smile" || name === "flow") { if (this.img) this.loadExtra(name); }
+      else if (name === "morph") { if (this.extra.flow) this.startFlow(); this.drawn.x = NaN; wake(); }
       else if (this.isConnected) this.load();
     }
 
@@ -260,7 +402,7 @@
         this.drawn.x = NaN; this.cell = null;
         this.draw(this.cur.x, this.cur.y, performance.now());
         this.setAttribute("data-ready", "");
-        this.loadExtra("blink"); this.loadExtra("smile");
+        this.loadExtra("flow"); this.loadExtra("blink"); this.loadExtra("smile");
         wake();
       };
       img.onerror = () => console.warn("<looking-portrait> could not load", src);
@@ -272,6 +414,7 @@
       const src = this.opt(kind);
       delete this.extra[kind];
       if (kind === "blink") clearTimeout(this.blinkTimer);
+      if (kind === "flow") this.stopFlow();
       if (!src) return;
       const img = new Image();
       img.decoding = "async";
@@ -279,6 +422,9 @@
       img.onload = () => {
         if (this.opt(kind) !== src) return;
         this.extra[kind] = img;
+        if (kind === "flow") this.startFlow();
+        else if (this.view) this.view.setLayer(kind, img);
+        this.drawn.x = NaN; wake();
         if (kind === "blink") this.planBlink();
       };
       img.onerror = () => console.warn("<looking-portrait> could not load", src);
@@ -331,10 +477,49 @@
       }
     }
 
+    /** The way frames change: "flow" if a flow sprite is there, else "fade" (or the morph attribute). */
+    mode() { return this.opt("morph") || (this.extra.flow ? "flow" : DEFAULTS.morph); }
+
+    /** Switch to live in-between frames (WebGL). Falls back to the 2D canvas if WebGL is missing. */
+    startFlow() {
+      this.stopFlow();
+      if (this.mode() !== "flow" || !this.extra.flow || !this.img) return;
+      try {
+        this.view = new FlowView(this.glCanvas, this.img, this.extra.flow, this.n,
+                                 num(this, "flow-max", 0), this.cw, this.ch);
+      } catch (e) {
+        console.warn("<looking-portrait> no WebGL, using cross-fade", e);
+        this.view = null;
+        return;
+      }
+      for (const k of ["smile", "blink"]) if (this.extra[k]) this.view.setLayer(k, this.extra[k]);
+      this.glCanvas.style.display = "";
+      this.canvas.style.display = "none";
+      this.glCanvas.setAttribute("role", "img");
+      this.glCanvas.setAttribute("aria-label", this.opt("alt") || "");
+      this.canvas.removeAttribute("role");
+    }
+
+    stopFlow() {
+      if (!this.view) return;
+      this.view.dispose();
+      this.view = null;
+      this.glCanvas.style.display = "none";
+      this.canvas.style.display = "";
+      this.canvas.setAttribute("role", "img");
+    }
+
     draw(gx, gy, now) {
       const n = this.n, max = n - 1;
       const x = (gx + 1) / 2 * max, y = (gy + 1) / 2 * max;
-      const mode = this.opt("morph") || DEFAULTS.morph;
+      if (this.view) {
+        this.drawn.x = gx; this.drawn.y = gy;
+        const box = (this.opt("blink-box") || "").trim().split(/[\s,]+/).map(Number);
+        return this.view.draw(x, y, this.smileA, blinkAt(now - this.blinkT0, num(this, "blink-ms")),
+                              box.length === 4 && box.every(Number.isFinite) ? box : null);
+      }
+      let mode = this.mode();
+      if (mode === "flow") mode = "fade"; // no WebGL or flow sprite not loaded yet
       const { ctx, octx } = this;
       this.drawn.x = gx; this.drawn.y = gy;
       if (mode === "mix") return this.mix(x, y);

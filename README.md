@@ -153,6 +153,7 @@ HTML-Datei mit dem Kopf drin. Speichern lädt dort `manifest.json` und die Maske
 | `<name>.webp` | alle Bilder in einem Bild (Sprite). Bei 7 × 7 und 720 px ca. 1 MB |
 | `<name>-blink.webp` | nur die Augen, geschlossen (klein) |
 | `<name>-smile.webp` | alle Bilder mit Lächeln |
+| `<name>-flow.webp` | Bewegungs-Felder (Optical Flow, klein, ca. 0,5 MB). Damit rechnet der Browser jedes Zwischenbild live |
 | `looking-portrait.js` | das Script (ca. 6 KB, keine Abhängigkeiten) |
 | `index.html` | Demo-Seite, nutzt die zwei Dateien daneben |
 | `standalone.html` | alles in einer Datei. Zum schnellen Testen oder Verschicken |
@@ -201,6 +202,7 @@ Nutzt du das Porträt auf mehreren Seiten: `looking-portrait.js` einmal global l
 | `ratio` | `1/1` | Seitenverhältnis vom Element, z. B. `1920/1280` |
 | `patch` | `0 0 1 1` | Hero: wo der Kopf-Ausschnitt liegt (x y Breite Höhe, Anteile) |
 | `manifest` | – | URL von `manifest.json`. Füllt alle Attribute, die nicht gesetzt sind |
+| `flow` / `flow-max` | – | Bewegungs-Felder für `morph="flow"`. Setzt der Export. Ohne WebGL fällt es auf `fade` zurück |
 | `blink` / `blink-box` | – | Augen-Streifen zum Blinzeln. Setzt der Export |
 | `smile` | – | Lächel-Bilder. Setzt der Export |
 | `look-at` | – | CSS-Selektor. Ruht die Maus, schaut das Gesicht dorthin (z. B. `.cta`) |
@@ -215,7 +217,7 @@ Diese Werte stellt der Editor ein (alle ruhig als Standard):
 | `range` | `0.85` | Anteil der gerechneten Drehung, der genutzt wird (`0.2`–`1`) |
 | `reach` | `0.6` | wie weit die Maus weg muss für die volle Drehung (Anteil vom Bildschirm) |
 | `idle` | `4` | Sekunden ohne Maus, dann zurück zur Mitte (oder zu `look-at`) |
-| `morph` | `fade` | Bildwechsel. `fade` = kurz überblenden (keine doppelten Augen), `mix` = immer 4 Bilder mischen (weicher, aber doppelte Augen), `snap` = hart |
+| `morph` | `flow` | Bildwechsel. `flow` = jedes Zwischenbild live gerechnet (WebGL, ganz weich, scharf, keine Stufen). Standard, wenn `flow` gesetzt ist. Ohne Flow: `fade` = kurz überblenden, `mix` = 4 Bilder mischen (doppelte Augen), `snap` = hart |
 | `fade-ms` | `220` | Dauer vom Überblenden |
 | `blink-every` | `3.5 8` | Sekunden zwischen zwei Blinzeln (zufällig dazwischen). `0` = nie |
 | `blink-ms` | `280` | ganzes Blinzeln: zu (ca. 1/3), kurz halten, langsamer auf |
@@ -232,7 +234,9 @@ Diese Werte stellt der Editor ein (alle ruhig als Standard):
 - Ein Element mit `data-look-here` (z. B. ein Button) zieht beim Hover oder Fokus den Blick von allen Porträts an.
   Mit Lächel-Bildern lächelt das Gesicht dabei.
 - Alle 3,5 bis 8 Sekunden blinzelt das Gesicht, weich: Lider zu, kurz halten, langsamer auf (manchmal zweimal kurz hintereinander). Einstellbar mit `blink-every`.
-- Blinzel- und Lächel-Bilder laden erst nach dem Hauptbild.
+- Weiche Bewegung ohne Stufen: das Script kennt für jedes der 49 Bilder, wohin sich jeder Punkt bewegt (Flow).
+  Daraus rechnet die Grafikkarte jedes Zwischenbild live. Keine Stufen, keine doppelten Augen, kein grösserer Sprite.
+- Blinzel-, Lächel- und Flow-Bilder laden erst nach dem Hauptbild.
 - Bei «Bewegung reduzieren» im System: kein Blinzeln, keine Überblendung.
 - Viele Porträts auf einer Seite: ein gemeinsamer Animations-Loop, Bilder laden erst kurz bevor sie sichtbar werden.
   Für kleine Karten `--size 240` nehmen (ca. 170 KB pro Gesicht). Test: 36 Gesichter laufen mit 60 Bildern/s.

@@ -255,7 +255,7 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
     { g: "smile", k: "smile-in", label: "Lächeln beginnt in", min: 50, max: 2000, step: 25, def: 450, fmt: (v) => v + " ms" },
     { g: "smile", k: "smile-out", label: "Lächeln endet in", min: 50, max: 3000, step: 25, def: 640, fmt: (v) => v + " ms" },
     { g: "frames", k: "morph", label: "Art", type: "select", def: "fade",
-      options: [["fade", "überblenden (empfohlen)"], ["mix", "mischen (weicher, aber doppelte Augen)"], ["snap", "hart wechseln"]] },
+      options: [["flow", "fliessend: jedes Zwischenbild live (am ruhigsten, braucht Flow-Bild)"], ["fade", "überblenden"], ["mix", "mischen (weicher, aber doppelte Augen)"], ["snap", "hart wechseln"]] },
     { g: "frames", k: "fade-ms", label: "Überblenden", min: 0, max: 500, step: 10, def: 220, fmt: (v) => v + " ms", hint: "Länger = weicher Wechsel zwischen zwei Bildern." },
   ];
   // render settings: need a new render, saved to manifest.next_render
@@ -327,6 +327,7 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
   }
   function loadFeel(player) {
     const p = player || {};
+    FEEL.find((c) => c.k === "morph").def = head?.manifest?.extras?.flow ? "flow" : "fade";
     for (const c of FEEL) c.set(c.def);
     for (const c of FEEL) if (p[c.k] !== undefined) c.set(c.type === "select" ? String(p[c.k]) : parseFloat(p[c.k]));
     if (p["blink-every"] !== undefined) {
@@ -349,6 +350,7 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
     const a = { src: prefix + m.sprite, grid: m.grid };
     if (ex.blink) { a.blink = prefix + ex.blink; a["blink-box"] = ex["blink-box"]; }
     if (ex.smile) a.smile = prefix + ex.smile;
+    if (ex.flow) { a.flow = prefix + ex.flow; a["flow-max"] = ex["flow-max"]; }
     if (m.poster) { a.poster = prefix + m.poster; a.ratio = m.ratio.join("/"); a.patch = m.patch.join(" "); }
     a["eye-x"] = m.eye[0]; a["eye-y"] = m.eye[1];
     Object.assign(a, playerAttrs());
@@ -382,6 +384,7 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
     else el.style.maxWidth = "560px";
     if (ex.blink) { at.blink = h.url(ex.blink); at["blink-box"] = ex["blink-box"]; }
     if (ex.smile) at.smile = h.url(ex.smile);
+    if (ex.flow) { at.flow = h.url(ex.flow); at["flow-max"] = ex["flow-max"]; }
     for (const [k, v] of Object.entries(at)) el.setAttribute(k, v);
     stage.append(el);
     stage.insertAdjacentHTML("beforeend", `<div class="try"><button class="cta" data-look-here>Test-Knopf</button></div>`);

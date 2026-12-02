@@ -21,7 +21,7 @@ def main():
     a = p.parse_args()
     m = json.loads((a.head / "manifest.json").read_text(encoding="utf-8"))
     ex = m.get("extras") or {}
-    names = [m["sprite"], m.get("poster"), ex.get("blink"), ex.get("smile"), m.get("mask")]
+    names = [m["sprite"], m.get("poster"), ex.get("blink"), ex.get("smile"), ex.get("flow"), m.get("mask")]
     files = {}
     for n in filter(None, names):
         f = a.head / n

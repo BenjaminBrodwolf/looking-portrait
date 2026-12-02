@@ -8,7 +8,7 @@
   Test page: hero with text on the left and a looking portrait on the full photo.
   1) python generate.py fotos/hero.webp --full --name hero
   2) copy dist/hero/*.webp (hero, hero-poster, hero-blink, hero-smile) next to this file
-  3) copy the attributes (ratio, patch, eye-x, eye-y, blink-box) from dist/hero/index.html into the tag below
+  3) copy the attributes (ratio, patch, eye-x, eye-y, blink-box, flow-max) from dist/hero/index.html into the tag below
   The values below are from the real availabill.ch hero photo (1920 x 1280).
 -->
 <style>
@@ -27,7 +27,7 @@
 <body>
 <section class="hero">
   <looking-portrait src="hero.webp" poster="hero-poster.webp" grid="7"
-                    blink="hero-blink.webp" blink-box="315 135 419 296" smile="hero-smile.webp"
+                    blink="hero-blink.webp" blink-box="315 135 419 296" flow="hero-flow.webp" flow-max="60" smile="hero-smile.webp"
                     ratio="1920/1280" patch="0.26406 0 0.73594 0.80391" eye-x="0.6563" eye-y="0.3252"
                     look-at=".cta" alt="Frau mit lila Mütze"></looking-portrait>
   <div class="copy">

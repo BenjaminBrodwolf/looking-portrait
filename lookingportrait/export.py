@@ -49,6 +49,36 @@ def blink_sprite(frames_dir: Path, grid: int, w: int, h: int, box, quality: int,
     return webp(sheet, quality)
 
 
+def flow_sprite(frames_dir: Path, grid: int, w: int, h: int, down: int = 4):
+    """
+    Motion of every frame against the middle frame (optical flow), small (1/down size), so the
+    browser can compute smooth in-between frames. Red = x motion, green = y motion,
+    128 = no motion, ±127 = ±flow_max pixels. Returns (webp bytes, flow_max in frame pixels).
+    """
+    import cv2
+    import numpy as np
+    load = lambda r, c: cv2.cvtColor(np.array(Image.open(frames_dir / f"{r}_{c}.png").convert("RGB").resize((w, h), Image.LANCZOS)),
+                                     cv2.COLOR_RGB2GRAY)
+    mid = grid // 2
+    ref = load(mid, mid)
+    dis = cv2.DISOpticalFlow_create(cv2.DISOPTICAL_FLOW_PRESET_MEDIUM)
+    sw, sh = max(1, w // down), max(1, h // down)
+    flows = {}
+    for r in range(grid):
+        for c in range(grid):
+            f = dis.calc(ref, load(r, c), None)  # ref(p) ~ frame(p + f(p))
+            f = cv2.GaussianBlur(f, (0, 0), 2)
+            flows[r, c] = cv2.resize(f, (sw, sh), interpolation=cv2.INTER_AREA)
+    fmax = float(np.ceil(max(np.abs(f).max() for f in flows.values()) + 1e-6))
+    sheet = np.full((grid * sh, grid * sw, 3), 128, np.uint8)
+    for (r, c), f in flows.items():
+        q = np.clip(np.round(128 + f / fmax * 127), 1, 255).astype(np.uint8)
+        sheet[r * sh:(r + 1) * sh, c * sw:(c + 1) * sw, :2] = q
+    buf = io.BytesIO()
+    Image.fromarray(sheet).save(buf, "WEBP", lossless=True, quality=100, method=6)
+    return buf.getvalue(), fmax
+
+
 def blink_box(frames_dir: Path, grid: int, w: int, h: int, pad: int = 4):
     """Smallest box (in export pixels) that holds the eye change of every blink frame."""
     import numpy as np
@@ -143,6 +173,10 @@ def export(frames_dir: Path, out_dir: Path, name: str, grid: int, size: int, qua
         if box:
             extra["blink"] = (f"{name}-blink.webp", blink_sprite(frames_dir, grid, w, h, box, quality))
             extra["blink-box"] = " ".join(map(str, box))
+    if grid % 2 == 1:  # smooth in-between frames in the browser (needs a middle frame)
+        data_f, fmax = flow_sprite(frames_dir, grid, w, h)
+        extra["flow"] = (f"{name}-flow.webp", data_f)
+        extra["flow-max"] = f"{fmax:g}"
     if (frames_dir / "smile_0_0.png").exists():
         extra["smile"] = (f"{name}-smile.webp", sprite(frames_dir, grid, w, h, quality, "smile_"))
     for v in extra.values():
@@ -180,13 +214,13 @@ def write_pages(out_dir: Path, manifest: dict) -> None:
     layout = {k: m[k] for k in ("eye", "ratio", "patch")}
     sprite_name, poster_name = m["sprite"], m.get("poster")
     ex = m.get("extras") or {}
-    extra_files = [ex[k] for k in ("blink", "smile") if ex.get(k)]
+    extra_files = [ex[k] for k in ("blink", "smile", "flow") if ex.get(k)]
 
     def uri(f):
         return "data:image/webp;base64," + base64.b64encode((out_dir / f).read_bytes()).decode()
 
     def extras(fn=lambda f: f):
-        return {k: (fn(v) if k in ("blink", "smile") else v) for k, v in ex.items()}
+        return {k: (fn(v) if k in ("blink", "smile", "flow") else v) for k, v in ex.items()}
 
     # 1) demo page next to the files
     (out_dir / "index.html").write_text(
