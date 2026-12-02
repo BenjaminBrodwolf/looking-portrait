@@ -21,16 +21,24 @@ const check = (name, ok, info) => { console.log(`${ok ? "ok  " : "FAIL"}  ${name
   await page.goto("file://" + path.resolve(page_));
   await page.waitForSelector("looking-portrait[data-ready]");
   await page.evaluate(() => { document.querySelector("looking-portrait").setAttribute("ease", "1"); });
+  await page.waitForTimeout(800); // flow sprite loads after the main sprite
+  const mode = await page.evaluate(() => (document.querySelector("looking-portrait").view ? "flow" : "2d"));
+  check("flow sprite -> live in-between frames (WebGL)", mode === "flow", mode);
 
   const eye = await page.evaluate(() => {
     const el = document.querySelector("looking-portrait"), r = el.getBoundingClientRect();
     return { x: r.left + r.width * +el.getAttribute("eye-x"), y: r.top + r.height * +el.getAttribute("eye-y") };
   });
-  const read = () => page.evaluate(() => {
-    const c = document.querySelector("looking-portrait").shadowRoot.querySelector("canvas");
-    const d = c.getContext("2d").getImageData(c.width >> 1, c.height >> 1, 1, 1).data;
+  // the visible canvas: the 2D one, or the WebGL one (smooth in-between frames); read via a 2D copy
+  const read = (before) => page.evaluate((before) => {
+    if (before) new Function(before)();
+    const cs = [...document.querySelector("looking-portrait").shadowRoot.querySelectorAll("canvas")];
+    const c = cs.find((x) => x.style.display !== "none");
+    const t = document.createElement("canvas"); t.width = c.width; t.height = c.height;
+    t.getContext("2d").drawImage(c, 0, 0);
+    const d = t.getContext("2d").getImageData(c.width >> 1, c.height >> 1, 1, 1).data;
     return [d[0], d[1], d[2]];
-  });
+  }, before);
   const clampX = (v) => Math.max(1, Math.min(1439, v)), clampY = (v) => Math.max(1, Math.min(899, v));
   const at = async (dx, dy) => { await page.mouse.move(clampX(eye.x + dx), clampY(eye.y + dy), { steps: 2 }); await page.waitForTimeout(400); return decode(await read()); };
   const near = (v, t) => Math.abs(v - t) < 0.6;
@@ -70,9 +78,11 @@ const check = (name, ok, info) => { console.log(`${ok ? "ok  " : "FAIL"}  ${name
   check("mouse away from the button -> smile goes away", Math.abs(px[2] - 200) < 12, `blue=${px[2]}`);
 
   // blink: start one now and read during it
-  await page.evaluate(() => { const el = document.querySelector("looking-portrait"); el.blinkT0 = performance.now() - 110; }); // in the middle of a blink: lids shut
   await page.mouse.move(eye.x, eye.y);
-  px = await read();
+  await page.waitForTimeout(400);
+  // draw one frame in the middle of a blink (lids fully shut) and read it right away
+  px = await read(`const el = document.querySelector("looking-portrait");
+    el.blinkT0 = performance.now(); el.draw(el.cur.x, el.cur.y, el.blinkT0 + 110);`);
   check("blink -> eye strip shown", px[2] < 30, `blue=${px[2]}`);
   await page.waitForTimeout(300);
   px = await read();
@@ -81,10 +91,13 @@ const check = (name, ok, info) => { console.log(`${ok ? "ok  " : "FAIL"}  ${name
   // fade mode: half way between two frames there is no blend once the fade is over
   const half = await page.evaluate(() => {
     const el = document.querySelector("looking-portrait");
+    el.setAttribute("morph", "fade"); el.stopFlow();
     el.cell = [3, 3]; el.prevCell = null;
     el.draw(1 / 6, 0, performance.now() - 1000); // x = 1/6 is column 3.5, between two frames
     const c = el.shadowRoot.querySelector("canvas");
-    return [...c.getContext("2d").getImageData(c.width >> 1, c.height >> 1, 1, 1).data];
+    const d = [...c.getContext("2d").getImageData(c.width >> 1, c.height >> 1, 1, 1).data];
+    el.removeAttribute("morph"); el.startFlow();
+    return d;
   });
   check("between two frames -> one clean frame (no ghost)", Math.abs(decode(half).col - Math.round(decode(half).col)) < 0.1, JSON.stringify(decode(half)));
 

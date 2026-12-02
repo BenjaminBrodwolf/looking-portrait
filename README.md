@@ -113,6 +113,7 @@ Mehr als ca. 20° Drehung sieht meistens unecht aus.
 | `<name>.webp` | alle Bilder in einem Bild (Sprite). Bei 7 × 7 und 720 px ca. 1 MB |
 | `<name>-blink.webp` | nur die Augen, geschlossen (klein) |
 | `<name>-smile.webp` | alle Bilder mit Lächeln |
+| `<name>-flow.webp` | Bewegungs-Felder (Optical Flow, klein, ca. 0,5 MB). Damit rechnet der Browser jedes Zwischenbild live |
 | `looking-portrait.js` | das Script (ca. 6 KB, keine Abhängigkeiten) |
 | `index.html` | Demo-Seite, nutzt die zwei Dateien daneben |
 | `standalone.html` | alles in einer Datei. Zum schnellen Testen oder Verschicken |
@@ -156,7 +157,8 @@ Nutzt du das Porträt auf mehreren Seiten: `looking-portrait.js` einmal global l
 | `look-at` | – | CSS-Selektor. Ruht die Maus, schaut das Gesicht dorthin (z. B. `.cta`) |
 | `reach` | `0.6` | wie weit die Maus weg muss für die volle Drehung (Anteil vom Bildschirm) |
 | `ease` | `0.05` | Tempo: `0.02` = sehr ruhig, `0.12` = flink, `1` = sofort. Der Kopf startet und stoppt weich |
-| `morph` | `fade` | Bildwechsel. `fade` = kurz überblenden (keine doppelten Augen), `mix` = immer 4 Bilder mischen (weicher, aber doppelte Augen), `snap` = hart |
+| `morph` | `flow` | Bildwechsel. `flow` = jedes Zwischenbild live gerechnet (WebGL, ganz weich, scharf, keine Stufen). Standard, wenn `flow` gesetzt ist. Ohne Flow: `fade` = kurz überblenden, `mix` = 4 Bilder mischen (doppelte Augen), `snap` = hart |
+| `flow` / `flow-max` | – | Bewegungs-Felder für `morph="flow"`. Setzt der Export. Ohne WebGL fällt es auf `fade` zurück |
 | `blink` / `blink-box` | – | Augen-Streifen zum Blinzeln. Setzt der Export |
 | `smile` | – | Lächel-Bilder. Das Gesicht lächelt, solange ein `data-look-here`-Element (Button) unter der Maus ist. Setzt der Export |
 
@@ -168,7 +170,9 @@ Nutzt du das Porträt auf mehreren Seiten: `looking-portrait.js` einmal global l
 - Ein Element mit `data-look-here` (z. B. ein Button) zieht beim Hover oder Fokus den Blick von allen Porträts an.
   Mit Lächel-Bildern lächelt das Gesicht dabei.
 - Alle 3,5 bis 8 Sekunden blinzelt das Gesicht, weich: Lider zu in 0,09 s, auf in 0,14 s (manchmal zweimal kurz hintereinander).
-- Blinzel- und Lächel-Bilder laden erst nach dem Hauptbild.
+- Weiche Bewegung ohne Stufen: das Script kennt für jedes der 49 Bilder, wohin sich jeder Punkt bewegt (Flow).
+  Daraus rechnet die Grafikkarte jedes Zwischenbild live. Keine Stufen, keine doppelten Augen, kein grösserer Sprite.
+- Blinzel-, Lächel- und Flow-Bilder laden erst nach dem Hauptbild.
 - Bei «Bewegung reduzieren» im System: kein Blinzeln, keine Überblendung.
 - Viele Porträts auf einer Seite: ein gemeinsamer Animations-Loop, Bilder laden erst kurz bevor sie sichtbar werden.
   Für kleine Karten `--size 240` nehmen (ca. 170 KB pro Gesicht). Test: 36 Gesichter laufen mit 60 Bildern/s.
