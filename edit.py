@@ -156,6 +156,27 @@ button{font:inherit;font-weight:650;padding:.7rem;border:0;border-radius:9px;bac
 {msg}<button>Anmelden</button></form></body></html>"""
 
 
+STARTED = time.time()
+
+
+def machine() -> dict:
+    """Memory of the machine and the container, to see why a render stopped."""
+    info = {"up_s": int(time.time() - STARTED)}
+    try:
+        mem = dict(l.split(":", 1) for l in Path("/proc/meminfo").read_text().splitlines())
+        info["mem_total_mb"] = int(mem["MemTotal"].split()[0]) // 1024
+        info["mem_free_mb"] = int(mem["MemAvailable"].split()[0]) // 1024
+    except (OSError, KeyError, ValueError):
+        pass
+    for f, k in (("/sys/fs/cgroup/memory.max", "limit"), ("/sys/fs/cgroup/memory.events", "events"),
+                 ("/sys/fs/cgroup/memory.peak", "peak")):
+        try:
+            info["cgroup_" + k] = Path(f).read_text().strip()
+        except OSError:
+            pass
+    return info
+
+
 def make_handler(data: Path, auth: Auth):
     dist, work, fotos = data / "dist", data / "work", data / "fotos"
 
@@ -256,7 +277,7 @@ def make_handler(data: Path, auth: Auth):
                 names = sorted(p.parent.name for p in dist.glob("*/manifest.json") if NAME.match(p.parent.name))
                 self.json(names)
             elif path == "/api/info":
-                self.json({"auth": auth.on, "cpus": os.cpu_count()})
+                self.json({"auth": auth.on, "cpus": os.cpu_count(), **machine()})
             elif path == "/api/render":
                 self.json(Job.status())
             elif (m := re.match(r"^/api/heads/([^/]+)/zip$", path)) and (d := self.head_dir(m[1])):
