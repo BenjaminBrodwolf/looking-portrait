@@ -60,15 +60,28 @@ def flow_sprite(frames_dir: Path, grid: int, w: int, h: int, down: int = 4):
     load = lambda r, c: cv2.cvtColor(np.array(Image.open(frames_dir / f"{r}_{c}.png").convert("RGB").resize((w, h), Image.LANCZOS)),
                                      cv2.COLOR_RGB2GRAY)
     mid = grid // 2
-    ref = load(mid, mid)
+    imgs = {(r, c): load(r, c) for r in range(grid) for c in range(grid)}
     dis = cv2.DISOpticalFlow_create(cv2.DISOPTICAL_FLOW_PRESET_MEDIUM)
     sw, sh = max(1, w // down), max(1, h // down)
-    flows = {}
-    for r in range(grid):
-        for c in range(grid):
-            f = dis.calc(ref, load(r, c), None)  # ref(p) ~ frame(p + f(p))
-            f = cv2.GaussianBlur(f, (0, 0), 2)
-            flows[r, c] = cv2.resize(f, (sw, sh), interpolation=cv2.INTER_AREA)
+    gx, gy = np.meshgrid(np.arange(w, dtype=np.float32), np.arange(h, dtype=np.float32))
+
+    def step(G, a, b):
+        # Flow between NEIGHBOUR frames (small motion, so optical flow is accurate), chained onto
+        # the flow of frame a: G_b(p) = G_a(p) + F_ab(p + G_a(p)). Flow straight from the middle
+        # to a far frame is much less exact and gives ghosts and speed jumps at the grid lines.
+        f = cv2.GaussianBlur(dis.calc(imgs[a], imgs[b], None), (0, 0), 2)  # a(p) ~ b(p + f(p))
+        return G + cv2.remap(f, gx + G[..., 0], gy + G[..., 1], cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+
+    out = sorted(range(grid), key=lambda i: abs(i - mid))[1:]  # from the middle outwards
+    G = {(mid, mid): np.zeros((h, w, 2), np.float32)}
+    for c in out:  # along the middle row ...
+        p = c - 1 if c > mid else c + 1
+        G[mid, c] = step(G[mid, p], (mid, p), (mid, c))
+    for c in range(grid):  # ... then up and down every column
+        for r in out:
+            p = r - 1 if r > mid else r + 1
+            G[r, c] = step(G[p, c], (p, c), (r, c))
+    flows = {k: cv2.resize(f, (sw, sh), interpolation=cv2.INTER_AREA) for k, f in G.items()}
     fmax = float(np.ceil(max(np.abs(f).max() for f in flows.values()) + 1e-6))
     sheet = np.full((grid * sh, grid * sw, 3), 128, np.uint8)
     for (r, c), f in flows.items():

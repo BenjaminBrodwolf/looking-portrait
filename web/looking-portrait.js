@@ -54,6 +54,25 @@
     : 1 - eased((t - BLINK_CLOSE - BLINK_HOLD) / BLINK_OPEN);
   const all = new Set();
 
+  /**
+   * Catmull-Rom taps along one grid axis for the position c + f (0 <= f <= 1): 4 frame indices and
+   * their weights. Past the grid ends the curve goes on straight (f(-1) = 2 f(0) - f(1)).
+   * Exact at grid points, and the speed is continuous across grid lines (no velocity kinks).
+   */
+  function splineTaps(c, f, n) {
+    const f2 = f * f, f3 = f2 * f;
+    const w = [(-f3 + 2 * f2 - f) / 2, (3 * f3 - 5 * f2 + 2) / 2, (-3 * f3 + 4 * f2 + f) / 2, (f3 - f2) / 2];
+    const s = Math.max(0, Math.min(n - 4, c - 1)), k = [s, s + 1, s + 2, s + 3], kw = [0, 0, 0, 0];
+    const add = (i, v) => { kw[Math.min(3, Math.max(0, i - s))] += v; };
+    for (let t = 0; t < 4; t++) {
+      const i = c - 1 + t;
+      if (i < 0) { add(0, 2 * w[t]); add(1, -w[t]); }
+      else if (i > n - 1) { add(n - 1, 2 * w[t]); add(n - 2, -w[t]); }
+      else add(i, w[t]);
+    }
+    return [k, kw];
+  }
+
   // one shared pointer for all portraits on the page
   const pointer = { x: 0, y: 0, t: -Infinity, inside: false };
   const setPointer = (e) => { pointer.x = e.clientX; pointer.y = e.clientY; pointer.t = performance.now(); pointer.inside = true; wake(); };
@@ -129,13 +148,34 @@
         uniform sampler2D uImg, uFlow, uSmile, uBlink;
         uniform float n, fx, fy, smileA, shut;
         uniform vec2 c0, fScale, uHalf;
-        uniform vec4 box;
+        uniform vec4 box, kx, ky, wx, wy;
         vec2 cellUV(vec2 cell, vec2 q){ return (cell + clamp(q, uHalf, 1. - uHalf)) / n; }
         vec2 G(vec2 cell, vec2 r){ return (texture2D(uFlow, cellUV(cell, r)).xy * 255. - 128.) / 127. * fScale; }
+        // Motion of the pose: Catmull-Rom over the 4x4 nearest frames, so the speed does not jump at grid lines.
+        vec2 M(vec2 r){
+          vec2 m = vec2(0.);
+          for (int j = 0; j < 4; j++) for (int i = 0; i < 4; i++) {
+            float w = wx[i] * wy[j];
+            if (w != 0.) m += w * G(vec2(kx[i], ky[j]), r);
+          }
+          return m;
+        }
+        // Catmull-Rom (bicubic) read in 9 bilinear taps: frames stay as sharp between grid points as on them.
+        vec3 cr(sampler2D t, vec2 cell, vec2 q){
+          vec2 s = 1. / (2. * uHalf), x = q * s, t1 = floor(x - .5) + .5, f = x - t1;
+          vec2 w0 = f * (-.5 + f * (1. - .5 * f)), w1 = 1. + f * f * (-2.5 + 1.5 * f);
+          vec2 w2 = f * (.5 + f * (2. - 1.5 * f)), w3 = f * f * (-.5 + .5 * f);
+          vec2 w12 = w1 + w2, t0 = (t1 - 1.) / s, t3 = (t1 + 2.) / s, t12 = (t1 + w2 / w12) / s;
+          vec3 c = vec3(0.);
+          c += (texture2D(t, cellUV(cell, vec2(t0.x, t0.y))).rgb * w0.x + texture2D(t, cellUV(cell, vec2(t12.x, t0.y))).rgb * w12.x + texture2D(t, cellUV(cell, vec2(t3.x, t0.y))).rgb * w3.x) * w0.y;
+          c += (texture2D(t, cellUV(cell, vec2(t0.x, t12.y))).rgb * w0.x + texture2D(t, cellUV(cell, vec2(t12.x, t12.y))).rgb * w12.x + texture2D(t, cellUV(cell, vec2(t3.x, t12.y))).rgb * w3.x) * w12.y;
+          c += (texture2D(t, cellUV(cell, vec2(t0.x, t3.y))).rgb * w0.x + texture2D(t, cellUV(cell, vec2(t12.x, t3.y))).rgb * w12.x + texture2D(t, cellUV(cell, vec2(t3.x, t3.y))).rgb * w3.x) * w3.y;
+          return c;
+        }
         vec4 look(vec2 cell, vec2 q){
           vec2 uv = cellUV(cell, q);
-          vec3 c = texture2D(uImg, uv).rgb;
-          if (smileA > 0.004) c = mix(c, texture2D(uSmile, uv).rgb, smileA);
+          vec3 c = cr(uImg, cell, q);
+          if (smileA > 0.004) c = mix(c, cr(uSmile, cell, q), smileA);
           if (shut > 0.004) {
             vec2 b = (q - box.xy) / box.zw;
             if (b.x > 0. && b.y > 0. && b.x < 1. && b.y < 1.) {
@@ -148,14 +188,15 @@
         void main(){
           vec2 A = c0, B = c0 + vec2(1., 0.), C = c0 + vec2(0., 1.), D = c0 + vec2(1., 1.);
           float wa = (1. - fx) * (1. - fy), wb = fx * (1. - fy), wc = (1. - fx) * fy, wd = fx * fy;
-          vec2 r = p, ga, gb, gc, gd, m;
+          // find the middle-frame point r shown at p (4 frames are enough for this), then place it
+          // with the smooth 4x4 motion; the small difference is a sub-pixel shift, so 16 taps run once
+          vec2 r = p, ga, gb, gc, gd;
           for (int i = 0; i < 5; i++) {
             ga = G(A, r); gb = G(B, r); gc = G(C, r); gd = G(D, r);
-            m = wa * ga + wb * gb + wc * gc + wd * gd;
-            r = p - m;
+            r = p - (wa * ga + wb * gb + wc * gc + wd * gd);
           }
           ga = G(A, r); gb = G(B, r); gc = G(C, r); gd = G(D, r);
-          m = wa * ga + wb * gb + wc * gc + wd * gd;
+          vec2 m = M(r);
           vec4 col = vec4(0.);
           if (wa > 0.) col += wa * look(A, p + ga - m);
           if (wb > 0.) col += wb * look(B, p + gb - m);
@@ -179,7 +220,7 @@
       const loc = gl.getAttribLocation(pr, "a");
       gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
       this.u = {};
-      for (const k of ["uImg", "uFlow", "uSmile", "uBlink", "n", "fx", "fy", "smileA", "shut", "c0", "fScale", "uHalf", "box"])
+      for (const k of ["uImg", "uFlow", "uSmile", "uBlink", "n", "fx", "fy", "smileA", "shut", "c0", "fScale", "uHalf", "box", "kx", "ky", "wx", "wy"])
         this.u[k] = gl.getUniformLocation(pr, k);
       this.max = gl.getParameter(gl.MAX_TEXTURE_SIZE);
       this.tex = {};
@@ -226,8 +267,12 @@
       const gl = this.gl, max = this.n - 1;
       const c = Math.max(0, Math.min(max - 1, Math.floor(x))), r = Math.max(0, Math.min(max - 1, Math.floor(y)));
       gl.uniform2f(this.u.c0, c, r);
-      gl.uniform1f(this.u.fx, Math.max(0, Math.min(1, x - c)));
-      gl.uniform1f(this.u.fy, Math.max(0, Math.min(1, y - r)));
+      const fx = Math.max(0, Math.min(1, x - c)), fy = Math.max(0, Math.min(1, y - r));
+      gl.uniform1f(this.u.fx, fx);
+      gl.uniform1f(this.u.fy, fy);
+      const [kx, wx] = splineTaps(c, fx, this.n), [ky, wy] = splineTaps(r, fy, this.n);
+      gl.uniform4fv(this.u.kx, kx); gl.uniform4fv(this.u.wx, wx);
+      gl.uniform4fv(this.u.ky, ky); gl.uniform4fv(this.u.wy, wy);
       gl.uniform1f(this.u.smileA, this.hasSmile ? smileA : 0);
       gl.uniform1f(this.u.shut, this.hasBlink && box && smileA < 0.01 ? shut : 0);
       if (box) gl.uniform4f(this.u.box, box[0] / this.cw, box[1] / this.ch, box[2] / this.cw, box[3] / this.ch);
