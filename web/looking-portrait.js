@@ -251,7 +251,9 @@
         :host{display:block;position:relative;aspect-ratio:var(--lp-ratio,1/1);overflow:hidden;
               background-repeat:no-repeat;background-size:100% 100%}
         canvas{position:absolute;display:block;opacity:0;transition:opacity .25s;
-               left:var(--lp-x,0%);top:var(--lp-y,0%);width:var(--lp-w,100%);height:var(--lp-h,100%)}
+               left:var(--lp-x,0%);top:var(--lp-y,0%);width:var(--lp-w,100%);height:var(--lp-h,100%);
+               -webkit-mask-image:var(--lp-mask,none);mask-image:var(--lp-mask,none);
+               -webkit-mask-composite:source-in;mask-composite:intersect}
         :host([data-ready]) canvas{opacity:1}
       </style><canvas role="img"></canvas><canvas aria-hidden="true" style="display:none"></canvas>`;
       [this.canvas, this.glCanvas] = root.querySelectorAll("canvas");
@@ -312,6 +314,14 @@
         ["--lp-x", "--lp-y", "--lp-w", "--lp-h"].forEach((k, i) => this.style.setProperty(k, `${p[i] * 100}%`));
       }
       const poster = this.getAttribute("poster");
+      // Hero: the patch edges inside the photo fade softly into the poster. A hard edge
+      // shows as a thin line (image compression and filtering mix in the next frame there).
+      if (poster && p.length === 4 && p.every(Number.isFinite)) {
+        const f = (inside) => (inside ? "transparent 0,#000 1.5%" : "#000 0"), g = (inside) => (inside ? "#000 98.5%,transparent 100%" : "#000 100%");
+        const [x, y, w, h] = p, e = 0.002;
+        this.style.setProperty("--lp-mask", `linear-gradient(to right,${f(x > e)},${g(x + w < 1 - e)}),` +
+          `linear-gradient(to bottom,${f(y > e)},${g(y + h < 1 - e)})`);
+      } else this.style.removeProperty("--lp-mask");
       if (poster) {
         this.style.backgroundImage = `url("${poster}")`;
         this.style.backgroundSize = "100% 100%";
