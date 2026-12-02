@@ -593,6 +593,14 @@ pre.code{background:var(--bg);border:1px solid var(--line);border-radius:8px;pad
       const r = await fetch(base + "/manifest", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(patch) });
       if (!r.ok) return fail(await r.text());
       head.manifest = await r.json();
+    } else if (head.preload) {
+      // a page with a head built in (may not download files): show the values to copy
+      Object.assign(m, patch);
+      $("#code").textContent = '"player": ' + JSON.stringify(patch.player, null, 2) + "\n\n" + tagHtml();
+      $("#code").closest("details").open = true;
+      dirty = false; $("#saveBtn").disabled = true;
+      setStatus("Werte stehen unten im Kasten «Code»", "ok");
+      return true;
     } else {
       Object.assign(m, patch);
       if (maskBlob) { m.mask = `${head.name}-mask.png`; download(maskBlob, m.mask); }
@@ -679,7 +687,7 @@ pre.code{background:var(--bg);border:1px solid var(--line);border-radius:8px;pad
     if (pre) {  // a page with a head built in (for sharing the editor without a server)
       const d = JSON.parse(pre.textContent);
       $("#renderServer").classList.add("hidden"); $("#renderStatic").classList.remove("hidden");
-      showHead({ name: d.manifest.name, manifest: d.manifest, server: false, url: (f) => d.files[f] || f });
+      showHead({ name: d.manifest.name, manifest: d.manifest, server: false, preload: true, url: (f) => d.files[f] || f });
       return;
     }
     try {
