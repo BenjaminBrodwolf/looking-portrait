@@ -51,6 +51,16 @@ wenige Sekunden auf einem Mac mit Apple-Chip (`--device mps`).
 **Abbruch?** Einfach den gleichen Befehl nochmal starten. Fertige Bilder bleiben in `work/<name>/`.
 Ändert sich eine Einstellung, rechnet er alles neu.
 
+### Ganzes Foto (Hero-Bild)
+
+```bash
+python generate.py fotos/hero.webp --full --name hero
+```
+
+Mit `--full` bleibt das ganze Foto erhalten. Nur der Bereich um den Kopf wird neu gerechnet.
+Der Rest bleibt das Original-Foto, also ganz scharf. Das Foto darf breit sein und das Gesicht darf am Rand sein.
+Der Export enthält dann zusätzlich `<name>-poster.webp` (das ganze Foto). Eine Test-Seite liegt in `demo/hero.html`.
+
 ### Gute Fotos
 
 - Gesicht schaut gerade in die Kamera, Augen offen und gut sichtbar.
@@ -64,7 +74,9 @@ wenige Sekunden auf einem Mac mit Apple-Chip (`--device mps`).
 | `--name` | Dateiname | Name des Ordners und der Dateien |
 | `--alt` | leer | Text für Screenreader |
 | `--grid` | `7` | Bilder pro Reihe. `9` = flüssiger, dauert 1,7× länger |
-| `--size` | `720` | Pixel pro Bild im Export |
+| `--size` | `720` | max. Pixel pro Bild im Export (längste Seite). Es wird nie hochskaliert |
+| `--full` | – | ganzes Foto behalten, nur der Kopf bewegt sich (Hero) |
+| `--max-side` | `2400` | mit `--full`: Foto auf diese längste Seite verkleinern |
 | `--quality` | `80` | WebP-Qualität 1–100 |
 | `--yaw` | `16` | max. Kopfdrehung links/rechts in Grad |
 | `--pitch` | `12` | max. Kopfneigung oben/unten in Grad |
@@ -99,7 +111,7 @@ Mehr als ca. 20° Drehung sieht meistens unecht aus.
 <script src="/js/looking-portrait.js" defer></script>
 ```
 
-Die Grösse steuerst du mit CSS. Das Element ist immer quadratisch.
+Die Grösse steuerst du mit CSS. Ohne `ratio` ist das Element quadratisch.
 Mehrere Porträts auf einer Seite gehen. Das Script lädt man nur einmal.
 
 ### WordPress / Bricks Builder
@@ -119,14 +131,22 @@ Nutzt du das Porträt auf mehreren Seiten: `looking-portrait.js` einmal global l
 | `src` | – | URL vom Sprite (Pflicht) |
 | `grid` | `7` | muss zum Export passen (steht in `manifest.json`) |
 | `alt` | leer | Text für Screenreader |
-| `eye-y` | `0.42` | Augenhöhe im Element: 0 = oben, 1 = unten |
+| `eye-x` / `eye-y` | `0.5` / `0.42` | Augenpunkt im Element (0 = links/oben, 1 = rechts/unten). Der Export setzt die echten Werte |
+| `poster` | – | Hero: das ganze Foto hinter dem Kopf |
+| `ratio` | `1/1` | Seitenverhältnis vom Element, z. B. `1920/1280` |
+| `patch` | `0 0 1 1` | Hero: wo der Kopf-Ausschnitt liegt (x y Breite Höhe, Anteile) |
+| `look-at` | – | CSS-Selektor. Ruht die Maus, schaut das Gesicht dorthin (z. B. `.cta`) |
 | `reach` | `0.45` | wie weit die Maus weg muss für die volle Drehung (Anteil vom Bildschirm) |
 | `ease` | `0.12` | Tempo: `0.05` = träge, `1` = sofort |
 
 ### Verhalten
 
 - Zeigt beim Laden sofort das mittlere Bild (per CSS), dann übernimmt der Canvas.
-- Ohne Maus-Bewegung dreht der Kopf nach 4 s langsam zur Mitte zurück.
+- Der Kopf dreht sich in die echte Richtung zur Maus, auch schräg. Je weiter weg, desto mehr Drehung, mit weichem Ende.
+- Ohne Maus-Bewegung dreht der Kopf nach 4 s langsam zur Mitte zurück (oder zu `look-at`).
+- Ein Element mit `data-look-here` (z. B. ein Button) zieht beim Hover oder Fokus den Blick von allen Porträts an.
+- Viele Porträts auf einer Seite: ein gemeinsamer Animations-Loop, Bilder laden erst kurz bevor sie sichtbar werden.
+  Für kleine Karten `--size 240` nehmen (ca. 170 KB pro Gesicht). Test: 36 Gesichter laufen mit 60 Bildern/s.
 - Ausserhalb vom Bildschirm rechnet es nichts (spart Akku).
 - Bei «Bewegung reduzieren» im Betriebssystem springt es ohne Animation.
 
@@ -139,6 +159,10 @@ lookingportrait/render.py   Kopf und Augen drehen (LivePortrait)
 lookingportrait/export.py   Sprite + HTML-Dateien bauen
 web/looking-portrait.js     Web Component für den Browser
 setup.sh                    lädt alles nach vendor/
+demo/hero.html              Test-Seite für ein Hero-Bild
+tools/check_direction.py    prüft die gerechneten Bilder: schaut jedes in die richtige Richtung?
+tools/fake_export.py        Test-Export ohne KI (Farbcode statt Kopf)
+tools/test_web.js           Browser-Test für das Script (mit dem Test-Export)
 ```
 
 ## Lizenz
