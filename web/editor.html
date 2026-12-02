@@ -76,6 +76,18 @@ pre.code{background:var(--bg);border:1px solid var(--line);border-radius:8px;pad
 .bar>i{display:block;height:100%;background:var(--accent);width:0;transition:width .4s}
 .hidden{display:none!important}
 .drop{border:2px dashed var(--line);border-radius:12px;padding:20px;margin-top:12px}
+.testbar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:10px 16px 4px}
+.testbar .grow{flex:1}
+.toggle{display:inline-flex;gap:6px;align-items:center;font-size:.9rem;font-weight:600;border:1px solid var(--line);border-radius:999px;padding:.3rem .75rem;cursor:pointer;background:var(--panel)}
+.toggle:has(input:checked){border-color:var(--accent);color:var(--accent)}
+.toggle input{accent-color:var(--accent)}
+.row .desc{grid-column:1/-1;color:var(--muted);font-size:.8rem;line-height:1.3}
+/* wide screens: the preview stays in view, the controls on the right scroll on their own */
+@media (min-width:961px){
+  main{align-items:start}
+  main>section.card{position:sticky;top:76px}
+  aside{position:sticky;top:76px;max-height:calc(100vh - 92px);overflow-y:auto;overscroll-behavior:contain;padding-right:4px;scrollbar-gutter:stable}
+}
 a.btn{text-decoration:none;color:inherit}
 dialog{border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--ink);padding:22px;width:min(460px,calc(100vw - 32px))}
 dialog::backdrop{background:rgba(0,0,0,.45)}
@@ -129,7 +141,13 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
           </div>
         </div>
       </div>
-      <p class="hint" style="padding:0 16px 14px">Beweg die Maus über die Seite. Fahr über den Knopf: das Gesicht schaut hin und lächelt.</p>
+      <div class="testbar">
+        <span class="hint" style="margin:0">Beweg die Maus über die Seite. Fahr über den «Test-Knopf»: das Gesicht schaut hin und lächelt.</span>
+        <span class="grow"></span>
+        <label class="toggle"><input type="checkbox" id="testSmile"> Lächeln immer an</label>
+        <label class="toggle"><input type="checkbox" id="testBlink"> Blinzeln dauernd</label>
+      </div>
+      <p class="hint" style="padding:0 16px 14px;margin:0">Die zwei Schalter sind nur zum Testen hier im Editor. Sie werden nicht gespeichert. Beim Lächeln blinzelt das Gesicht nie.</p>
     </div>
 
     <div id="tab-region" class="hidden">
@@ -188,15 +206,17 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
           <button class="btn small" id="toolErase" aria-pressed="false">－ Still</button>
           <button class="btn small" id="undo">Zurück</button>
         </div>
-        <div class="row"><label for="brush">Pinsel</label><output id="brushOut"></output><input id="brush" type="range" min="10" max="400" value="120"></div>
-        <div class="row"><label for="hard">Kante</label><output id="hardOut"></output><input id="hard" type="range" min="0" max="0.95" step="0.05" value="0.35"><small>Weich = Übergang ohne Naht. Lieber weich lassen.</small></div>
-        <div class="row check"><input type="checkbox" id="showHeat" checked><label for="showHeat">Zeigen, was sich jetzt bewegt (rot)</label></div>
+        <p class="hint" style="margin-top:0">«＋ Bewegen» malt grün: dieser Teil darf sich bewegen. «－ Still» malt dunkel: dieser Teil bleibt genau wie im Foto. «Zurück» nimmt den letzten Strich weg (auch Ctrl+Z). Taste x wechselt zwischen den beiden.</p>
+        <div class="row"><label for="brush">Pinsel</label><output id="brushOut"></output><input id="brush" type="range" min="10" max="400" value="120"><small>Grösse vom Pinsel in Bildschirm-Pixeln. Tasten [ und ] machen ihn kleiner und grösser.</small></div>
+        <div class="row"><label for="hard">Kante</label><output id="hardOut"></output><input id="hard" type="range" min="0" max="0.95" step="0.05" value="0.35"><small>Wie hart der Rand vom Pinsel ist. Weich (wenig %) = Bewegung läuft sanft aus, ohne sichtbare Naht. Lieber weich lassen.</small></div>
+        <div class="row check"><input type="checkbox" id="showHeat" checked><label for="showHeat">Zeigen, was sich jetzt bewegt (rot)</label><small style="grid-column:1/-1;color:var(--muted);font-size:.8rem">Rot = dort sind die gerechneten Bilder anders als das Foto. So siehst du, was die KI beim letzten Rechnen bewegt hat.</small></div>
         <div class="tools">
           <button class="btn small" id="fromHeat">Von «bewegt sich jetzt» übernehmen</button>
           <button class="btn small" id="fillAll">Alles</button>
           <button class="btn small" id="clearMask">Leeren</button>
           <button class="btn small" id="noMask">Keine Maske (KI entscheidet)</button>
         </div>
+        <p class="hint">«Von bewegt sich jetzt übernehmen» = Startpunkt aus dem roten Bereich, dann nachbessern. «Alles» = ganzes Bild darf sich bewegen. «Leeren» = alles still, dann den Kopf anmalen. «Keine Maske» = die KI entscheidet wieder selbst.</p>
         <p class="hint" id="maskState"></p>
       </div></div>
 
@@ -238,35 +258,62 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
   // ---------- settings shown in the editor ----------
   // player settings: live, saved to manifest.player and into the HTML tag
   const FEEL = [
-    { g: "follow", k: "ease", label: "Tempo", min: 0.01, max: 0.3, step: 0.005, def: 0.05, hint: "Klein = ruhig und langsam. Gross = schnell." },
-    { g: "follow", k: "damping", label: "Dämpfung", min: 0.4, max: 2, step: 0.05, def: 1, hint: "1 = hält weich an. Unter 1 schwingt der Kopf etwas nach. Über 1 = träge." },
-    { g: "follow", k: "smooth", label: "Glätten", min: 0, max: 0.95, step: 0.05, def: 0.6, hint: "Filtert eine zittrige Maus. Mehr = ruhiger, aber etwas später." },
-    { g: "follow", k: "range", label: "Max. Drehung", min: 0.2, max: 1, step: 0.05, def: 0.85, fmt: (v) => Math.round(v * 100) + " %", hint: "Wie viel der gerechneten Drehung genutzt wird. Für mehr als 100 %: unten bei «Bereich» neu rechnen." },
-    { g: "follow", k: "reach", label: "Reichweite", min: 0.2, max: 1, step: 0.05, def: 0.6, fmt: (v) => Math.round(v * 100) + " %", hint: "Wie weit die Maus weg muss für die volle Drehung (Anteil vom Bildschirm)." },
-    { g: "follow", k: "idle", label: "Zurück zur Mitte nach", min: 1, max: 15, step: 0.5, def: 4, fmt: (v) => v + " s" },
-    { g: "blink", k: "blink-min", label: "Abstand: mindestens", min: 1, max: 20, step: 0.5, def: 3.5, fmt: (v) => v + " s" },
-    { g: "blink", k: "blink-max", label: "Abstand: höchstens", min: 1, max: 30, step: 0.5, def: 8, fmt: (v) => v + " s" },
-    { g: "blink", k: "blink-ms", label: "Dauer (zu und wieder auf)", min: 120, max: 600, step: 10, def: 280, fmt: (v) => v + " ms" },
-    { g: "blink", k: "blink-double", label: "Doppelt blinzeln", min: 0, max: 0.5, step: 0.01, def: 0.1, fmt: (v) => Math.round(v * 100) + " %" },
-    { g: "blink", k: "blink-off", label: "Nicht blinzeln", type: "check", def: false },
+    { g: "follow", k: "ease", label: "Tempo", min: 0.01, max: 0.3, step: 0.005, def: 0.05,
+      hint: "Wie schnell der Kopf der Maus folgt. Klein (0.03) = ruhig und gemächlich. Gross (0.2) = flink. Bei Übelkeit: kleiner machen." },
+    { g: "follow", k: "damping", label: "Dämpfung", min: 0.4, max: 2, step: 0.05, def: 1,
+      hint: "Wie der Kopf anhält. 1 = weich, ohne Nachschwingen. Unter 1 = schwingt kurz über das Ziel hinaus (lebendiger). Über 1 = kommt träge an." },
+    { g: "follow", k: "smooth", label: "Glätten", min: 0, max: 0.95, step: 0.05, def: 0.6,
+      hint: "Filtert kleine, zittrige Maus-Bewegungen weg, bevor der Kopf folgt. Mehr = ruhiger, aber der Kopf reagiert etwas später. 0 = aus." },
+    { g: "follow", k: "range", label: "Max. Drehung", min: 0.2, max: 1, step: 0.05, def: 0.85, fmt: (v) => Math.round(v * 100) + " %",
+      hint: "Wie weit sich der Kopf höchstens dreht, als Anteil der gerechneten Drehung. 100 % = ganz. Kleiner = dezenter. Für mehr als 100 %: im Tab «Bereich» mehr Drehung einstellen und neu rechnen." },
+    { g: "follow", k: "reach", label: "Reichweite", min: 0.2, max: 1, step: 0.05, def: 0.6, fmt: (v) => Math.round(v * 100) + " %",
+      hint: "Wie weit die Maus vom Gesicht weg sein muss, bis der Kopf ganz gedreht ist (Anteil vom Bildschirm). Klein = dreht schon bei kleinen Bewegungen stark. Gross = dreht nur langsam mit." },
+    { g: "follow", k: "idle", label: "Zurück zur Mitte nach", min: 1, max: 15, step: 0.5, def: 4, fmt: (v) => v + " s",
+      hint: "Bewegt sich die Maus so lange nicht (oder ist sie weg), schaut das Gesicht wieder nach vorne. Ist auf der Webseite «look-at» gesetzt, schaut es dorthin." },
+    { g: "blink", k: "blink-min", label: "Abstand: mindestens", min: 1, max: 20, step: 0.5, def: 3.5, fmt: (v) => v + " s",
+      hint: "Kürzeste Pause zwischen zwei Blinzeln. Die echte Pause ist zufällig zwischen «mindestens» und «höchstens», wie bei Menschen." },
+    { g: "blink", k: "blink-max", label: "Abstand: höchstens", min: 1, max: 30, step: 0.5, def: 8, fmt: (v) => v + " s",
+      hint: "Längste Pause zwischen zwei Blinzeln." },
+    { g: "blink", k: "blink-ms", label: "Dauer (zu und wieder auf)", min: 120, max: 600, step: 10, def: 280, fmt: (v) => v + " ms",
+      hint: "So lange dauert ein ganzes Blinzeln: Lider gehen zu, bleiben kurz zu, gehen langsamer wieder auf. Echt: ca. 250–350 ms." },
+    { g: "blink", k: "blink-double", label: "Doppelt blinzeln", min: 0, max: 0.5, step: 0.01, def: 0.1, fmt: (v) => Math.round(v * 100) + " %",
+      hint: "So oft folgt gleich ein zweites Blinzeln. Ein wenig wirkt natürlich, viel wirkt nervös." },
+    { g: "blink", k: "blink-off", label: "Nie blinzeln (auch auf der Webseite)", type: "check", def: false },
     { g: "smile", k: "smile-on", label: "Wann lächeln?", type: "select", def: "hover",
-      options: [["hover", "Maus auf dem Knopf (data-look-here)"], ["near", "Maus nahe beim Gesicht"], ["always", "immer"], ["never", "nie"]] },
-    { g: "smile", k: "smile-max", label: "Stärke", min: 0, max: 1, step: 0.05, def: 1, fmt: (v) => Math.round(v * 100) + " %" },
-    { g: "smile", k: "smile-in", label: "Lächeln beginnt in", min: 50, max: 2000, step: 25, def: 450, fmt: (v) => v + " ms" },
-    { g: "smile", k: "smile-out", label: "Lächeln endet in", min: 50, max: 3000, step: 25, def: 640, fmt: (v) => v + " ms" },
-    { g: "frames", k: "morph", label: "Art", type: "select", def: "fade",
-      options: [["flow", "fliessend: jedes Zwischenbild live (am ruhigsten, braucht Flow-Bild)"], ["fade", "überblenden"], ["mix", "mischen (weicher, aber doppelte Augen)"], ["snap", "hart wechseln"]] },
-    { g: "frames", k: "fade-ms", label: "Überblenden", min: 0, max: 500, step: 10, def: 220, fmt: (v) => v + " ms", hint: "Länger = weicher Wechsel zwischen zwei Bildern." },
+      options: [["hover", "Maus auf einem Knopf", "Lächelt, solange die Maus auf einem Element mit data-look-here ist (z. B. «Jetzt kaufen»). Hier im Editor: der «Test-Knopf»."],
+                ["near", "Maus nahe beim Gesicht", "Lächelt, wenn die Maus nahe bei den Augen ist (ein Viertel der Bildbreite)."],
+                ["always", "immer", "Lächelt immer. Gut für Tests, auf der Webseite meistens zu viel."],
+                ["never", "nie", "Lächelt nie. Die Lächel-Bilder werden trotzdem geladen, wenn sie da sind."]] },
+    { g: "smile", k: "smile-max", label: "Stärke", min: 0, max: 1, step: 0.05, def: 1, fmt: (v) => Math.round(v * 100) + " %",
+      hint: "Wie stark das Lächeln gezeigt wird. 100 % = so wie gerechnet. Weniger = das Lächeln wird nur halb über das Gesicht gelegt. Für ein stärkeres Lächeln: im Tab «Bereich» neu rechnen." },
+    { g: "smile", k: "smile-in", label: "Lächeln beginnt in", min: 50, max: 2000, step: 25, def: 450, fmt: (v) => v + " ms",
+      hint: "So lange dauert es, bis das Lächeln ganz da ist. Länger = sanfter." },
+    { g: "smile", k: "smile-out", label: "Lächeln endet in", min: 50, max: 3000, step: 25, def: 640, fmt: (v) => v + " ms",
+      hint: "So lange dauert es, bis das Lächeln wieder weg ist." },
+    { g: "frames", k: "morph", label: "Wie wechseln die Bilder?", type: "select", def: "fade",
+      options: [["flow", "fliessend (empfohlen)", "Der Browser rechnet jedes Zwischenbild live aus den Bewegungs-Daten. Ganz weich, scharf, ohne Stufen. Braucht WebGL, sonst automatisch «überblenden»."],
+                ["fade", "überblenden", "Zeigt immer das nächste der gerechneten Bilder. Beim Wechsel wird kurz überblendet. Man sieht kleine Stufen."],
+                ["mix", "mischen", "Mischt immer die 4 nächsten Bilder. Weicher als «überblenden», aber Augen und Kanten wirken doppelt."],
+                ["snap", "hart wechseln", "Springt ohne Übergang von Bild zu Bild. Nur zum Vergleichen."]] },
+    { g: "frames", k: "fade-ms", label: "Überblenden", min: 0, max: 500, step: 10, def: 220, fmt: (v) => v + " ms",
+      hint: "Nur bei «überblenden»: so lange dauert der Übergang zwischen zwei Bildern. Länger = weicher, aber kurz etwas unscharf." },
   ];
   // render settings: need a new render, saved to manifest.next_render
   const RENDER = [
-    { k: "yaw", label: "Kopf drehen links/rechts", min: 4, max: 22, step: 1, def: 12, fmt: (v) => v + "°", hint: "Mehr als ca. 18° sieht oft unecht aus." },
-    { k: "pitch", label: "Kopf neigen nach unten", min: 0, max: 15, step: 1, def: 7, fmt: (v) => v + "°" },
-    { k: "pitch_up", label: "Kopf neigen nach oben", min: 0, max: 12, step: 1, def: 6, fmt: (v) => v + "°" },
-    { k: "eye_x", label: "Augen links/rechts", min: 0, max: 20, step: 1, def: 14 },
-    { k: "eye_y", label: "Augen oben/unten", min: 0, max: 15, step: 1, def: 9 },
-    { k: "smile", label: "Lächeln (Stärke beim Rechnen)", min: 0, max: 1.5, step: 0.1, def: 1, hint: "0 = keine Lächel-Bilder." },
-    { k: "grid", label: "Bilder pro Reihe", min: 5, max: 9, step: 2, def: 7, fmt: (v) => `${v} × ${v} = ${v * v}`, hint: "9 = flüssiger, dauert aber 1,7× länger." },
+    { k: "yaw", label: "Kopf drehen links/rechts", min: 4, max: 22, step: 1, def: 12, fmt: (v) => v + "°",
+      hint: "Grösste Drehung zur Seite, die die KI rechnet. Mehr als ca. 18° sieht oft unecht aus (verzogenes Ohr, Hintergrund)." },
+    { k: "pitch", label: "Kopf neigen nach unten", min: 0, max: 15, step: 1, def: 7, fmt: (v) => v + "°",
+      hint: "Grösste Neigung nach unten (Maus unter dem Gesicht)." },
+    { k: "pitch_up", label: "Kopf neigen nach oben", min: 0, max: 12, step: 1, def: 6, fmt: (v) => v + "°",
+      hint: "Grösste Neigung nach oben. Mehr gibt oft eine doppelte Kinn-Linie." },
+    { k: "eye_x", label: "Augen links/rechts", min: 0, max: 20, step: 1, def: 14,
+      hint: "Wie weit die Pupillen zusätzlich zur Seite schauen. 0 = Augen bleiben gerade, nur der Kopf dreht. Zu viel = Schielblick." },
+    { k: "eye_y", label: "Augen oben/unten", min: 0, max: 15, step: 1, def: 9,
+      hint: "Wie weit die Pupillen nach oben und unten schauen. Zu viel nach oben zeigt viel Weiss im Auge." },
+    { k: "smile", label: "Lächeln (Stärke beim Rechnen)", min: 0, max: 1.5, step: 0.1, def: 1,
+      hint: "Wie stark die KI das Lächeln macht. 0 = keine Lächel-Bilder (Datei wird kleiner). Über 1 wirkt schnell übertrieben." },
+    { k: "grid", label: "Bilder pro Reihe", min: 5, max: 9, step: 2, def: 7, fmt: (v) => `${v} × ${v} = ${v * v}`,
+      hint: "Mehr Bilder = genauer, aber die Dateien werden grösser und das Rechnen dauert länger (9 × 9 ca. 1,7× so lange). Mit «fliessend» reicht 7 meistens." },
   ];
 
   // ---------- state ----------
@@ -287,7 +334,7 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
     const row = document.createElement("div");
     row.className = "row" + (c.type === "check" ? " check" : "");
     if (c.type === "select") {
-      row.innerHTML = `<label for="${id}">${c.label}</label><span></span><select id="${id}">${c.options.map(([v, t]) => `<option value="${v}">${t}</option>`).join("")}</select>`;
+      row.innerHTML = `<label for="${id}">${c.label}</label><span></span><select id="${id}">${c.options.map(([v, t]) => `<option value="${v}">${t}</option>`).join("")}</select><small class="desc"></small>`;
     } else if (c.type === "check") {
       row.innerHTML = `<input type="checkbox" id="${id}"><label for="${id}">${c.label}</label>`;
     } else {
@@ -300,6 +347,7 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
       store[c.k] = v;
       if (c.type === "check") input.checked = !!v; else input.value = v;
       if (out) out.textContent = fmt(c, v);
+      if (c.type === "select") row.querySelector(".desc").textContent = (c.options.find((x) => x[0] === String(v)) || [])[2] || "";
     };
     input.addEventListener("input", () => {
       const v = c.type === "check" ? input.checked : c.type === "select" ? input.value : parseFloat(input.value);
@@ -322,9 +370,21 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
   }
   function applyFeel() {
     if (!el) return;
-    for (const [k, v] of Object.entries(playerAttrs())) if (el.getAttribute(k) !== String(v)) el.setAttribute(k, v);
+    const a = playerAttrs();
+    if ($("#testSmile").checked) a["smile-on"] = "always"; // test only, never saved
+    for (const [k, v] of Object.entries(a)) if (el.getAttribute(k) !== String(v)) el.setAttribute(k, v);
     updateCode();
   }
+  // test: blink again and again (not saved)
+  let blinkLoop = 0;
+  function testBlink() {
+    clearTimeout(blinkLoop);
+    if (!$("#testBlink").checked) return;
+    if (el && el.blinkNow) el.blinkNow();
+    blinkLoop = setTimeout(testBlink, (values["blink-ms"] || 280) + 700);
+  }
+  $("#testSmile").onchange = applyFeel;
+  $("#testBlink").onchange = testBlink;
   function loadFeel(player) {
     const p = player || {};
     FEEL.find((c) => c.k === "morph").def = head?.manifest?.extras?.flow ? "flow" : "fade";
