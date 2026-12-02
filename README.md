@@ -154,8 +154,8 @@ Nutzt du das Porträt auf mehreren Seiten: `looking-portrait.js` einmal global l
 | `ratio` | `1/1` | Seitenverhältnis vom Element, z. B. `1920/1280` |
 | `patch` | `0 0 1 1` | Hero: wo der Kopf-Ausschnitt liegt (x y Breite Höhe, Anteile) |
 | `look-at` | – | CSS-Selektor. Ruht die Maus, schaut das Gesicht dorthin (z. B. `.cta`) |
-| `reach` | `0.45` | wie weit die Maus weg muss für die volle Drehung (Anteil vom Bildschirm) |
-| `ease` | `0.12` | Tempo: `0.05` = träge, `1` = sofort |
+| `reach` | `0.6` | wie weit die Maus weg muss für die volle Drehung (Anteil vom Bildschirm) |
+| `ease` | `0.05` | Tempo: `0.02` = sehr ruhig, `0.12` = flink, `1` = sofort. Der Kopf startet und stoppt weich |
 | `morph` | `fade` | Bildwechsel. `fade` = kurz überblenden (keine doppelten Augen), `mix` = immer 4 Bilder mischen (weicher, aber doppelte Augen), `snap` = hart |
 | `blink` / `blink-box` | – | Augen-Streifen zum Blinzeln. Setzt der Export |
 | `smile` | – | Lächel-Bilder. Das Gesicht lächelt, solange ein `data-look-here`-Element (Button) unter der Maus ist. Setzt der Export |
@@ -167,7 +167,7 @@ Nutzt du das Porträt auf mehreren Seiten: `looking-portrait.js` einmal global l
 - Ohne Maus-Bewegung dreht der Kopf nach 4 s langsam zur Mitte zurück (oder zu `look-at`).
 - Ein Element mit `data-look-here` (z. B. ein Button) zieht beim Hover oder Fokus den Blick von allen Porträts an.
   Mit Lächel-Bildern lächelt das Gesicht dabei.
-- Alle 2,5 bis 7 Sekunden blinzelt das Gesicht (manchmal zweimal kurz hintereinander).
+- Alle 3,5 bis 8 Sekunden blinzelt das Gesicht, weich: Lider zu in 0,09 s, auf in 0,14 s (manchmal zweimal kurz hintereinander).
 - Blinzel- und Lächel-Bilder laden erst nach dem Hauptbild.
 - Bei «Bewegung reduzieren» im System: kein Blinzeln, keine Überblendung.
 - Viele Porträts auf einer Seite: ein gemeinsamer Animations-Loop, Bilder laden erst kurz bevor sie sichtbar werden.
