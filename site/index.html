@@ -1,0 +1,425 @@
+<!doctype html>
+<html lang="de" data-lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Looking Portrait – Porträts, die zurückschauen</title>
+<meta name="description" content="Aus einem Foto wird ein Porträt, das Ihren Besuchern mit Kopf und Augen folgt. Kleine Kunstwerke für Team-Seiten und Startseiten. Ab CHF 49.">
+<meta property="og:title" content="Looking Portrait – Porträts, die zurückschauen">
+<meta property="og:description" content="Aus einem Foto wird ein Porträt, das der Maus folgt. Ab CHF 49.">
+<meta property="og:type" content="website">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="assets/fonts/fraunces.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+  @font-face{font-family:"Fraunces";src:url(assets/fonts/fraunces.woff2) format("woff2");font-weight:100 900;font-style:normal;font-display:swap}
+  @font-face{font-family:"Fraunces";src:url(assets/fonts/fraunces-italic.woff2) format("woff2");font-weight:100 900;font-style:italic;font-display:swap}
+
+  :root{
+    --paper:#f5efe3; --paper-2:#ede4d3; --ink:#17131c; --muted:#5e5566;
+    --tomato:#ff4f2e; --blue:#2f3dff; --butter:#ffd23f; --pink:#ff9fc8; --mint:#7fe0b8;
+    --gold-1:#f6d58a; --gold-2:#b8863b; --gold-3:#7a531c;
+    --display:"Fraunces",ui-serif,Georgia,serif;
+    --body:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    --max:1180px;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{--paper:#16131b;--paper-2:#201b27;--ink:#f7f0e4;--muted:#b4a9bd}
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;font:17px/1.6 var(--body);color:var(--ink);background:var(--paper);overflow-x:hidden}
+  body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:100;opacity:.07;mix-blend-mode:multiply;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+  a{color:inherit}
+  .wrap{max-width:var(--max);margin:0 auto;padding:0 20px}
+  [data-lang="de"] [lang="en"], [data-lang="en"] [lang="de"]{display:none!important}
+  .serif{font-family:var(--display)}
+  em{font-family:var(--display);font-style:italic;font-variation-settings:"SOFT" 100,"WONK" 1}
+
+  /* googly eyes (pupils follow the pointer) */
+  .eyes{display:inline-flex;gap:.08em;vertical-align:-.08em}
+  .eye{display:inline-block;width:.78em;height:.78em;border-radius:50%;background:#fff;border:.06em solid var(--ink);position:relative;overflow:hidden}
+  .eye i{position:absolute;left:50%;top:50%;width:.36em;height:.36em;margin:-.18em 0 0 -.18em;border-radius:50%;background:var(--ink);will-change:transform}
+  .eye i::after{content:"";position:absolute;width:30%;height:30%;left:20%;top:18%;border-radius:50%;background:#fff}
+
+  /* header */
+  header{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--paper) 86%,transparent);backdrop-filter:blur(10px)}
+  header .wrap{display:flex;align-items:center;gap:16px;height:68px}
+  .logo{display:flex;align-items:center;gap:10px;text-decoration:none;font-family:var(--display);font-weight:700;font-size:1.25rem;letter-spacing:-.01em}
+  .logo .eyes{font-size:26px}
+  nav{margin-left:auto;display:flex;gap:22px;align-items:center}
+  nav a{text-decoration:none;font-weight:550;font-size:15px}
+  nav a:hover{text-decoration:underline wavy var(--tomato);text-underline-offset:5px}
+  .lang{border:2px solid var(--ink);background:var(--butter);color:#17131c;border-radius:999px;padding:3px 12px;font:inherit;font-weight:700;font-size:14px;cursor:pointer;box-shadow:2px 2px 0 var(--ink)}
+  @media (max-width:760px){ nav a{display:none} }
+
+  /* buttons */
+  .btn{display:inline-block;background:var(--tomato);color:#fff;text-decoration:none;padding:.8em 1.5em;border-radius:999px;font-weight:700;border:2px solid var(--ink);box-shadow:4px 4px 0 var(--ink);transition:transform .15s,box-shadow .15s}
+  .btn:hover{transform:translate(-2px,-2px);box-shadow:6px 6px 0 var(--ink)}
+  .btn.alt{background:var(--paper);color:var(--ink)}
+  .btn:focus-visible,.lang:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+
+  /* hero */
+  .hero{padding:48px 0 80px;position:relative;overflow-x:clip}
+  .hero .wrap{display:grid;grid-template-columns:1.1fr .9fr;gap:56px;align-items:center}
+  .kicker{display:inline-flex;align-items:center;gap:8px;font-weight:700;font-size:14px;letter-spacing:.08em;text-transform:uppercase;margin-bottom:18px}
+  .kicker b{background:var(--ink);color:var(--paper);padding:2px 8px;border-radius:4px}
+  h1{font-family:var(--display);font-weight:800;font-size:clamp(3rem,7.4vw,6.4rem);line-height:.92;letter-spacing:-.035em;margin:0 0 26px;font-variation-settings:"SOFT" 50,"WONK" 1,"opsz" 144}
+  h1 em{color:var(--tomato);font-weight:700}
+  h1 .eyes{font-size:.86em;vertical-align:-.04em}
+  .lead{font-size:1.2rem;color:var(--muted);margin:0 0 32px;max-width:32em}
+  .actions{display:flex;gap:14px;flex-wrap:wrap}
+
+  /* the gilded frame */
+  .exhibit{position:relative;justify-self:center;width:min(100%,460px)}
+  .frame{position:relative;padding:26px;border-radius:6px;transform:rotate(1.5deg);
+    background:linear-gradient(135deg,var(--gold-1),var(--gold-2) 30%,var(--gold-1) 50%,var(--gold-3) 75%,var(--gold-1));
+    box-shadow:0 2px 0 var(--gold-3),0 40px 60px -30px rgba(0,0,0,.55),inset 0 0 0 3px rgba(255,255,255,.35),inset 0 0 0 9px rgba(0,0,0,.12)}
+  .frame::before{content:"";position:absolute;inset:14px;border:3px double rgba(90,60,20,.55);border-radius:3px;pointer-events:none}
+  .canvas{position:relative;aspect-ratio:4/5;overflow:hidden;background:radial-gradient(circle at 50% 40%,#3b2f4a,#120e18);box-shadow:inset 0 0 0 3px rgba(0,0,0,.4)}
+  .canvas .demo-lp{position:absolute!important;width:238%;left:-112%;top:-10%;max-width:none}
+  .placeholder{position:absolute;inset:0;display:grid;place-items:center;font-size:120px}
+  .placeholder .eye{border-color:#000}
+  .label{position:absolute;right:-18px;bottom:-56px;background:#fffdf7;color:#17131c;padding:12px 16px;font-size:12.5px;line-height:1.45;width:220px;box-shadow:0 10px 24px -12px rgba(0,0,0,.4);transform:rotate(-2deg)}
+  .label strong{font-family:var(--display);font-style:italic;font-size:15px;display:block}
+  .sticker{position:absolute;left:-34px;top:-30px;width:118px;height:118px;border-radius:50%;background:var(--butter);color:#17131c;border:2px solid var(--ink);display:grid;place-items:center;text-align:center;font-weight:800;font-size:13px;line-height:1.15;transform:rotate(-14deg);box-shadow:3px 3px 0 var(--ink);z-index:2}
+  .sticker span{display:block;font-family:var(--display);font-size:22px}
+  @media (prefers-reduced-motion:no-preference){ .sticker{animation:wobble 6s ease-in-out infinite} }
+  @keyframes wobble{0%,100%{transform:rotate(-14deg)}50%{transform:rotate(-4deg) scale(1.04)}}
+  @media (max-width:900px){
+    .hero .wrap{grid-template-columns:1fr} .exhibit{margin:20px auto 70px;width:min(86%,420px)}
+    .sticker{left:-18px;width:96px;height:96px;font-size:11px} .label{right:-8px}
+  }
+
+  /* marquee */
+  .mq{overflow:hidden;padding:18px 0}
+  .marquee{background:var(--ink);color:var(--paper);overflow:hidden;white-space:nowrap;padding:14px 0;transform:rotate(-1.2deg);margin:0 -10px;border-block:2px solid var(--ink)}
+  .marquee div{display:inline-block;font-family:var(--display);font-style:italic;font-size:clamp(1.3rem,2.6vw,2rem);font-weight:600}
+  .marquee span{margin:0 .6em;color:var(--butter);font-style:normal}
+  @media (prefers-reduced-motion:no-preference){ .marquee div{animation:slide 38s linear infinite} }
+  @keyframes slide{to{transform:translateX(-50%)}}
+
+  section{padding:96px 0}
+  h2{font-family:var(--display);font-weight:800;font-size:clamp(2.2rem,5vw,3.8rem);line-height:1;letter-spacing:-.03em;margin:0 0 16px;font-variation-settings:"SOFT" 50,"WONK" 1}
+  h2 em{color:var(--tomato)}
+  .sub{color:var(--muted);font-size:1.12rem;max-width:36em;margin:0 0 48px}
+
+  /* salon wall */
+  .wall{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:30px 34px;padding:10px 0 20px}
+  .piece{margin:0;text-align:center}
+  .piece .f{display:block;padding:12px;background:var(--c,#fff);border:2px solid var(--ink);box-shadow:5px 5px 0 var(--ink);transform:rotate(var(--r,0deg));transition:transform .25s}
+  .piece:hover .f{transform:rotate(0) scale(1.05)}
+  .piece.round .f{border-radius:50%}
+  .piece.arch .f{border-radius:999px 999px 8px 8px}
+  .piece svg{display:block;width:var(--w,130px);height:auto}
+  .piece.round svg,.piece.arch svg{border-radius:inherit}
+  .piece figcaption{margin-top:12px;font-size:13px;font-weight:650}
+  .piece figcaption small{display:block;font-weight:400;color:var(--muted);font-style:italic;font-family:var(--display);font-size:14px}
+
+  /* steps */
+  .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:28px}
+  @media (max-width:860px){ .steps{grid-template-columns:1fr} }
+  .step{background:var(--paper-2);border:2px solid var(--ink);border-radius:22px;padding:28px;box-shadow:6px 6px 0 var(--ink)}
+  .step:nth-child(1){transform:rotate(-1.2deg)} .step:nth-child(2){transform:rotate(.8deg);background:var(--pink);color:#17131c} .step:nth-child(3){transform:rotate(-.6deg);background:var(--mint);color:#17131c}
+  .step .n{font-family:var(--display);font-size:4rem;font-weight:900;line-height:1;font-style:italic}
+  .step h3{font-family:var(--display);font-size:1.6rem;margin:8px 0 6px}
+  .step p{margin:0}
+  .step:nth-child(1) p{color:var(--muted)}
+
+  /* tickets (pricing) */
+  .tickets{display:grid;grid-template-columns:repeat(3,1fr);gap:28px;align-items:stretch}
+  @media (max-width:900px){ .tickets{grid-template-columns:1fr} }
+  .ticket{position:relative;display:flex;flex-direction:column;background:#fffdf7;color:#17131c;border:2px solid var(--ink);border-radius:16px;padding:28px 26px 26px;box-shadow:6px 6px 0 var(--ink)}
+  .ticket::before,.ticket::after{content:"";position:absolute;top:118px;width:26px;height:26px;border-radius:50%;background:var(--paper);border:2px solid var(--ink)}
+  .ticket::before{left:-14px;clip-path:inset(0 0 0 50%)} .ticket::after{right:-14px;clip-path:inset(0 50% 0 0)}
+  .ticket .t{font-size:12px;font-weight:800;letter-spacing:.14em;text-transform:uppercase}
+  .ticket h3{font-family:var(--display);font-style:italic;font-size:1.7rem;margin:4px 0 0;line-height:1.1}
+  .ticket .amount{font-family:var(--display);font-size:2.6rem;font-weight:800;letter-spacing:-.02em;margin:22px 0 2px;padding-top:18px;border-top:2px dashed #17131c}
+  .ticket .per{color:#5e5566;font-size:15px;margin-bottom:14px}
+  .ticket ul{padding-left:1.1em;margin:0 0 22px;color:#3d3644}
+  .ticket .btn{margin-top:auto;text-align:center}
+  .ticket.hot{background:var(--butter);transform:rotate(-1deg) translateY(-8px)}
+  .ticket.hot .badge{position:absolute;top:-16px;right:18px;background:var(--tomato);color:#fff;border:2px solid var(--ink);border-radius:999px;padding:3px 12px;font-size:13px;font-weight:800;transform:rotate(4deg)}
+  .note{color:var(--muted);font-size:15px;margin-top:22px}
+
+  /* facts as stickers */
+  .facts{display:flex;flex-wrap:wrap;gap:18px;justify-content:center}
+  .fact{border:2px solid var(--ink);border-radius:999px;padding:12px 22px;background:var(--paper-2);font-size:15px;box-shadow:3px 3px 0 var(--ink)}
+  .fact:nth-child(2n){transform:rotate(-2deg);background:var(--pink);color:#17131c} .fact:nth-child(3n){transform:rotate(2deg);background:var(--mint);color:#17131c}
+  .fact b{font-family:var(--display);font-style:italic;font-size:1.1rem;margin-right:6px}
+
+  /* faq */
+  .faq{max-width:820px}
+  details{border-bottom:2px solid var(--ink);padding:18px 0}
+  summary{cursor:pointer;font-family:var(--display);font-size:1.35rem;font-weight:650;list-style:none;display:flex;justify-content:space-between;gap:16px}
+  summary::-webkit-details-marker{display:none}
+  summary::after{content:"+";font-weight:400;transition:transform .2s}
+  details[open] summary::after{transform:rotate(45deg)}
+  details p{color:var(--muted);margin:10px 0 0;max-width:40em}
+
+  /* contact */
+  .hello{background:var(--blue);color:#fff;border:2px solid var(--ink);border-radius:32px;padding:clamp(32px,6vw,72px);box-shadow:10px 10px 0 var(--ink);position:relative;overflow:hidden}
+  .hello h2{font-size:clamp(3rem,9vw,7.5rem);margin:0 0 10px;color:#fff}
+  .hello h2 .eyes{font-size:.8em}
+  .hello p{font-size:1.2rem;max-width:30em;margin:0 0 30px;opacity:.9}
+  .hello .btn{background:var(--butter);color:#17131c;font-size:1.15rem}
+
+  footer{padding:48px 0 60px;color:var(--muted);font-size:14px}
+  footer .wrap{display:flex;gap:24px;flex-wrap:wrap;justify-content:space-between}
+  footer a{color:var(--muted)}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <a class="logo" href="#top" aria-label="Looking Portrait"><span class="eyes" aria-hidden="true"><span class="eye"><i></i></span><span class="eye"><i></i></span></span>Looking Portrait</a>
+    <nav>
+      <a href="#galerie"><span lang="de">Galerie</span><span lang="en">Gallery</span></a>
+      <a href="#so-gehts"><span lang="de">So geht's</span><span lang="en">How it works</span></a>
+      <a href="#preise"><span lang="de">Preise</span><span lang="en">Pricing</span></a>
+      <a href="#faq">FAQ</a>
+      <button class="lang" type="button" id="lang" aria-label="Sprache wechseln / switch language">EN</button>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero">
+    <div class="wrap">
+      <div>
+        <div class="kicker"><span lang="de">Kleine Kunstwerke fürs Web</span><span lang="en">Tiny artworks for the web</span></div>
+        <h1>
+          <span lang="de">Porträts, die <em>zurück&shy;schauen</em>.</span>
+          <span lang="en">Portraits that <span style="white-space:nowrap">l<span class="eyes" aria-hidden="true"><span class="eye"><i></i></span><span class="eye"><i></i></span></span>k</span> <em>back</em>.</span>
+        </h1>
+        <p class="lead">
+          <span lang="de">Ein Foto rein, ein Blick raus. Ihr Porträt dreht Kopf und Augen zu jedem Besucher. Auf dem Handy folgt es dem Finger. Ein bisschen Kunst, ein bisschen Magie, kein Video.</span>
+          <span lang="en">One photo in, one gaze out. Your portrait turns its head and eyes to every visitor. On a phone it follows the finger. A little art, a little magic, no video.</span>
+        </p>
+        <div class="actions">
+          <a class="btn" href="#hello" data-look-here><span lang="de">Ich will auch so eins</span><span lang="en">I want one too</span></a>
+          <a class="btn alt" href="#preise"><span lang="de">Preise</span><span lang="en">Pricing</span></a>
+        </div>
+      </div>
+
+      <div class="exhibit" id="demo">
+        <div class="sticker" aria-hidden="true"><div><span lang="de">Psst!</span><span lang="en">Psst!</span><span lang="de" style="font-family:var(--body);font-size:12px">Maus bewegen</span><span lang="en" style="font-family:var(--body);font-size:12px">Move the mouse</span></div></div>
+        <div class="frame">
+          <div class="canvas">
+            <!-- DEMO: placeholder until a sellable render exists. Hero-mode tag example (cropped by .canvas):
+              <looking-portrait class="demo-lp" src="demo/x.webp" grid="7" poster="demo/x-poster.webp" ratio="W/H" patch="x y w h" eye-x=".." eye-y=".." look-at=".hero .btn" alt=".."></looking-portrait> -->
+            <div class="placeholder" aria-hidden="true"><span class="eyes"><span class="eye"><i></i></span><span class="eye"><i></i></span></span></div>
+          </div>
+        </div>
+        <div class="label">
+          <strong><span lang="de">Ohne Titel (Blick)</span><span lang="en">Untitled (Gaze)</span>, 2026</strong>
+          <span lang="de">Pixel auf Bildschirm, 49 Blickrichtungen. Folgt Ihnen.</span>
+          <span lang="en">Pixels on screen, 49 gaze directions. Follows you.</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="mq"><div class="marquee" aria-hidden="true"><div>
+    <span lang="de">Er schaut.</span><span lang="en">He looks.</span> <span>✺</span> <span lang="de">Sie schaut.</span><span lang="en">She looks.</span> <span>✺</span> <span lang="de">Das ganze Team schaut.</span><span lang="en">The whole team looks.</span> <span>✺</span> <span lang="de">Sogar der Bürohund.</span><span lang="en">Even the office dog.</span> <span>✺</span>
+    <span lang="de">Er schaut.</span><span lang="en">He looks.</span> <span>✺</span> <span lang="de">Sie schaut.</span><span lang="en">She looks.</span> <span>✺</span> <span lang="de">Das ganze Team schaut.</span><span lang="en">The whole team looks.</span> <span>✺</span> <span lang="de">Sogar der Bürohund.</span><span lang="en">Even the office dog.</span> <span>✺</span>
+  </div></div></div>
+
+  <section id="galerie">
+    <div class="wrap">
+      <h2><span lang="de">Ihre Team-Seite, <em>aber wach</em>.</span><span lang="en">Your team page, <em>but awake</em>.</span></h2>
+      <p class="sub"><span lang="de">Stellen Sie sich diese Wand mit Ihren Leuten vor. Mit echten Fotos, die jedem Besucher nachschauen. Das vergisst niemand so schnell.</span><span lang="en">Picture this wall with your people. Real photos that follow every visitor. Nobody forgets that quickly.</span></p>
+      <div class="wall" id="wall" aria-hidden="true"></div>
+    </div>
+  </section>
+
+  <section id="so-gehts" style="padding-top:40px">
+    <div class="wrap">
+      <h2><span lang="de">So <em>einfach</em> geht's.</span><span lang="en">It's <em>that</em> simple.</span></h2>
+      <p class="sub"><span lang="de">Sie schicken Fotos. Wir liefern fertige Porträts und eine Zeile Code.</span><span lang="en">You send photos. We deliver finished portraits and one line of code.</span></p>
+      <div class="steps">
+        <div class="step"><div class="n">1</div>
+          <h3><span lang="de">Foto schicken</span><span lang="en">Send a photo</span></h3>
+          <p><span lang="de">Blick in die Kamera, Augen offen. Ein gutes Handyfoto reicht.</span><span lang="en">Looking at the camera, eyes open. A good phone photo is enough.</span></p></div>
+        <div class="step"><div class="n">2</div>
+          <h3><span lang="de">Wir zaubern</span><span lang="en">We do the magic</span></h3>
+          <p><span lang="de">Eine KI malt 49 Blickrichtungen. Wir prüfen jedes Porträt von Hand.</span><span lang="en">An AI paints 49 gaze directions. We check every portrait by hand.</span></p></div>
+        <div class="step"><div class="n">3</div>
+          <h3><span lang="de">Aufhängen</span><span lang="en">Hang it up</span></h3>
+          <p><span lang="de">Ein Bild und ein kleines Script (4 KB). Geht mit WordPress, Webflow, Wix und jeder eigenen Seite.</span><span lang="en">One image and a tiny script (4 KB). Works with WordPress, Webflow, Wix and any custom site.</span></p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="preise">
+    <div class="wrap">
+      <h2><span lang="de">Eintritt <em>&amp;</em> Preise</span><span lang="en">Admission <em>&amp;</em> pricing</span></h2>
+      <p class="sub"><span lang="de">Einmal bezahlen, für immer hängen lassen. Kein Abo.</span><span lang="en">Pay once, let it hang forever. No subscription.</span></p>
+      <div class="tickets">
+        <div class="ticket">
+          <span class="t"><span lang="de">Einzelstück</span><span lang="en">Single piece</span></span>
+          <h3><span lang="de">Ein Porträt</span><span lang="en">One portrait</span></h3>
+          <div class="amount">CHF 49</div>
+          <div class="per"><span lang="de">pro Porträt</span><span lang="en">per portrait</span></div>
+          <ul>
+            <li><span lang="de">Fertiges Porträt, 49 Blickrichtungen</span><span lang="en">Finished portrait, 49 gaze directions</span></li>
+            <li><span lang="de">Einbau-Code zum Kopieren</span><span lang="en">Copy-paste embed code</span></li>
+            <li><span lang="de">Eine Korrektur inklusive</span><span lang="en">One revision included</span></li>
+          </ul>
+          <a class="btn alt" href="#hello"><span lang="de">Anfragen</span><span lang="en">Request</span></a>
+        </div>
+        <div class="ticket hot">
+          <span class="badge"><span lang="de">Beliebt</span><span lang="en">Popular</span></span>
+          <span class="t"><span lang="de">Gruppenausstellung</span><span lang="en">Group show</span></span>
+          <h3><span lang="de">Die Team-Seite</span><span lang="en">The team page</span></h3>
+          <div class="amount"><span lang="de">ab</span><span lang="en">from</span> CHF 390</div>
+          <div class="per"><span lang="de">bis 10 Personen, mit Einbau</span><span lang="en">up to 10 people, incl. setup</span></div>
+          <ul>
+            <li><span lang="de">Alle Porträts im gleichen Stil</span><span lang="en">All portraits in one style</span></li>
+            <li><span lang="de">Wir hängen sie für Sie auf</span><span lang="en">We hang them up for you</span></li>
+            <li><span lang="de">Schnell, auch mit vielen Gesichtern</span><span lang="en">Fast, even with many faces</span></li>
+            <li><span lang="de">Jede weitere Person CHF 35</span><span lang="en">Each extra person CHF 35</span></li>
+          </ul>
+          <a class="btn" href="#hello" data-look-here><span lang="de">Team anfragen</span><span lang="en">Request for my team</span></a>
+        </div>
+        <div class="ticket">
+          <span class="t"><span lang="de">Auftragswerk</span><span lang="en">Commission</span></span>
+          <h3><span lang="de">Startseite &amp; Spezial</span><span lang="en">Hero &amp; custom</span></h3>
+          <div class="amount"><span lang="de">Auf Anfrage</span><span lang="en">On request</span></div>
+          <div class="per"><span lang="de">für grosse Bilder und Kampagnen</span><span lang="en">for big images and campaigns</span></div>
+          <ul>
+            <li><span lang="de">Das ganze Bild bleibt scharf, nur der Kopf bewegt sich</span><span lang="en">The whole image stays sharp, only the head moves</span></li>
+            <li><span lang="de">Schaut zu Ihrem Button, blinzelt, lächelt</span><span lang="en">Looks at your button, blinks, smiles</span></li>
+          </ul>
+          <a class="btn alt" href="#hello"><span lang="de">Projekt besprechen</span><span lang="en">Let's talk</span></a>
+        </div>
+      </div>
+      <p class="note"><span lang="de">Alle Preise in CHF.</span><span lang="en">All prices in CHF.</span></p>
+    </div>
+  </section>
+
+  <section style="padding-top:20px">
+    <div class="wrap facts">
+      <div class="fact"><b><span lang="de">Leicht.</span><span lang="en">Light.</span></b><span lang="de">Ein Bild, 4 KB Script, kein Video.</span><span lang="en">One image, 4 KB script, no video.</span></div>
+      <div class="fact"><b><span lang="de">Diskret.</span><span lang="en">Discreet.</span></b><span lang="de">Keine Cookies, keine Kamera, kein Tracking.</span><span lang="en">No cookies, no camera, no tracking.</span></div>
+      <div class="fact"><b><span lang="de">Für alle.</span><span lang="en">For everyone.</span></b><span lang="de">Alt-Text und «weniger Bewegung» respektiert.</span><span lang="en">Alt text, respects reduced motion.</span></div>
+      <div class="fact"><b><span lang="de">Mobil.</span><span lang="en">Mobile.</span></b><span lang="de">Folgt dem Finger.</span><span lang="en">Follows the finger.</span></div>
+      <div class="fact"><b><span lang="de">Schweiz.</span><span lang="en">Swiss.</span></b><span lang="de">Gemacht und gehostet in der Schweiz.</span><span lang="en">Made and hosted in Switzerland.</span></div>
+    </div>
+  </section>
+
+  <section id="faq">
+    <div class="wrap faq">
+      <h2><span lang="de">Fragen?</span><span lang="en">Questions?</span></h2>
+      <details><summary><span lang="de">Welche Fotos eignen sich?</span><span lang="en">Which photos work?</span></summary>
+        <p><span lang="de">Gesicht gerade zur Kamera, Augen offen und gut sichtbar, keine Hand oder Haare vor dem Gesicht. Ein ruhiger Hintergrund sieht am besten aus. Brillen gehen meistens.</span><span lang="en">Face straight to the camera, eyes open and clearly visible, no hand or hair in front of the face. A calm background looks best. Glasses usually work.</span></p></details>
+      <details><summary><span lang="de">Wie lange dauert es?</span><span lang="en">How long does it take?</span></summary>
+        <p><span lang="de">Einzelporträts meist innert 2 Arbeitstagen. Team-Seiten nach Absprache.</span><span lang="en">Single portraits usually within 2 working days. Team pages by arrangement.</span></p></details>
+      <details><summary><span lang="de">Wem gehören die Bilder?</span><span lang="en">Who owns the images?</span></summary>
+        <p><span lang="de">Ihnen. Sie dürfen die fertigen Porträts auf allen Ihren Seiten nutzen. Ihre Fotos nutzen wir nur für Ihren Auftrag und löschen sie danach.</span><span lang="en">You do. You may use the finished portraits on all your sites. We use your photos only for your order and delete them afterwards.</span></p></details>
+      <details><summary><span lang="de">Brauche ich ein Plugin oder einen Server?</span><span lang="en">Do I need a plugin or a server?</span></summary>
+        <p><span lang="de">Nein. Ein Bild und eine kleine JavaScript-Datei hochladen, eine Zeile HTML einfügen. Fertig. Bei der Team-Seite machen wir das für Sie.</span><span lang="en">No. Upload one image and one small JavaScript file, paste one line of HTML. Done. For team pages we do it for you.</span></p></details>
+      <details><summary><span lang="de">Ist das ein Deepfake?</span><span lang="en">Is this a deepfake?</span></summary>
+        <p><span lang="de">Nein. Die Person sagt und tut nichts Neues. Nur Kopf und Augen drehen sich leicht. Wir rechnen nur Fotos, für die Sie die Zustimmung der abgebildeten Person haben.</span><span lang="en">No. The person does not say or do anything new. Only the head and eyes turn slightly. We only process photos for which you have the consent of the person shown.</span></p></details>
+    </div>
+  </section>
+
+  <section id="hello" style="padding-top:20px">
+    <div class="wrap">
+      <div class="hello">
+        <h2><span lang="de">Sag</span><span lang="en">Say</span> hell<span class="eyes" aria-hidden="true"><span class="eye"><i></i></span></span>.</h2>
+        <p><span lang="de">Schicken Sie uns ein Foto oder eine Frage. Wir antworten innert eines Arbeitstags.</span><span lang="en">Send us a photo or a question. We reply within one working day.</span></p>
+        <a class="btn" href="mailto:hello@lookingportrait.com?subject=Looking%20Portrait" data-look-here>hello@lookingportrait.com</a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div>© 2026 Looking Portrait · <a href="impressum.html"><span lang="de">Impressum und Datenschutz</span><span lang="en">Legal notice and privacy</span></a></div>
+  </div>
+</footer>
+
+<script>
+(() => {
+  /* language */
+  const root = document.documentElement, btn = document.getElementById("lang");
+  const set = (l) => { root.dataset.lang = l; root.lang = l; btn.textContent = l === "de" ? "EN" : "DE"; try { localStorage.setItem("lp-lang", l); } catch (e) {} };
+  let start = "de";
+  try { start = localStorage.getItem("lp-lang") || ((navigator.language || "de").toLowerCase().startsWith("de") ? "de" : "en"); } catch (e) {}
+  set(start);
+  btn.addEventListener("click", () => set(root.dataset.lang === "de" ? "en" : "de"));
+
+  /* the salon wall: doodled colleagues whose eyes follow you */
+  const people = [
+    { de: "Die Chefin", en: "The boss", dde: "Öl auf Pixel", den: "Oil on pixels", skin: "#f2c4a0", hair: "#3a2416", bg: "#ffd23f", style: "bob", shape: "", w: 140, r: -3 },
+    { de: "Der Praktikant", en: "The intern", dde: "Erste Woche", den: "First week", skin: "#d99b6c", hair: "#111", bg: "#7fe0b8", style: "spiky", shape: "round", w: 120, r: 4 },
+    { de: "Frau Buchhaltung", en: "Ms Accounting", dde: "Zahlt pünktlich", den: "Pays on time", skin: "#8d5a3b", hair: "#1c1110", bg: "#ff9fc8", style: "bun", shape: "arch", w: 130, r: -1 },
+    { de: "Der Bürohund", en: "The office dog", dde: "Guter Junge", den: "Good boy", skin: "#c58b4d", hair: "#6b4220", bg: "#fffdf7", style: "dog", shape: "", w: 150, r: 2 },
+    { de: "Herr IT", en: "Mr IT", dde: "Hast du neu gestartet?", den: "Did you restart?", skin: "#f5d3b8", hair: "#a33b1f", bg: "#9fb0ff", style: "beard", shape: "round", w: 118, r: -4 },
+    { de: "Die Designerin", en: "The designer", dde: "Mehr Weissraum", den: "More whitespace", skin: "#e8b48f", hair: "#ff4f2e", bg: "#17131c", style: "long", shape: "arch", w: 128, r: 3 },
+  ];
+  const hairShape = (p) => ({
+    bob:   `<path d="M18 52c0-24 14-38 32-38s32 14 32 38v18H70V40c-8 6-28 8-40 2v28H18z" fill="${p.hair}"/>`,
+    spiky: `<path d="M22 44l4-20 8 10 6-16 8 12 8-14 6 14 8-10 6 12 4 14c-10-8-48-10-58-2z" fill="${p.hair}"/>`,
+    bun:   `<circle cx="50" cy="12" r="11" fill="${p.hair}"/><path d="M20 48c0-22 13-32 30-32s30 10 30 32c-14-10-46-10-60 0z" fill="${p.hair}"/>`,
+    beard: `<path d="M22 44c0-20 12-28 28-28s28 8 28 28c-12-6-44-6-56 0z" fill="${p.hair}"/><path d="M26 62c4 22 44 22 48 0-6 10-14 6-24 6s-18 4-24-6z" fill="${p.hair}"/>`,
+    long:  `<path d="M16 90V48c0-24 15-36 34-36s34 12 34 36v42H72V44c-10 4-34 4-44 0v46z" fill="${p.hair}"/>`,
+    dog:   `<ellipse cx="20" cy="46" rx="11" ry="22" fill="${p.hair}" transform="rotate(18 20 46)"/><ellipse cx="80" cy="46" rx="11" ry="22" fill="${p.hair}" transform="rotate(-18 80 46)"/>`,
+  }[p.style]);
+  const face = (p) => {
+    const dog = p.style === "dog";
+    return `<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+      <rect width="100" height="100" fill="${p.bg}"/>
+      ${p.style === "long" ? hairShape(p) : ""}
+      <path d="M20 100c4-16 16-22 30-22s26 6 30 22z" fill="${dog ? p.skin : "#2f3dff"}" opacity="${dog ? 1 : .9}"/>
+      <ellipse cx="50" cy="${dog ? 54 : 52}" rx="${dog ? 28 : 25}" ry="${dog ? 27 : 29}" fill="${p.skin}"/>
+      ${p.style !== "long" ? hairShape(p) : ""}
+      <g class="pe" data-cx="39" data-cy="50"><circle cx="39" cy="50" r="7" fill="#fff" stroke="#17131c" stroke-width="1.5"/><circle class="pp" cx="39" cy="50" r="3.4" fill="#17131c"/></g>
+      <g class="pe" data-cx="61" data-cy="50"><circle cx="61" cy="50" r="7" fill="#fff" stroke="#17131c" stroke-width="1.5"/><circle class="pp" cx="61" cy="50" r="3.4" fill="#17131c"/></g>
+      ${dog ? `<ellipse cx="50" cy="66" rx="7" ry="5" fill="#17131c"/><path d="M50 71v5m-8 2c4 4 12 4 16 0" stroke="#17131c" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M47 80c0 8 6 8 6 0z" fill="#ff7aa8"/>`
+            : `<path d="M41 68c5 5 13 5 18 0" stroke="#17131c" stroke-width="2.4" fill="none" stroke-linecap="round"/><circle cx="31" cy="62" r="4" fill="#ff7a7a" opacity=".35"/><circle cx="69" cy="62" r="4" fill="#ff7a7a" opacity=".35"/>`}
+    </svg>`;
+  };
+  const wall = document.getElementById("wall");
+  wall.innerHTML = people.map(p => `<figure class="piece ${p.shape}" style="--r:${p.r}deg;--w:${p.w}px">
+      <span class="f" style="--c:${p.shape ? p.bg : "#fffdf7"}">${face(p)}</span>
+      <figcaption><span lang="de">${p.de}</span><span lang="en">${p.en}</span><small><span lang="de">${p.dde}</span><span lang="en">${p.den}</span></small></figcaption>
+    </figure>`).join("");
+
+  /* every eye on the page follows the pointer */
+  const target = { x: innerWidth / 2, y: innerHeight / 3 };
+  let queued = false;
+  const css = [...document.querySelectorAll(".eye i")];
+  const svg = [...document.querySelectorAll(".pe")];
+  const look = (el, cx, cy, max) => {
+    const dx = target.x - cx, dy = target.y - cy, d = Math.hypot(dx, dy) || 1, k = Math.min(1, d / 260) * max;
+    return [dx / d * k, dy / d * k];
+  };
+  const frame = () => {
+    queued = false;
+    for (const i of css) {
+      const r = i.parentElement.getBoundingClientRect();
+      if (r.bottom < 0 || r.top > innerHeight) continue;
+      const [x, y] = look(i, r.left + r.width / 2, r.top + r.height / 2, r.width * 0.24);
+      i.style.transform = `translate(${x}px,${y}px)`;
+    }
+    for (const g of svg) {
+      const c = g.firstElementChild.getBoundingClientRect();
+      if (c.bottom < 0 || c.top > innerHeight) continue;
+      const [x, y] = look(g, c.left + c.width / 2, c.top + c.height / 2, 3.4);
+      g.lastElementChild.setAttribute("transform", `translate(${x} ${y})`);
+    }
+  };
+  const move = (e) => { target.x = e.clientX; target.y = e.clientY; if (!queued) { queued = true; requestAnimationFrame(frame); } };
+  addEventListener("pointermove", move, { passive: true });
+  addEventListener("pointerdown", move, { passive: true });
+  addEventListener("scroll", () => { if (!queued) { queued = true; requestAnimationFrame(frame); } }, { passive: true });
+  frame();
+})();
+</script>
+<script src="assets/looking-portrait.js" defer></script>
+</body>
+</html>
