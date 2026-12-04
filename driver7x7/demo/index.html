@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Looking Portrait – 7×7 Demo</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<main>
+  <h1>Looking Portrait – 7×7 Demo</h1>
+  <span id="badge" class="badge" hidden>Testserie – nicht final</span>
+  <div id="portrait" class="portrait">
+    <img src="assets/frames/x3_y3.webp" alt="Porträt, das der Maus mit Kopf und Augen folgt" width="720" height="960">
+  </div>
+  <p id="note" class="note" hidden></p>
+  <p class="hint">Bewege die Maus</p>
+</main>
+<script type="module">
+  import { mount } from './looking-portrait-7x7.js';
+  const badge = document.getElementById('badge');
+  const note = document.getElementById('note');
+  mount(document.getElementById('portrait'), {
+    framesUrl: 'assets/frames.json',
+    alt: 'Porträt, das der Maus mit Kopf und Augen folgt',
+    onMeta(meta) {
+      if (meta.test) {
+        badge.hidden = false;
+        if (meta.note) { note.textContent = meta.note; note.hidden = false; }
+      }
+    }
+  });
+</script>
+</body>
+</html>
