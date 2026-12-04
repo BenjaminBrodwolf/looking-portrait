@@ -13,7 +13,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-API = "https://api.runpod.io/graphql"
+API = "https://api.runpod.io/v2"
 IMAGE = "runpod/pytorch:2.4.0-py3.11-cuda12.4.1-devel-ubuntu22.04"
 GPUS = ["NVIDIA GeForce RTX 4090", "NVIDIA RTX A5000", "NVIDIA GeForce RTX 3090", "NVIDIA L4", "NVIDIA RTX A4000"]
 PREFIX = "lp7x7-"
@@ -24,51 +24,48 @@ def available() -> bool:
     return bool(os.environ.get("RUNPOD_API_KEY"))
 
 
-def gql(query: str) -> dict:
-    req = urllib.request.Request(API, data=json.dumps({"query": query}).encode(), headers={
-        "Content-Type": "application/json", "Authorization": "Bearer " + os.environ["RUNPOD_API_KEY"],
-        "User-Agent": "looking-portrait-editor"})
-    with urllib.request.urlopen(req, timeout=60) as r:
-        out = json.loads(r.read())
-    if out.get("errors"):
-        raise RuntimeError(out["errors"][0].get("message", str(out["errors"])))
-    return out["data"]
-
-
-def q(s: str) -> str:
-    return json.dumps(s)  # GraphQL string literal
+def rest(method: str, path: str, body=None) -> dict:
+    req = urllib.request.Request(API + path, method=method, data=json.dumps(body).encode() if body is not None else None,
+                                 headers={"Content-Type": "application/json", "Accept": "application/json",
+                                          "Authorization": "Bearer " + os.environ["RUNPOD_API_KEY"],
+                                          "User-Agent": "looking-portrait-editor"})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            raw = r.read()
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"RunPod {e.code}: {e.read()[:300].decode(errors='replace')}") from None
+    return json.loads(raw) if raw.strip() else {}
 
 
 def create_pod(token: str, ref: str, log) -> str:
     start = ("apt-get update -qq && apt-get install -y -qq libgl1 libglib2.0-0 git >/dev/null 2>&1; "
              f"git clone -q --depth 1 -b {ref} {REPO} /lp && cd /lp && python -u driver7x7/gpu_worker.py")
-    env = f'[{{ key: "LP_TOKEN", value: {q(token)} }}]'
     last = None
     for gpu in GPUS:
         for cloud in ("SECURE", "COMMUNITY"):
             try:
-                d = gql(f"""mutation {{ podFindAndDeployOnDemand(input: {{
-                    cloudType: {cloud}, gpuCount: 1, volumeInGb: 0, containerDiskInGb: 25,
-                    minVcpuCount: 4, minMemoryInGb: 16, gpuTypeId: {q(gpu)},
-                    name: {q(PREFIX + time.strftime('%Y%m%d-%H%M%S'))}, imageName: {q(IMAGE)},
-                    dockerArgs: {q("bash -c " + json.dumps(start))}, ports: "8000/http", env: {env} }})
-                    {{ id costPerHr }} }}""")
-                pod = d["podFindAndDeployOnDemand"]
-                if pod and pod.get("id"):
-                    log(f"GPU gemietet: {gpu} ({cloud.lower()}), {pod.get('costPerHr')} USD/h")
+                pod = rest("POST", "/pods", {
+                    "name": PREFIX + time.strftime("%Y%m%d-%H%M%S"), "image": IMAGE, "cloud": cloud,
+                    "args": "bash -c " + json.dumps(start), "disk": 25, "ports": ["8000/http"],
+                    "env": {"LP_TOKEN": token}, "startSsh": False,
+                    "gpu": {"id": gpu, "count": 1, "minVcpuCountPerGpu": 4, "minRamPerGpu": 16}})
+                if pod.get("id"):
+                    log(f"GPU gemietet: {gpu} ({cloud.lower()})" + (f", {pod['costPerHr']} USD/h" if pod.get("costPerHr") else ""))
                     return pod["id"]
             except (RuntimeError, urllib.error.URLError) as e:
                 last = e
-    raise RuntimeError(f"Keine GPU frei bei RunPod ({last}). Später nochmals oder auf dem Server rechnen.")
+    raise RuntimeError(f"Keine GPU frei bei RunPod ({last}). Später nochmals oder hier rechnen.")
 
 
 def delete_pod(pod_id: str, log=print):
     for _ in range(5):
         try:
-            gql(f"mutation {{ podTerminate(input: {{ podId: {q(pod_id)} }}) }}")
+            rest("DELETE", f"/pods/{pod_id}")
             log("GPU wieder gelöscht (kostet nichts mehr).")
             return
         except Exception as e:  # noqa: BLE001
+            if "404" in str(e):
+                return
             log(f"Löschen fehlgeschlagen, nochmals: {e}")
             time.sleep(5)
 
@@ -78,12 +75,12 @@ def sweep(max_age_s=3600, log=print):
     if not available():
         return
     try:
-        pods = gql("query { myself { pods { id name } } }")["myself"]["pods"] or []
+        pods = rest("GET", "/pods").get("pods") or []
     except Exception as e:  # noqa: BLE001
         log(f"RunPod-Liste nicht lesbar: {e}")
         return
     for p in pods:
-        if not p["name"].startswith(PREFIX):
+        if not (p.get("name") or "").startswith(PREFIX):
             continue
         try:
             age = time.time() - time.mktime(time.strptime(p["name"][len(PREFIX):], "%Y%m%d-%H%M%S"))
