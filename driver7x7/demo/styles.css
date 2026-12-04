@@ -1,0 +1,49 @@
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; }
+body {
+  background: #f3f1ed;
+  color: #2b2b2b;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  padding: 1.5rem 1rem;
+  text-align: center;
+}
+h1 { font-size: 1.25rem; font-weight: 600; margin: 0; }
+.portrait {
+  position: relative;
+  max-height: 80vh;
+  max-width: 100%;
+  height: 80vh;
+  aspect-ratio: 3 / 4; /* wird aus frames.json überschrieben */
+  background: #e4e0d8;
+  border-radius: 6px;
+  overflow: hidden;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.15);
+}
+.portrait img, .portrait canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
+}
+.hint { margin: 0; color: #6b6760; font-size: 0.95rem; }
+.note { margin: 0; max-width: 40rem; color: #6b6760; font-size: 0.85rem; }
+.badge {
+  background: #b3261e;
+  color: #fff;
+  font-size: 0.8rem;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+}
+.badge[hidden], .note[hidden] { display: none; }
+@media (max-width: 600px) { .portrait { height: auto; width: 100%; max-height: 80vh; } }

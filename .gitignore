@@ -7,3 +7,5 @@ __pycache__/
 .DS_Store
 dist-test/
 fotos/
+input/
+driver7x7/demo/assets/

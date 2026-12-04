@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aufnahmehilfe – 7×7 Blickpunkte</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #0e0f12; color: #e8e8e8;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow: hidden; }
+  #stage { position: fixed; inset: 0; }
+  .dot { position: absolute; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%;
+    background: #3a3d46; color: #9aa0ad; display: flex; align-items: center; justify-content: center;
+    font-size: 13px; transition: transform .12s, background .12s; }
+  .dot.next { background: #5b6170; color: #fff; }
+  .dot.done { background: #2a2c33; color: #555a66; }
+  .dot.active { width: 84px; height: 84px; margin: -42px 0 0 -42px; background: #ff9f1c; color: #111;
+    font-size: 30px; font-weight: 700; box-shadow: 0 0 0 10px rgba(255,159,28,.25); z-index: 5; }
+  #panel { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(640px, 92vw);
+    max-height: 90vh; overflow: auto; background: #1b1d23; border: 1px solid #333844; border-radius: 12px;
+    padding: 20px 24px; z-index: 10; }
+  #panel h1 { font-size: 1.3rem; margin: 0 0 .6rem; }
+  details { margin: .5rem 0 1rem; }
+  summary { cursor: pointer; font-weight: 600; }
+  ul { padding-left: 1.2rem; margin: .5rem 0; line-height: 1.5; }
+  .row { display: flex; flex-wrap: wrap; gap: .75rem 1rem; align-items: center; margin: .6rem 0; }
+  button, select { font: inherit; padding: .5rem 1rem; border-radius: 8px; border: 1px solid #4a5060;
+    background: #2a2e38; color: #fff; cursor: pointer; }
+  button.primary { background: #ff9f1c; color: #111; border-color: #ff9f1c; font-weight: 700; }
+  #hud { position: fixed; left: 50%; top: 10px; transform: translateX(-50%); z-index: 8; display: none;
+    background: rgba(0,0,0,.55); padding: 6px 16px; border-radius: 999px; font-size: 14px; white-space: nowrap; }
+  #big { position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+    font-size: 25vmin; font-weight: 700; color: #ff9f1c; z-index: 9; pointer-events: none; }
+  #msg { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 8; font-size: 14px;
+    color: #aab; display: none; }
+  #cam { position: fixed; right: 12px; bottom: 12px; width: 220px; border-radius: 8px; z-index: 20;
+    display: none; transform: scaleX(-1); border: 2px solid #444; }
+  .small { color: #9aa0ad; font-size: .9rem; }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div id="hud"></div>
+<div id="big"></div>
+<div id="msg">Esc: Stopp · Leertaste: Pause</div>
+<video id="cam" autoplay muted playsinline></video>
+
+<div id="panel">
+  <h1>Aufnahmehilfe: 49 Blickpunkte</h1>
+  <p>Du schaust auf 49 nummerierte Punkte. Dabei filmst du dich selbst. Das Video dient nur der Herstellung und wird nicht veröffentlicht.</p>
+  <details open>
+    <summary>Anleitung</summary>
+    <ul>
+      <li>Kamera direkt über der Bildschirmmitte, auf Augenhöhe.</li>
+      <li>Gesicht gleichmässig hell, kein Gegenlicht.</li>
+      <li>Neutraler Gesichtsausdruck, Mund zu.</li>
+      <li>Schultern ruhig. Nur Kopf und Augen bewegen.</li>
+      <li>Kopf UND Augen zum Punkt drehen, wie wenn man jemanden anschaut.</li>
+      <li>Abstand zum Bildschirm: ca. 60 cm.</li>
+      <li>Video: ca. 1080p, 30 oder 60 fps.</li>
+      <li>Spiegeln ist egal. Das Script misst die Richtung im Video selbst.</li>
+      <li>Aufnahme mit Handy, Kamera oder OBS starten, dann hier «Start» drücken.</li>
+      <li>Datei als <code>input/driver.mp4</code> speichern.</li>
+    </ul>
+  </details>
+  <div class="row">
+    <label>Tempo:
+      <select id="speed">
+        <option value="2">langsam (2 s)</option>
+        <option value="1.5" selected>normal (1.5 s)</option>
+        <option value="1">schnell (1 s)</option>
+      </select>
+    </label>
+    <label><input type="checkbox" id="second" checked> 2. Durchgang (spaltenweise)</label>
+  </div>
+  <p class="small" id="dur"></p>
+  <div class="row">
+    <button class="primary" id="start">Start</button>
+    <button id="fs">Vollbild</button>
+    <button id="camBtn">Webcam-Vorschau</button>
+  </div>
+  <p class="small">Die Webcam-Vorschau dient nur zur Kontrolle des Bildausschnitts. Es wird nichts aufgenommen und nichts gesendet.</p>
+</div>
+
+<script>
+(() => {
+  const N = 7, TOTAL = 49;
+  const $ = (id) => document.getElementById(id);
+  const stage = $('stage'), panel = $('panel'), hud = $('hud'), big = $('big'), msg = $('msg'), cam = $('cam');
+  const dots = [];
+  const M = 0.06; // Rand in Anteil der Bildschirmgrösse
+
+  function layout() {
+    dots.forEach((d, i) => {
+      const r = Math.floor(i / N), c = i % N;
+      d.style.left = (M + (1 - 2 * M) * c / (N - 1)) * 100 + '%';
+      d.style.top = (M + (1 - 2 * M) * r / (N - 1)) * 100 + '%';
+    });
+  }
+  for (let i = 0; i < TOTAL; i++) {
+    const d = document.createElement('div');
+    d.className = 'dot'; d.textContent = i + 1;
+    stage.appendChild(d); dots.push(d);
+  }
+  layout();
+
+  // Reihenfolge: Nummern 1..49, Zeile r = floor((n-1)/7), Spalte c = (n-1)%7
+  const idx = (r, c) => r * N + c + 1;
+  function rowOrder() {
+    const o = [];
+    for (let r = 0; r < N; r++) for (let k = 0; k < N; k++) o.push(idx(r, r % 2 === 0 ? k : N - 1 - k));
+    return o;
+  }
+  function colOrder() {
+    const o = [];
+    for (let c = 0; c < N; c++) for (let k = 0; k < N; k++) o.push(idx(c % 2 === 0 ? k : N - 1 - k, c));
+    return o;
+  }
+  // Schritte: {n, sec, label}
+  function buildSteps(sp, second) {
+    const s = [{ n: 25, sec: 3, label: 'Mitte' }];
+    rowOrder().forEach((n) => s.push({ n, sec: sp, label: 'Zeilen' }));
+    s.push({ n: 25, sec: 3, label: 'Mitte' });
+    if (second) {
+      colOrder().forEach((n) => s.push({ n, sec: sp, label: 'Spalten' }));
+      s.push({ n: 25, sec: 3, label: 'Mitte' });
+    }
+    return s;
+  }
+  const countdownSec = 3;
+  function totalSeconds() {
+    return countdownSec + buildSteps(+$('speed').value, $('second').checked).reduce((a, s) => a + s.sec, 0);
+  }
+  function fmt(t) { t = Math.max(0, Math.round(t)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); }
+  function updDur() {
+    const t = totalSeconds();
+    $('dur').textContent = 'Gesamtdauer: ca. ' + fmt(t) + ' Minuten (' + Math.round(t) + ' Sekunden).';
+  }
+  $('speed').onchange = $('second').onchange = updDur; updDur();
+
+  // Ton
+  let actx = null;
+  function beep(freq = 660, len = 0.09) {
+    try {
+      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+      const o = actx.createOscillator(), g = actx.createGain();
+      o.type = 'sine'; o.frequency.value = freq;
+      const t = actx.currentTime;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.15, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+      o.connect(g).connect(actx.destination); o.start(t); o.stop(t + len + 0.02);
+    } catch (e) {}
+  }
+
+  // Ablauf
+  let run = null; // {steps, i, stepStart, startT, paused, pausedAt, timer, phase}
+  function clearDots() { dots.forEach((d) => d.className = 'dot'); }
+  function setActive(n, next) {
+    dots.forEach((d, i) => {
+      d.classList.remove('active', 'next');
+    });
+    dots[n - 1].classList.add('active');
+    if (next) dots[next - 1].classList.add('next');
+  }
+
+  function start() {
+    if (run) return;
+    panel.style.display = 'none';
+    hud.style.display = 'block'; msg.style.display = 'block';
+    clearDots();
+    const steps = buildSteps(+$('speed').value, $('second').checked);
+    run = { steps, i: -1, paused: false, elapsed: 0, last: performance.now(), stepLeft: countdownSec, phase: 'count', count: countdownSec };
+    big.style.display = 'flex'; big.textContent = countdownSec; beep(440);
+    run.timer = setInterval(tick, 50);
+    tick();
+  }
+  function tick() {
+    if (!run) return;
+    const now = performance.now();
+    const dt = (now - run.last) / 1000; run.last = now;
+    if (run.paused) return;
+    run.elapsed += dt;
+    run.stepLeft -= dt;
+    if (run.phase === 'count') {
+      const c = Math.max(1, Math.ceil(run.stepLeft));
+      if (String(c) !== big.textContent && run.stepLeft > 0) { big.textContent = c; beep(440); }
+      if (run.stepLeft <= 0) { big.style.display = 'none'; run.phase = 'go'; nextStep(); }
+    } else if (run.phase === 'go' && run.stepLeft <= 0) {
+      nextStep();
+    }
+    updHud();
+  }
+  function nextStep() {
+    run.i++;
+    if (run.i >= run.steps.length) return finish();
+    const s = run.steps[run.i], nx = run.steps[run.i + 1];
+    run.stepLeft += s.sec; // Restzeit mitnehmen, damit die Zeiten genau bleiben
+    setActive(s.n, nx && nx.n);
+    dots[s.n - 1].classList.add('active');
+    // erledigte Punkte dunkler
+    beep(s.n === 25 ? 523 : 660);
+  }
+  function updHud() {
+    if (!run) return;
+    const total = totalSeconds();
+    let txt = 'Zeit ' + fmt(run.elapsed) + ' / ' + fmt(total);
+    if (run.phase === 'go' && run.i >= 0 && run.steps[run.i]) {
+      const s = run.steps[run.i];
+      txt += ' · Punkt ' + s.n + ' · ' + s.label + ' · Schritt ' + (run.i + 1) + '/' + run.steps.length;
+    }
+    if (run.paused) txt += ' · PAUSE';
+    hud.textContent = txt;
+  }
+  function finish() {
+    clearInterval(run.timer); run = null;
+    clearDots();
+    big.style.display = 'flex'; big.textContent = 'Fertig';
+    hud.textContent = 'Fertig. Aufnahme jetzt beenden.';
+    beep(784, 0.3);
+    setTimeout(() => {
+      big.style.display = 'none'; hud.style.display = 'none'; msg.style.display = 'none';
+      panel.style.display = 'block'; clearDots();
+    }, 4000);
+  }
+  function stop() {
+    if (!run) return;
+    clearInterval(run.timer); run = null;
+    clearDots();
+    big.style.display = 'none'; hud.style.display = 'none'; msg.style.display = 'none';
+    panel.style.display = 'block';
+  }
+  function togglePause() { if (run) { run.paused = !run.paused; run.last = performance.now(); updHud(); } }
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') stop();
+    else if (e.key === ' ' && run) { e.preventDefault(); togglePause(); }
+  });
+  $('start').onclick = start;
+  $('fs').onclick = () => {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else document.documentElement.requestFullscreen && document.documentElement.requestFullscreen();
+  };
+
+  let stream = null;
+  $('camBtn').onclick = async () => {
+    if (stream) {
+      stream.getTracks().forEach((t) => t.stop()); stream = null;
+      cam.srcObject = null; cam.style.display = 'none'; $('camBtn').textContent = 'Webcam-Vorschau'; return;
+    }
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+      cam.srcObject = stream; cam.style.display = 'block'; $('camBtn').textContent = 'Vorschau aus';
+    } catch (e) { alert('Die Webcam ist nicht verfügbar.'); }
+  };
+})();
+</script>
+</body>
+</html>

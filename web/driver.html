@@ -1,0 +1,429 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>7×7 aus Referenzvideo</title>
+<style>
+:root{
+  --bg:#f3f2ee;--panel:#ffffff;--ink:#1c1f1d;--muted:#646b67;--line:#dedcd5;--accent:#5b3fd1;--accent-ink:#fff;
+  --warn-bg:#fff4d6;--warn-ink:#6b4b00;--ok:#1f7a4a;--stage:#e6e4de;--shadow:0 1px 2px rgba(0,0,0,.06),0 8px 24px -12px rgba(0,0,0,.18);
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#141615;--panel:#1d201e;--ink:#eceeeb;--muted:#9ba29e;--line:#2f3431;--accent:#9d86ff;--accent-ink:#140d33;
+  --warn-bg:#3a2f12;--warn-ink:#ffdf8a;--ok:#5fd39a;--stage:#0f1110;color-scheme:dark}}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+button,select,input{font:inherit;color:inherit}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem 1rem;padding:.7rem 16px;border-bottom:1px solid var(--line);background:var(--panel);position:sticky;top:0;z-index:5}
+header h1{font-size:1rem;margin:0;font-weight:650}
+header .grow{flex:1}
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:.45rem .8rem;cursor:pointer;text-decoration:none;color:inherit;display:inline-block}
+.btn:hover{border-color:var(--muted)}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:transparent;font-weight:600}
+.btn:disabled{opacity:.5;cursor:default}
+.btn.small{padding:.25rem .55rem;font-size:.85rem}
+.btn[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:transparent}
+main{max-width:760px;margin:0 auto;padding:16px;display:flex;flex-direction:column;gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:1rem}
+.card h2{font-size:1rem;margin:0 0 .6rem;font-weight:650}
+.hint{color:var(--muted);font-size:.88rem;margin:.4rem 0 0}
+.hint a{color:var(--accent)}
+.row{display:grid;grid-template-columns:1fr auto;gap:2px 10px;margin:.6rem 0;align-items:center}
+.row output{font-variant-numeric:tabular-nums;color:var(--muted);font-size:.88rem}
+.row input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--accent)}
+.fld{display:grid;gap:4px;margin:.5rem 0;font-size:.92rem}
+.fld input[type=text],.fld input[type=file],.fld select,select.wide{padding:.45rem;border:1px solid var(--line);border-radius:8px;background:var(--bg);width:100%}
+.opt{display:flex;gap:8px;align-items:flex-start;margin:.35rem 0;cursor:pointer}
+.opt input{margin-top:.3rem;accent-color:var(--accent)}
+.opt.off{opacity:.55;cursor:default}
+.tools{display:flex;flex-wrap:wrap;gap:6px;margin:.5rem 0;align-items:center}
+.thumb{display:block;max-width:100%;max-height:260px;border-radius:8px;margin:.5rem 0;background:var(--stage)}
+.maskwrap{background:var(--stage);border-radius:8px;padding:10px;touch-action:none}
+#maskView{width:100%;display:block;border-radius:6px;cursor:crosshair;touch-action:none}
+.bar{height:6px;background:var(--line);border-radius:99px;overflow:hidden;margin-top:.5rem}
+.bar>i{display:block;height:100%;background:var(--accent);width:0;transition:width .4s}
+.log{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:.5rem;font:12px/1.35 ui-monospace,Menlo,monospace;max-height:180px;overflow:auto;white-space:pre-wrap;margin-top:.5rem}
+.msg{margin:.5rem 0 0;font-size:.9rem;color:var(--muted)}
+.msg.err{background:var(--warn-bg);color:var(--warn-ink);border-radius:10px;padding:.6rem .8rem}
+.msg.ok{color:var(--ok)}
+.hidden{display:none!important}
+.res{margin-top:1rem;padding-top:.8rem;border-top:1px solid var(--line)}
+.res h3{margin:0 0 .4rem;font-size:.95rem}
+.res img.sheet{max-width:100%;border-radius:8px;display:block;cursor:zoom-in;background:var(--stage)}
+.res iframe{width:100%;aspect-ratio:3/4;max-height:80vh;border:1px solid var(--line);border-radius:8px;background:var(--stage);margin-top:.5rem}
+details>summary{cursor:pointer;color:var(--muted);font-size:.9rem;margin-top:.6rem}
+</style>
+</head>
+<body>
+<header>
+  <h1>7×7 aus Referenzvideo</h1>
+  <span class="grow"></span>
+  <a class="btn small" href="editor.html">Zum Editor</a>
+</header>
+<main>
+
+<section class="card" id="sFoto">
+  <h2>1. Foto</h2>
+  <select id="photoSel" class="wide" aria-label="Foto wählen"></select>
+  <img id="photoImg" class="thumb hidden" alt="Vorschau des Fotos">
+  <details>
+    <summary>Neues Foto hochladen</summary>
+    <label class="fld">Foto (JPG, PNG, WebP)<input type="file" id="photoFile" accept="image/jpeg,image/png,image/webp"></label>
+    <label class="fld">Name (nur a–z, 0–9, -)<input type="text" id="photoName" maxlength="60" placeholder="z. B. hero"></label>
+    <div class="tools"><button class="btn" id="photoUp">Foto hochladen</button></div>
+    <p class="msg" id="photoMsg"></p>
+  </details>
+</section>
+
+<section class="card" id="sMask">
+  <h2>2. Bereich (optional)</h2>
+  <label class="opt"><input type="checkbox" id="useMask"><span>Nur einen Bereich bewegen</span></label>
+  <p class="hint">Weiss = darf sich bewegen. Ohne Bereich bewegt sich alles um den Kopf.</p>
+  <div id="maskBox" class="hidden">
+    <div class="tools">
+      <button class="btn small" id="toolPaint" aria-pressed="true">Malen</button>
+      <button class="btn small" id="toolErase" aria-pressed="false">Radieren</button>
+      <label class="hint" style="margin:0 0 0 .5rem">Pinsel <input type="range" id="brush" min="5" max="200" value="40" style="vertical-align:middle;accent-color:var(--accent)"></label>
+      <button class="btn small" id="maskClear">Alles löschen</button>
+    </div>
+    <div class="maskwrap"><canvas id="maskView" width="10" height="10" aria-label="Bereich malen"></canvas></div>
+    <div class="tools"><button class="btn primary" id="maskSave">Bereich speichern</button><button class="btn small" id="maskDel">Gespeicherten Bereich löschen</button></div>
+    <p class="msg" id="maskMsg"></p>
+  </div>
+</section>
+
+<section class="card" id="sVideo">
+  <h2>3. Referenzvideo</h2>
+  <select id="videoSel" class="wide" aria-label="Video wählen"></select>
+  <p class="hint" id="videoInfo"></p>
+  <details>
+    <summary>Neues Video hochladen</summary>
+    <label class="fld">Video (mp4, mov)<input type="file" id="videoFile" accept="video/mp4,video/quicktime,.mp4,.mov"></label>
+    <label class="fld">Name (nur a–z, 0–9, -)<input type="text" id="videoName" maxlength="60" placeholder="z. B. ben"></label>
+    <div class="tools"><button class="btn" id="videoUp">Video hochladen</button></div>
+    <div class="bar hidden" id="videoBarWrap"><i id="videoBar"></i></div>
+    <p class="msg" id="videoMsg"></p>
+  </details>
+  <p class="hint">Aufnehmen mit der <a href="/web/aufnahmehilfe.html">Aufnahmehilfe</a>.</p>
+</section>
+
+<section class="card" id="sSet">
+  <h2>4. Einstellungen</h2>
+  <div><strong style="font-size:.92rem">Gesicht aus dem Video</strong>
+    <label class="opt"><input type="radio" name="exp" value="eyes" checked><span>Nur Kopf + Augen (empfohlen)</span></label>
+    <label class="opt"><input type="radio" name="exp" value="full"><span>Ganzes Gesicht (Mund, Wangen, Brauen)</span></label>
+  </div>
+  <div class="row"><label for="yaw">Kopf dreht seitlich bis</label><output id="yawOut"></output>
+    <input type="range" id="yaw" min="8" max="24" step="1" value="14"></div>
+  <div class="row"><label for="pitch">Kopf nickt bis</label><output id="pitchOut"></output>
+    <input type="range" id="pitch" min="6" max="16" step="1" value="10"></div>
+  <p class="hint">Mehr Drehung = mehr Bewegung, aber die Mütze/Haare verbiegen sich eher.</p>
+</section>
+
+<section class="card" id="sRun">
+  <h2>5. Rechnen</h2>
+  <label class="fld">Name der Serie<input type="text" id="seriesName" maxlength="60"></label>
+  <div><strong style="font-size:.92rem">Wo rechnen?</strong>
+    <label class="opt"><input type="radio" name="dev" value="cpu" checked><span id="hereLabel">Server (gratis, ca. 2 Min. Vorschau / 8–15 Min. alle 49)</span></label>
+    <label class="opt" id="gpuOpt"><input type="radio" name="dev" value="gpu"><span>GPU bei RunPod (schnell, kostet ca. 5–10 Rappen)</span></label>
+    <p class="hint" id="gpuNote"></p>
+  </div>
+  <div class="tools">
+    <button class="btn primary" id="runPrev">Vorschau: 9 Bilder</button>
+    <button class="btn primary" id="runFull">Alle 49 Bilder</button>
+    <button class="btn hidden" id="runStop">Abbrechen</button>
+  </div>
+  <div class="bar"><i id="runBar"></i></div>
+  <p class="msg" id="runState"></p>
+  <details id="logBox" class="hidden"><summary>Protokoll</summary><div class="log" id="runLog"></div></details>
+</section>
+
+<section class="card" id="sRes">
+  <h2>6. Ergebnis</h2>
+  <select id="seriesSel" class="wide" aria-label="Serie wählen"></select>
+  <div id="resBody"><p class="hint">Noch keine Ergebnisse.</p></div>
+</section>
+
+</main>
+<script>
+(() => {
+  const $ = (s) => document.querySelector(s);
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const slug = (s) => s.replace(/\.[^.]+$/, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
+  let data = { photos: [], videos: [], series: [], gpu: { available: false } };
+  let nameTouched = false;
+
+  // ---------- API ----------
+  async function errText(r) {
+    const t = (await r.text()).trim();
+    if (r.status === 401 || /anmelden/i.test(t)) { location.href = "/login"; }
+    return t || `Fehler ${r.status}`;
+  }
+  async function api(url, opt) {
+    const r = await fetch(url, opt);
+    if (!r.ok) throw new Error(await errText(r));
+    return r.json();
+  }
+  const say = (el, text, cls) => { el.textContent = text || ""; el.className = "msg" + (cls ? " " + cls : ""); };
+
+  async function load(keep) {
+    data = await api("/api/driver");
+    const selP = keep?.photo ?? $("#photoSel").value, selV = keep?.video ?? $("#videoSel").value, selS = keep?.series ?? $("#seriesSel").value;
+    fillSel("#photoSel", data.photos.map((p) => [p.name, p.name]), selP, "Kein Foto");
+    fillSel("#videoSel", data.videos.map((v) => [v.name, v.name]), selV, "Kein Video");
+    const ser = [...data.series].sort((a, b) => b.updated - a.updated);
+    fillSel("#seriesSel", ser.map((s) => [s.name, s.name]), selS, "Keine Serie");
+    if (data.here?.label) $("#hereLabel").textContent = data.here.label;
+    const g = data.gpu || {};
+    $("#gpuOpt input").disabled = !g.available;
+    $("#gpuOpt").classList.toggle("off", !g.available);
+    $("#gpuNote").textContent = g.available ? (g.note || "") : "GPU ist nicht eingerichtet.";
+    if (!g.available && $("#gpuOpt input").checked) document.querySelector('input[name=dev][value=cpu]').checked = true;
+    onPhoto(); onVideo(); showSeries(false);
+  }
+  function fillSel(sel, items, want, empty) {
+    const el = $(sel);
+    el.innerHTML = items.length ? items.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join("") : `<option value="">${esc(empty)}</option>`;
+    if (items.some((i) => i[0] === want)) el.value = want;
+  }
+  const curPhoto = () => data.photos.find((p) => p.name === $("#photoSel").value);
+  const curVideo = () => data.videos.find((v) => v.name === $("#videoSel").value);
+
+  // ---------- photo ----------
+  function onPhoto() {
+    const p = curPhoto(), img = $("#photoImg");
+    img.classList.toggle("hidden", !p);
+    if (p) img.src = p.url;
+    suggestName();
+    if (!$("#maskBox").classList.contains("hidden")) loadMaskCanvas();
+  }
+  function suggestName() {
+    if (nameTouched) return;
+    const p = $("#photoSel").value, v = $("#videoSel").value;
+    $("#seriesName").value = p && v ? `${p}-${v}` : "";
+  }
+  $("#photoSel").onchange = onPhoto;
+  $("#seriesName").oninput = () => { nameTouched = true; };
+  $("#photoFile").onchange = () => { const f = $("#photoFile").files[0]; if (f && !$("#photoName").value) $("#photoName").value = slug(f.name); };
+  $("#photoName").oninput = (e) => { e.target.value = slug2(e.target.value); };
+  $("#videoName").oninput = (e) => { e.target.value = slug2(e.target.value); };
+  const slug2 = (s) => s.toLowerCase().replace(/[^a-z0-9-]+/g, "-").slice(0, 60);
+  $("#photoUp").onclick = async () => {
+    const f = $("#photoFile").files[0], name = slug($("#photoName").value);
+    const m = $("#photoMsg");
+    if (!f || !name) return say(m, "Wähle ein Foto und gib einen Namen an.", "err");
+    $("#photoUp").disabled = true; say(m, "Lädt hoch …");
+    try {
+      const p = await api("/api/driver/photo?name=" + encodeURIComponent(name), { method: "POST", body: f });
+      await load({ photo: p.name }); say(m, "Foto ist da.", "ok");
+    } catch (e) { say(m, e.message, "err"); }
+    $("#photoUp").disabled = false;
+  };
+
+  // ---------- mask ----------
+  const view = $("#maskView"), vctx = view.getContext("2d");
+  const maskCv = document.createElement("canvas"), mctx = maskCv.getContext("2d");
+  let photoImg = null, tool = "paint";
+  function redraw() {
+    if (!photoImg) return;
+    vctx.clearRect(0, 0, view.width, view.height);
+    vctx.drawImage(photoImg, 0, 0, view.width, view.height);
+    vctx.globalAlpha = 0.45; vctx.drawImage(maskCv, 0, 0, view.width, view.height); vctx.globalAlpha = 1;
+  }
+  async function loadMaskCanvas() {
+    const p = curPhoto();
+    photoImg = null;
+    if (!p) { vctx.clearRect(0, 0, view.width, view.height); return; }
+    const img = await loadImg(p.url).catch(() => null);
+    if (!img) return say($("#maskMsg"), "Foto konnte nicht geladen werden.", "err");
+    const w = img.naturalWidth, h = img.naturalHeight;
+    maskCv.width = w; maskCv.height = h; view.width = w; view.height = h; mctx.clearRect(0, 0, w, h);
+    photoImg = img;
+    if (p.mask_url) {
+      const m = await loadImg(p.mask_url + (p.mask_url.includes("?") ? "&" : "?") + "t=" + Date.now()).catch(() => null);
+      if (m) {
+        const t = document.createElement("canvas"); t.width = w; t.height = h;
+        const tc = t.getContext("2d"); tc.drawImage(m, 0, 0, w, h);
+        const d = tc.getImageData(0, 0, w, h), a = d.data;
+        for (let i = 0; i < a.length; i += 4) { a[i + 3] = a[i]; a[i] = a[i + 1] = a[i + 2] = 255; }
+        mctx.putImageData(d, 0, 0);
+      }
+    }
+    $("#maskDel").classList.toggle("hidden", !p.mask_url);
+    redraw();
+  }
+  const loadImg = (src) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
+  $("#useMask").onchange = () => {
+    const on = $("#useMask").checked;
+    $("#maskBox").classList.toggle("hidden", !on);
+    if (on) loadMaskCanvas();
+  };
+  function setTool(t) {
+    tool = t;
+    $("#toolPaint").setAttribute("aria-pressed", t === "paint");
+    $("#toolErase").setAttribute("aria-pressed", t === "erase");
+  }
+  $("#toolPaint").onclick = () => setTool("paint");
+  $("#toolErase").onclick = () => setTool("erase");
+  $("#maskClear").onclick = () => { mctx.clearRect(0, 0, maskCv.width, maskCv.height); redraw(); };
+  let last = null;
+  function pos(e) {
+    const r = view.getBoundingClientRect();
+    return [(e.clientX - r.left) * view.width / r.width, (e.clientY - r.top) * view.height / r.height];
+  }
+  function stroke(a, b) {
+    const r = view.getBoundingClientRect(), size = $("#brush").value * view.width / r.width;
+    mctx.globalCompositeOperation = tool === "paint" ? "source-over" : "destination-out";
+    mctx.strokeStyle = mctx.fillStyle = "#fff"; mctx.lineWidth = size; mctx.lineCap = mctx.lineJoin = "round";
+    mctx.beginPath(); mctx.moveTo(a[0], a[1]); mctx.lineTo(b[0], b[1]); mctx.stroke();
+    redraw();
+  }
+  view.onpointerdown = (e) => { if (!photoImg) return; view.setPointerCapture(e.pointerId); last = pos(e); stroke(last, last); };
+  view.onpointermove = (e) => { if (!last) return; const p = pos(e); stroke(last, p); last = p; };
+  view.onpointerup = view.onpointercancel = () => { last = null; };
+  $("#maskSave").onclick = async () => {
+    const p = curPhoto(), m = $("#maskMsg");
+    if (!p || !photoImg) return;
+    const out = document.createElement("canvas"); out.width = photoImg.naturalWidth; out.height = photoImg.naturalHeight;
+    const c = out.getContext("2d"); c.fillStyle = "#000"; c.fillRect(0, 0, out.width, out.height); c.drawImage(maskCv, 0, 0);
+    const blob = await new Promise((ok) => out.toBlob(ok, "image/png"));
+    say(m, "Speichert …");
+    try {
+      await api("/api/driver/mask?photo=" + encodeURIComponent(p.name), { method: "PUT", headers: { "content-type": "image/png" }, body: blob });
+      await load(); await loadMaskCanvas(); say($("#maskMsg"), "Bereich gespeichert.", "ok");
+    } catch (e) { say(m, e.message, "err"); }
+  };
+  $("#maskDel").onclick = async () => {
+    const p = curPhoto();
+    if (!p) return;
+    try { await api("/api/driver/mask?photo=" + encodeURIComponent(p.name), { method: "DELETE" }); await load(); await loadMaskCanvas(); say($("#maskMsg"), "Bereich gelöscht.", "ok"); }
+    catch (e) { say($("#maskMsg"), e.message, "err"); }
+  };
+
+  // ---------- video ----------
+  function onVideo() {
+    const v = curVideo();
+    $("#videoInfo").textContent = v ? `${v.seconds != null ? Math.round(v.seconds) + " Sekunden, " : ""}${v.size_mb} MB` : "";
+    suggestName();
+  }
+  $("#videoSel").onchange = onVideo;
+  $("#videoFile").onchange = () => { const f = $("#videoFile").files[0]; if (f && !$("#videoName").value) $("#videoName").value = slug(f.name); };
+  $("#videoUp").onclick = () => {
+    const f = $("#videoFile").files[0], name = slug($("#videoName").value), m = $("#videoMsg");
+    if (!f || !name) return say(m, "Wähle ein Video und gib einen Namen an.", "err");
+    const x = new XMLHttpRequest();
+    x.open("POST", "/api/driver/video?name=" + encodeURIComponent(name));
+    $("#videoUp").disabled = true; $("#videoBarWrap").classList.remove("hidden"); $("#videoBar").style.width = "0";
+    x.upload.onprogress = (e) => {
+      if (!e.lengthComputable) return;
+      const pc = Math.round(e.loaded / e.total * 100);
+      $("#videoBar").style.width = pc + "%"; say(m, `Lädt hoch … ${pc} %`);
+    };
+    x.onerror = () => { say(m, "Hochladen ist fehlgeschlagen. Prüfe die Verbindung.", "err"); done(); };
+    x.onload = async () => {
+      if (x.status === 401) { location.href = "/login"; return; }
+      if (x.status < 200 || x.status >= 300) { say(m, x.responseText.trim() || `Fehler ${x.status}`, "err"); return done(); }
+      let v; try { v = JSON.parse(x.responseText); } catch { v = { name }; }
+      await load({ video: v.name }).catch(() => {}); say(m, "Video ist da.", "ok"); done();
+    };
+    const done = () => { $("#videoUp").disabled = false; setTimeout(() => $("#videoBarWrap").classList.add("hidden"), 800); };
+    say(m, "Lädt hoch …"); x.send(f);
+  };
+
+  // ---------- settings ----------
+  const radio = (n) => document.querySelector(`input[name=${n}]:checked`)?.value;
+  function setRadio(n, v) { const e = document.querySelector(`input[name=${n}][value=${v}]`); if (e && !e.disabled) e.checked = true; }
+  function syncOut() { $("#yawOut").textContent = $("#yaw").value + "°"; $("#pitchOut").textContent = $("#pitch").value + "°"; }
+  $("#yaw").oninput = $("#pitch").oninput = syncOut;
+  function settings() {
+    return { exp_mode: radio("exp"), max_yaw: +$("#yaw").value, max_pitch: +$("#pitch").value, use_mask: $("#useMask").checked, device: radio("dev") };
+  }
+  function applySettings(s) {
+    if (!s) return;
+    if (s.exp_mode) setRadio("exp", s.exp_mode);
+    if (s.max_yaw != null) $("#yaw").value = s.max_yaw;
+    if (s.max_pitch != null) $("#pitch").value = s.max_pitch;
+    if (s.device) setRadio("dev", s.device);
+    if (s.use_mask != null) { $("#useMask").checked = !!s.use_mask; $("#useMask").onchange(); }
+    syncOut();
+  }
+
+  // ---------- run ----------
+  let polling = 0, seenDone;
+  async function start(grid) {
+    const photo = $("#photoSel").value, video = $("#videoSel").value, series = slug($("#seriesName").value);
+    if (!photo || !video) return say($("#runState"), "Wähle zuerst ein Foto und ein Video.", "err");
+    if (!series) return say($("#runState"), "Gib der Serie einen Namen.", "err");
+    if ($("#useMask").checked && !curPhoto()?.mask_url) return say($("#runState"), "Speichere zuerst den Bereich. Oder schalte «Nur einen Bereich bewegen» aus.", "err");
+    $("#seriesName").value = series;
+    try { render(await api("/api/driver/run", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ series, photo, video, grid, ...settings() }) })); }
+    catch (e) { return say($("#runState"), e.message, "err"); }
+    poll();
+  }
+  $("#runPrev").onclick = () => start(3);
+  $("#runFull").onclick = () => start(7);
+  $("#runStop").onclick = async () => {
+    if (!confirm("Rechnen abbrechen? Fertige Bilder bleiben.")) return;
+    try { await fetch("/api/render/stop", { method: "POST" }); } catch {}
+    poll();
+  };
+  function render(j) {
+    const busy = j.running;
+    $("#runPrev").disabled = $("#runFull").disabled = busy;
+    $("#runStop").classList.toggle("hidden", !busy);
+    $("#logBox").classList.toggle("hidden", !j.log);
+    $("#runLog").textContent = j.log || "";
+    $("#runLog").scrollTop = 1e9;
+    $("#runBar").style.width = (j.progress != null ? Math.round(j.progress * 100) : busy ? 3 : 0) + "%";
+    if (busy) say($("#runState"), `Rechnet «${j.name}» … ${j.eta || ""} Du kannst das Fenster schliessen, es rechnet weiter.`);
+    else if (j.name && j.exit != null) say($("#runState"), j.exit === 0 ? `Fertig: «${j.name}».` : `Abgebrochen (Fehler ${j.exit}). Details im Protokoll.`, j.exit === 0 ? "ok" : "err");
+  }
+  async function poll() {
+    clearTimeout(polling);
+    let j;
+    try { const r = await fetch("/api/render"); if (r.status === 401) { location.href = "/login"; return; } j = await r.json(); } catch { return; }
+    render(j);
+    if (seenDone === undefined) seenDone = j.running ? null : j.done_at;
+    if (j.running) polling = setTimeout(poll, 2000);
+    else if (j.exit === 0 && j.done_at !== seenDone) {
+      seenDone = j.done_at;
+      await load({ series: j.name }).catch(() => {});
+      $("#seriesSel").value = j.name; showSeries(false);
+    }
+  }
+
+  // ---------- result ----------
+  const curSeries = () => data.series.find((s) => s.name === $("#seriesSel").value);
+  function block(title, r, full) {
+    if (!r) return "";
+    const ok = r.check_total != null ? `<p class="hint">Richtung ok: ${esc(r.check_ok)} von ${esc(r.check_total)}</p>` : "";
+    const zip = full && r.zip ? ` <a class="btn small" href="${esc(r.zip)}" download>ZIP herunterladen</a>` : "";
+    const size = full && r.size_mb != null ? ` <span class="hint">(${esc(r.size_mb)} MB)</span>` : "";
+    return `<div class="res"><h3>${esc(title)}</h3>
+      <a href="${esc(r.contact)}" target="_blank" rel="noopener"><img class="sheet" src="${esc(r.contact)}" alt="Übersicht ${esc(title)}"></a>
+      ${ok}
+      <div class="tools"><a class="btn small" href="${esc(r.demo)}" target="_blank" rel="noopener">Demo in neuem Tab</a>${zip}${size}</div>
+      <iframe src="${esc(r.demo)}" title="Demo ${esc(title)}" loading="lazy"></iframe></div>`;
+  }
+  function showSeries(fill) {
+    const s = curSeries(), el = $("#resBody");
+    if (!s) { el.innerHTML = '<p class="hint">Noch keine Ergebnisse.</p>'; return; }
+    el.innerHTML = block("Vorschau (9 Bilder)", s.preview, false) + block("Alle 49 Bilder", s.full, true) || '<p class="hint">Diese Serie hat noch keine Bilder.</p>';
+    if (fill) {
+      const st = s.settings || {};
+      if (st.photo && data.photos.some((p) => p.name === st.photo)) { $("#photoSel").value = st.photo; onPhoto(); }
+      if (st.video && data.videos.some((v) => v.name === st.video)) { $("#videoSel").value = st.video; onVideo(); }
+      applySettings(st); $("#seriesName").value = s.name; nameTouched = true;
+    }
+  }
+  $("#seriesSel").onchange = () => showSeries(true);
+
+  // ---------- start ----------
+  syncOut();
+  load().then(poll).catch((e) => say($("#runState"), e.message, "err"));
+})();
+</script>
+</body>
+</html>

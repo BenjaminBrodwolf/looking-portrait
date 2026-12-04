@@ -11,3 +11,10 @@ LivePortrait's default face detector (InsightFace `buffalo_l`) is **not** downlo
 Its models are for non-commercial use only. `lookingportrait/face.py` replaces it with MediaPipe.
 
 This is not legal advice. Check the licenses yourself before client work.
+
+## driver7x7 (7×7 from a reference clip)
+
+Uses the same LivePortrait (MIT) and MediaPipe (Apache-2.0) parts. The optional ComfyUI route
+(ComfyUI GPL-3.0, ComfyUI-LivePortraitKJ MIT) is described with its licenses in
+[driver7x7/README.md](driver7x7/README.md). KJ's own croppers load `landmark.onnx` (non-commercial);
+driver7x7 ships its own MediaPipe-only cropper node instead.
