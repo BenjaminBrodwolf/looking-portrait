@@ -173,7 +173,7 @@ def main():
         cost = d + 40 * speed + 0.3 * (1 - sharp_n) + 50 * blink + 5 * mouth_open
         k = int(np.argmin(cost))
         sel.append(dict(x=gx, y=gy, frame=rows[k]["frame"], t=round(rows[k]["t"], 3),
-                        look=[round(float(lx[k]), 2), round(float(ly[k]), 2)], target=[round(tx, 2), round(ty, 2)],
+                        look=[round(float(lx[k]), 2), round(float(ly[k]), 2)], target=[round(float(tx), 2), round(float(ty), 2)],
                         miss_cells=round(float(math.sqrt(d[k])), 2), speed=round(float(speed[k]), 4),
                         sharp=round(float(sharp[k]), 1)))
     sel.sort(key=lambda s: (s["x"], s["y"]) != (3, 3))  # neutral first for ComfyUI "relative"

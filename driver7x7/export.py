@@ -98,8 +98,11 @@ def main():
         if m is None:
             row.update(head="no face", eyes="no face", ok=False)
         else:
-            hx, hy = m["yaw_px"] - n["yaw_px"], m["pitch_px"] - n["pitch_px"]
-            ex, ey = m["gaze_x"] - n["gaze_x"], m["gaze_y"] - n["gaze_y"]
+            # Compare left/right with the middle of the same row, up/down with the middle of the same
+            # column: a strong side turn shifts the up/down measure a little (perspective).
+            rx_, ry_ = meas.get((3, c[1])) or n, meas.get((c[0], 3)) or n
+            hx, hy = m["yaw_px"] - rx_["yaw_px"], m["pitch_px"] - ry_["pitch_px"]
+            ex, ey = m["gaze_x"] - rx_["gaze_x"], m["gaze_y"] - ry_["gaze_y"]
             # Edge cells (|d| = 3): the head must turn clearly the asked way on each asked axis,
             # and the pupils must not point the opposite way.
             # Inner cells: head + pupils together must not point the opposite way (small steps are
