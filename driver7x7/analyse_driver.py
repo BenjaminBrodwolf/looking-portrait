@@ -108,6 +108,53 @@ def face_crop(rgb, lmk, scale=2.2, vy=-0.1, size=256):
     return cv2.warpAffine(rgb, M, (size, size), flags=cv2.INTER_AREA, borderMode=cv2.BORDER_REPLICATE)
 
 
+def measure_video(path, out, max_fps=30.0):
+    """
+    Measure every frame (at most max_fps per second). The result is cached in <out>/measure.npz,
+    keyed by the video's size and time, so a second run with other settings starts at once.
+    Prints "progress a/b" lines for the editor.
+    """
+    st = Path(path).stat()
+    key = f"{st.st_size}-{int(st.st_mtime)}-{max_fps}"
+    cache = Path(out) / "measure.npz"
+    if cache.exists():
+        z = np.load(cache, allow_pickle=False)
+        if str(z["key"]) == key:
+            rows = json.loads(str(z["rows"]))
+            frames = list(zip(z["idx"].tolist(), z["lmk"]))
+            print("progress 1/1 (Messung aus dem Cache)", flush=True)
+            return rows, frames, float(z["fps"]), int(z["n"])
+    cap = cv2.VideoCapture(str(path))
+    fps = cap.get(cv2.CAP_PROP_FPS) or 30
+    total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT)) or 1
+    step = max(1, int(round(fps / max_fps)))
+    frames, rows = [], []
+    with detector(video=True) as det:
+        i = 0
+        while True:
+            ok = cap.grab()
+            if not ok:
+                break
+            if i % step == 0:
+                ok, bgr = cap.retrieve()
+                if not ok:
+                    break
+                rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
+                lmk, mat = detect(det, rgb, int(i * 1000 / fps))
+                if lmk is not None:
+                    r = measure(lmk, mat, cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY))
+                    r.update(frame=i, t=i / fps)
+                    rows.append(r)
+                    frames.append((i, lmk))
+            if i % 100 == 0:
+                print(f"progress {i}/{total}", flush=True)
+            i += 1
+    if rows:
+        np.savez(cache, key=key, rows=json.dumps(rows), idx=np.array([f[0] for f in frames]),
+                 lmk=np.array([f[1] for f in frames], np.float32), fps=fps, n=i)
+    return rows, frames, fps, i
+
+
 def grid_cells(n):
     idx = [0, 3, 6] if n == 3 else list(range(7))
     return [(x, y) for y in idx for x in idx]
@@ -120,28 +167,16 @@ def main():
     ap.add_argument("--grid", type=int, choices=(3, 7), default=7)
     ap.add_argument("--max-yaw", type=float, default=24.0, help="max combined left/right angle (deg)")
     ap.add_argument("--max-pitch", type=float, default=16.0, help="max combined up/down angle (deg)")
+    ap.add_argument("--max-fps", type=float, default=30.0, help="measure at most this many frames per second")
+    ap.add_argument("--cache-dir", default="", help="where the per-video measurement is kept (default: --out)")
     ap.add_argument("--range-pct", type=float, default=3.0, help="percentile used as the measured edge")
     args = ap.parse_args()
 
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    cap = cv2.VideoCapture(args.driver)
-    fps = cap.get(cv2.CAP_PROP_FPS) or 30
-    frames, rows = [], []
-    with detector(video=True) as det:
-        i = 0
-        while True:
-            ok, bgr = cap.read()
-            if not ok:
-                break
-            rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
-            lmk, mat = detect(det, rgb, int(i * 1000 / fps))
-            if lmk is not None:
-                r = measure(lmk, mat, cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY))
-                r.update(frame=i, t=i / fps)
-                rows.append(r)
-                frames.append((i, lmk))
-            i += 1
+    cache_dir = Path(args.cache_dir) if args.cache_dir else out
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    rows, frames, fps, i = measure_video(args.driver, cache_dir, args.max_fps)
     if len(rows) < 20:
         raise SystemExit(f"Nur {len(rows)} Frames mit Gesicht gefunden. Ist es der richtige Clip?")
     print(f"{i} frames, face in {len(rows)}")

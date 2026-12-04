@@ -31,6 +31,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
+from driver7x7.editor_api import DriverAPI
+from driver7x7 import gpu
 from lookingportrait.export import write_pages
 from lookingportrait.paths import ROOT, WEB
 
@@ -56,18 +58,18 @@ class Job:
     state: Path | None = None  # the running job is noted here, so a restart of the server continues it
 
     @classmethod
-    def start(cls, name: str, args: list[str], work: Path, resumed: bool = False):
+    def start(cls, name: str, args: list[str], work: Path, resumed: bool = False, script: str = "generate.py"):
         with cls.lock:
             if cls.proc and cls.proc.poll() is None:
                 return False
-            cmd = [sys.executable, "-u", str(ROOT / "generate.py"), *args, "--work", str(work)]
+            cmd = [sys.executable, "-u", str(ROOT / script), *args, "--work", str(work)]
             cls.name = name
-            cls.log, cls.exit, cls.progress, cls.eta = ["$ generate.py " + " ".join(args)], None, 0.0, ""
+            cls.log, cls.exit, cls.progress, cls.eta = [f"$ {Path(script).name} " + " ".join(args)], None, 0.0, ""
             if resumed:
                 cls.log.append("(Server wurde neu gestartet: rechnet weiter, fertige Bilder bleiben.)")
             cls.proc = subprocess.Popen(cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
             if cls.state:
-                cls.state.write_text(json.dumps({"name": name, "args": args, "work": str(work)}))
+                cls.state.write_text(json.dumps({"name": name, "args": args, "work": str(work), "script": script}))
         threading.Thread(target=cls._read, daemon=True).start()
         threading.Thread(target=cls._beat, args=(cls.proc,), daemon=True).start()
         return True
@@ -96,7 +98,10 @@ class Job:
                 return
             try:
                 j = json.loads(cls.state.read_text())
-                cls.start(j["name"], j["args"], Path(j["work"]), resumed=True)
+                if j.get("script", "").endswith("job.py") and "gpu" in j["args"]:
+                    cls.state.unlink(missing_ok=True)  # a GPU job is not restarted: the pod was deleted
+                    return
+                cls.start(j["name"], j["args"], Path(j["work"]), resumed=True, script=j.get("script", "generate.py"))
             except (ValueError, KeyError, OSError):
                 cls.state.unlink(missing_ok=True)
         threading.Thread(target=run, daemon=True).start()
@@ -228,6 +233,7 @@ def machine() -> dict:
 
 def make_handler(data: Path, auth: Auth):
     dist, work, fotos = data / "dist", data / "work", data / "fotos"
+    driver = DriverAPI(data)
 
     class H(BaseHTTPRequestHandler):
         server_version = "looking-portrait-editor"
@@ -319,6 +325,8 @@ def make_handler(data: Path, auth: Auth):
             if path in ("/", "/editor", "/editor/"):
                 head = parse_qs(urlparse(self.path).query).get("head", [""])[0]
                 self.redirect("/web/editor.html" + ("?head=" + head if NAME.match(head) else ""))
+            elif driver.get(self, path):
+                pass
             elif path.startswith("/web/"):
                 self.file(WEB, path[5:])
             elif path.startswith("/dist/"):
@@ -373,6 +381,8 @@ def make_handler(data: Path, auth: Auth):
                 return self.new_head()
             if path == "/api/render/stop":
                 return self.json({"stopped": Job.stop()})
+            if driver.post(self, path, Job):
+                return
             name, what, d = self.route()
             if not d:
                 return self.send(404, "Kopf nicht gefunden")
@@ -440,6 +450,8 @@ def make_handler(data: Path, auth: Auth):
                 return self.send(403, "nur von dieser Seite")
             if not self.allowed():
                 return
+            if urlparse(self.path).path == "/api/driver/mask":
+                return driver.mask(self, "PUT")
             name, what, d = self.route()
             if not d or what != "mask":
                 return self.send(404, "")
@@ -458,6 +470,8 @@ def make_handler(data: Path, auth: Auth):
                 return self.send(403, "nur von dieser Seite")
             if not self.allowed():
                 return
+            if urlparse(self.path).path == "/api/driver/mask":
+                return driver.mask(self, "DELETE")
             name, what, d = self.route()
             if not d or what != "mask":
                 return self.send(404, "")
@@ -488,6 +502,7 @@ def main():
     auth = Auth(password, data / ".editor-secret")
     Job.state = data / ".render-job.json"
     Job.resume()
+    threading.Thread(target=gpu.sweep, daemon=True).start()  # delete GPU pods left over from a crash
     srv = ThreadingHTTPServer((a.host, a.port), make_handler(data, auth))
     url = f"http://localhost:{a.port}/"
     print(f"Editor: {url}  Daten: {data}  Passwort: {'ja' if auth.on else 'nein'}   (Ctrl+C zum Beenden)", flush=True)

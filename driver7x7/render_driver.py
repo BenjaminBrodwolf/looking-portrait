@@ -86,6 +86,7 @@ def main():
     ap.add_argument("--max-pitch", type=float, default=12.0, help="largest head nod up/down in degrees")
     ap.add_argument("--no-symmetric", dest="symmetric", action="store_false",
                     help="keep the driver's own range per side instead of stretching both sides to the limit")
+    ap.add_argument("--region", default="", help="PNG mask, white = may move, black = stays the photo")
     ap.add_argument("--only", default="", help="render only these cells, e.g. 0,3;6,6")
     ap.add_argument("--exp-mode", choices=("full", "eyes", "none"), default="full",
                     help="what to take from the clip's face: everything, only the eyes, or nothing (head only)")
@@ -97,7 +98,12 @@ def main():
     sel = json.loads((out / f"selection_{args.grid}.json").read_text())["selection"]
     ddir = out / f"driver_sel_{args.grid}"
     img = load_rgb(args.portrait)
-    r = Renderer(img, landmarks(img), device=args.device, detail=not args.no_detail)
+    region = None
+    if args.region:
+        region = cv2.imread(args.region, cv2.IMREAD_GRAYSCALE)
+        if region is None:
+            raise SystemExit(f"Bereich nicht lesbar: {args.region}")
+    r = Renderer(img, landmarks(img), device=args.device, detail=not args.no_detail, region=region)
     infos = [driver_info(r, cv2.cvtColor(cv2.imread(str(ddir / s["file"])), cv2.COLOR_BGR2RGB)) for s in sel]
     d0, R0 = infos[0]  # neutral (3,3) comes first
     # One gain per axis and side for the whole grid: neighbours keep their order, both edges
@@ -113,11 +119,11 @@ def main():
     dst = out / (args.dst or f"lp_{args.grid}")
     dst.mkdir(exist_ok=True)
     t0 = time.time()
-    for s, (di, Rd) in zip(sel, infos):
-        if only and (s["x"], s["y"]) not in only:
-            continue
+    todo = [(s, i) for s, i in zip(sel, infos) if not only or (s["x"], s["y"]) in only]
+    for k, (s, (di, Rd)) in enumerate(todo):
         frame = drive(r, di, Rd, d0, R0, exp_gain=args.exp_gain, gains=gains, exp_mode=args.exp_mode)
         cv2.imwrite(str(dst / f"x{s['x']}_y{s['y']}.png"), cv2.cvtColor(frame, cv2.COLOR_RGB2BGR))
+        print(f"progress {k + 1}/{len(todo)}", flush=True)
         print(f"({s['x']},{s['y']}) driver yaw {float(di['yaw']-d0['yaw']):+.1f}  pitch {float(di['pitch']-d0['pitch']):+.1f}")
     print(f"{len(sel)} Bilder in {time.time() - t0:.0f} s → {dst}")
 

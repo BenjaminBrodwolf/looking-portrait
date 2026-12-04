@@ -121,12 +121,14 @@ def main():
         check.append(row)
     (out / "check.json").write_text(json.dumps(check, indent=1))
 
-    frames = dict(version=1, cols=7, rows=7, neutral=[3, 3], width=W, height=H, alt=args.alt,
-                  frames=[dict(x=c[0], y=c[1], file=f"frames/x{c[0]}_y{c[1]}.webp") for c in cells])
+    # The 9-image preview becomes a 3x3 grid (0,3,6 -> 0,1,2), so the same player can show it.
+    q = 1 if args.grid == 7 else 3
+    n_ = 7 if args.grid == 7 else 3
+    frames = dict(version=1, cols=n_, rows=n_, neutral=[3 // q, 3 // q], width=W, height=H, alt=args.alt,
+                  frames=[dict(x=c[0] // q, y=c[1] // q, file=f"frames/x{c[0]}_y{c[1]}.webp") for c in cells])
     if args.test_note:
         frames.update(test=True, note=args.test_note)
-    if args.grid == 7:
-        (out / "frames.json").write_text(json.dumps(frames, indent=1, ensure_ascii=False))
+    (out / "frames.json").write_text(json.dumps(frames, indent=1, ensure_ascii=False))
 
     sheet(out / "contact_sheet.jpg", cells, small, check, sel, drv_dir, args)
     bad = [f"({r['x']},{r['y']})" for r in check if not r["ok"]]
