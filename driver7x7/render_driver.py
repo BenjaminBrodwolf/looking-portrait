@@ -87,6 +87,9 @@ def main():
     ap.add_argument("--no-symmetric", dest="symmetric", action="store_false",
                     help="keep the driver's own range per side instead of stretching both sides to the limit")
     ap.add_argument("--region", default="", help="PNG mask, white = may move, black = stays the photo")
+    ap.add_argument("--head", type=float, default=3.6,
+                    help="size of the area the AI moves, relative to the face (as generate.py --head). "
+                         "3.6 = whole head with hair and hat; 2.3 = face only (seams in the hair)")
     ap.add_argument("--only", default="", help="render only these cells, e.g. 0,3;6,6")
     ap.add_argument("--exp-mode", choices=("full", "eyes", "none"), default="full",
                     help="what to take from the clip's face: everything, only the eyes, or nothing (head only)")
@@ -103,7 +106,8 @@ def main():
         region = cv2.imread(args.region, cv2.IMREAD_GRAYSCALE)
         if region is None:
             raise SystemExit(f"Bereich nicht lesbar: {args.region}")
-    r = Renderer(img, landmarks(img), device=args.device, detail=not args.no_detail, region=region)
+    r = Renderer(img, landmarks(img), device=args.device, detail=not args.no_detail, region=region,
+                 crop_scale=args.head, crop_y=-0.125 - 0.12 * max(0.0, args.head - 2.3))  # same as generate.py
     infos = [driver_info(r, cv2.cvtColor(cv2.imread(str(ddir / s["file"])), cv2.COLOR_BGR2RGB)) for s in sel]
     d0, R0 = infos[0]  # neutral (3,3) comes first
     # One gain per axis and side for the whole grid: neighbours keep their order, both edges

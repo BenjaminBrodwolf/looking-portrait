@@ -58,6 +58,7 @@ def main():
     ap.add_argument("--exp-mode", choices=("eyes", "full", "none"), default="eyes")
     ap.add_argument("--max-yaw", type=float, default=14)
     ap.add_argument("--max-pitch", type=float, default=10)
+    ap.add_argument("--head", type=float, default=3.6, help="area the AI moves (3.6 = whole head with hair)")
     ap.add_argument("--mask", default="")
     ap.add_argument("--cache-dir", default="", help="per-video measurement cache")
     ap.add_argument("--device", choices=("cpu", "gpu"), default="cpu")
@@ -71,7 +72,7 @@ def main():
     work.mkdir(parents=True, exist_ok=True)
     out = Path(a.series_dir) / kind
     settings = {"photo": Path(a.photo).stem, "video": Path(a.video).stem, "grid": a.grid, "exp_mode": a.exp_mode,
-                "max_yaw": a.max_yaw, "max_pitch": a.max_pitch, "use_mask": bool(a.mask), "device": a.device}
+                "max_yaw": a.max_yaw, "max_pitch": a.max_pitch, "head": a.head, "use_mask": bool(a.mask), "device": a.device}
     say(f"Serie «{Path(a.series_dir).name}»: {'Vorschau, 9 Bilder' if a.grid == 3 else 'alle 49 Bilder'}, "
         f"{'GPU bei RunPod' if a.device == 'gpu' else 'Server-CPU'}")
 
@@ -80,7 +81,7 @@ def main():
                                     "--grid", str(a.grid)] + (["--cache-dir", a.cache_dir] if a.cache_dir else []))
 
     # 2. move the photo
-    rargs = ["--exp-mode", a.exp_mode, "--max-yaw", str(a.max_yaw), "--max-pitch", str(a.max_pitch)]
+    rargs = ["--exp-mode", a.exp_mode, "--max-yaw", str(a.max_yaw), "--max-pitch", str(a.max_pitch), "--head", str(a.head)]
     if a.mask:
         rargs += ["--region", a.mask]
     frames = work / f"lp_{a.grid}"

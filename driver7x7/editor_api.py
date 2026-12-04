@@ -220,7 +220,8 @@ class DriverAPI:
             args = ["--photo", str(ph), "--video", str(vi), "--series-dir", str(self.series / series),
                     "--cache-dir", str(self.work / "driver-video" / video), "--grid", str(grid),
                     "--exp-mode", "full" if b.get("exp_mode") == "full" else "eyes",
-                    "--max-yaw", num("max_yaw", 14, 4, 30), "--max-pitch", num("max_pitch", 10, 3, 20), "--device", device]
+                    "--max-yaw", num("max_yaw", 14, 4, 30), "--max-pitch", num("max_pitch", 10, 3, 20),
+                    "--head", num("head", 3.6, 2.0, 4.5), "--device", device]
             if b.get("use_mask"):
                 m = self.fotos / f"{photo}-mask7x7.png"
                 if not m.exists():
