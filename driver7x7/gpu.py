@@ -148,8 +148,9 @@ def render(job_dir: Path, grid: int, photo: Path, args: list[str], dst: Path, pr
                 if " progress " in line or line.split(" ", 1)[-1].startswith("progress "):
                     try:
                         a, b = line.rsplit("progress ", 1)[1].split()[0].split("/")
-                        seen = max(seen, int(a))
-                        progress(int(a) / int(b), "GPU rechnet")
+                        if int(a) > seen:
+                            seen = int(a)
+                            progress(int(a) / int(b), "GPU rechnet")
                     except ValueError:
                         pass
             if h["state"] == "done":
