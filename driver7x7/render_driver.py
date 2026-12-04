@@ -46,8 +46,11 @@ def driver_info(r, crop_rgb):
     return info, get_rotation_matrix(info["pitch"], info["yaw"], info["roll"])
 
 
+EYE_KP = [11, 13, 15, 16]  # LivePortrait keypoints for eyeballs and lids
+
+
 @torch.no_grad()
-def drive(r, d_info, R_d, d0_info, R_d0, exp_gain=1.0, gains=None):
+def drive(r, d_info, R_d, d0_info, R_d0, exp_gain=1.0, gains=None, exp_mode="full"):
     """gains: {axis: (gain for negative angles, gain for positive angles)}"""
     s = r.info
     R_rel = R_d @ R_d0.permute(0, 2, 1)
@@ -58,7 +61,14 @@ def drive(r, d_info, R_d, d0_info, R_d0, exp_gain=1.0, gains=None):
             a.append(v * gains[k][int(float(v) > 0)])
         R_rel = get_rotation_matrix(a[0], a[1], a[2])
     R_new = R_rel @ r.R_s
-    exp = s["exp"] + exp_gain * (d_info["exp"] - d0_info["exp"])
+    delta = d_info["exp"] - d0_info["exp"]
+    if exp_mode == "eyes":  # take only the eyes from the clip: mouth, cheeks, brows stay the photo's
+        keep = torch.zeros_like(delta)
+        keep[:, EYE_KP] = 1
+        delta = delta * keep
+    elif exp_mode == "none":
+        delta = delta * 0
+    exp = s["exp"] + exp_gain * delta
     x_d = s["scale"] * (s["kp"] @ R_new + exp) + s["t"]
     out = r._decode(x_d)
     return r._limit(r._add_detail(out) if r.detail else out)
@@ -77,6 +87,9 @@ def main():
     ap.add_argument("--no-symmetric", dest="symmetric", action="store_false",
                     help="keep the driver's own range per side instead of stretching both sides to the limit")
     ap.add_argument("--only", default="", help="render only these cells, e.g. 0,3;6,6")
+    ap.add_argument("--exp-mode", choices=("full", "eyes", "none"), default="full",
+                    help="what to take from the clip's face: everything, only the eyes, or nothing (head only)")
+    ap.add_argument("--dst", default="", help="output folder name (default lp_<grid>)")
     ap.add_argument("--exp-gain", type=float, default=1.0, help="strength of the driver's eye/face expression")
     args = ap.parse_args()
 
@@ -97,13 +110,13 @@ def main():
     gains["roll"] = (min(min(gains["yaw"]), min(gains["pitch"]), 1.0),) * 2
     print("head turn gains:", {k: tuple(round(g, 2) for g in v) for k, v in gains.items()})
     only = {tuple(map(int, c.split(","))) for c in args.only.split(";") if c}
-    dst = out / f"lp_{args.grid}"
+    dst = out / (args.dst or f"lp_{args.grid}")
     dst.mkdir(exist_ok=True)
     t0 = time.time()
     for s, (di, Rd) in zip(sel, infos):
         if only and (s["x"], s["y"]) not in only:
             continue
-        frame = drive(r, di, Rd, d0, R0, exp_gain=args.exp_gain, gains=gains)
+        frame = drive(r, di, Rd, d0, R0, exp_gain=args.exp_gain, gains=gains, exp_mode=args.exp_mode)
         cv2.imwrite(str(dst / f"x{s['x']}_y{s['y']}.png"), cv2.cvtColor(frame, cv2.COLOR_RGB2BGR))
         print(f"({s['x']},{s['y']}) driver yaw {float(di['yaw']-d0['yaw']):+.1f}  pitch {float(di['pitch']-d0['pitch']):+.1f}")
     print(f"{len(sel)} Bilder in {time.time() - t0:.0f} s → {dst}")
