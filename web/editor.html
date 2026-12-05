@@ -69,6 +69,22 @@ details.card[open]>summary::after{content:"–"}
 .warn{background:var(--warn-bg);color:var(--warn-ink);border-radius:10px;padding:.7rem .9rem;font-size:.9rem;margin:0 0 .8rem}
 .warn strong{display:block;margin-bottom:.15rem}
 pre.code{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:.6rem;font-size:.78rem;white-space:pre-wrap;word-break:break-all;max-height:180px;overflow:auto;margin:.5rem 0}
+.mstate{border-radius:10px;padding:.6rem .8rem;font-size:.92rem;margin:.6rem 0;background:var(--stage);border-left:4px solid var(--muted)}
+.mstate.dirty{background:var(--warn-bg);color:var(--warn-ink);border-left-color:var(--warn-ink)}
+.mstate.own{border-left-color:var(--ok)}
+.seg i{display:inline-block;width:.8em;height:.8em;border-radius:3px;margin-right:.35em;vertical-align:-.05em}
+.step{font-size:.95rem;margin:1.1rem 0 .45rem;display:flex;align-items:center;gap:.5rem}
+.step b{display:inline-grid;place-items:center;width:1.5em;height:1.5em;border-radius:50%;background:var(--accent);color:var(--accent-ink);font-size:.8rem}
+.step .opt{color:var(--muted);font-weight:400;font-size:.85rem}
+.choices{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.choice{text-align:left;border:1px solid var(--line);background:var(--panel);color:inherit;border-radius:10px;padding:.5rem .65rem;cursor:pointer;display:grid;gap:.1rem}
+.choice small{color:var(--muted);font-size:.78rem}
+.choice[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent) inset}
+.seg{display:flex;gap:0;margin:.2rem 0 .6rem;border:1px solid var(--line);border-radius:10px;overflow:hidden;width:max-content}
+.seg button{border:0;background:var(--panel);color:inherit;padding:.45rem .9rem;cursor:pointer;font-size:.9rem}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
+.seg .undo{color:var(--muted)}
 .tools{display:flex;flex-wrap:wrap;gap:6px;margin:.4rem 0 .6rem}
 .tools .btn[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:transparent}
 .maskwrap{position:relative;border-radius:0 0 12px 12px;background:var(--stage);padding:16px;touch-action:none}
@@ -213,25 +229,29 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
     <!-- region + render controls -->
     <div id="regionPanel" class="hidden">
       <div class="card"><div class="body" style="padding-top:1rem">
-        <div class="warn"><strong>Wichtig: Der Bereich gilt erst nach neuem Rechnen.</strong>
-          Die Vorschau links zeigt noch das alte Rechnen. Male den Bereich, speichere, dann «Neu rechnen».</div>
-        <div class="tools" role="group" aria-label="Pinsel">
-          <button class="btn small" id="toolAdd" aria-pressed="true">＋ Bewegen</button>
-          <button class="btn small" id="toolErase" aria-pressed="false">－ Still</button>
-          <button class="btn small" id="undo">Zurück</button>
+        <p class="hint" style="margin-top:0">Hier legst du fest, <strong>welcher Teil vom Bild sich bewegen darf</strong>. Der Rest bleibt genau wie im Foto. Meistens reicht «KI entscheidet».</p>
+        <div class="mstate" id="maskState" role="status"></div>
+        <h3 class="step"><b>1</b> Womit starten?</h3>
+        <div class="choices" role="group" aria-label="Start">
+          <button class="choice" id="noMask"><strong>KI entscheidet</strong><small>Keine eigene Auswahl. Empfohlen.</small></button>
+          <button class="choice" id="fromHeat"><strong>Wie beim letzten Rechnen</strong><small>Nimmt den roten Bereich als Start.</small></button>
+          <button class="choice" id="fillAll"><strong>Alles bewegt sich</strong><small>Dann mit «Still» Teile wegmalen.</small></button>
+          <button class="choice" id="clearMask"><strong>Nichts bewegt sich</strong><small>Dann mit «Bewegen» den Kopf anmalen.</small></button>
         </div>
-        <p class="hint" style="margin-top:0">«＋ Bewegen» malt grün: dieser Teil darf sich bewegen. «－ Still» malt dunkel: dieser Teil bleibt genau wie im Foto. «Zurück» nimmt den letzten Strich weg (auch Ctrl+Z). Taste x wechselt zwischen den beiden.</p>
-        <div class="row"><label for="brush">Pinsel</label><output id="brushOut"></output><input id="brush" type="range" min="10" max="400" value="120"><small>Grösse vom Pinsel in Bildschirm-Pixeln. Tasten [ und ] machen ihn kleiner und grösser.</small></div>
-        <div class="row"><label for="hard">Kante</label><output id="hardOut"></output><input id="hard" type="range" min="0" max="0.95" step="0.05" value="0.35"><small>Wie hart der Rand vom Pinsel ist. Weich (wenig %) = Bewegung läuft sanft aus, ohne sichtbare Naht. Lieber weich lassen.</small></div>
-        <div class="row check"><input type="checkbox" id="showHeat" checked><label for="showHeat">Zeigen, was sich jetzt bewegt (rot)</label><small style="grid-column:1/-1;color:var(--muted);font-size:.8rem">Rot = dort sind die gerechneten Bilder anders als das Foto. So siehst du, was die KI beim letzten Rechnen bewegt hat.</small></div>
-        <div class="tools">
-          <button class="btn small" id="fromHeat">Von «bewegt sich jetzt» übernehmen</button>
-          <button class="btn small" id="fillAll">Alles</button>
-          <button class="btn small" id="clearMask">Leeren</button>
-          <button class="btn small" id="noMask">Keine Maske (KI entscheidet)</button>
+
+        <h3 class="step"><b>2</b> Im Bild links nachmalen <span class="opt">(wenn nötig)</span></h3>
+        <div class="seg" role="group" aria-label="Pinsel">
+          <button id="toolAdd" aria-pressed="true"><i style="background:#3cc878"></i>Bewegen</button>
+          <button id="toolErase" aria-pressed="false"><i style="background:#555"></i>Still</button>
+          <button id="undo" class="undo" title="Ctrl+Z">↶ Zurück</button>
         </div>
-        <p class="hint">«Von bewegt sich jetzt übernehmen» = Startpunkt aus dem roten Bereich, dann nachbessern. «Alles» = ganzes Bild darf sich bewegen. «Leeren» = alles still, dann den Kopf anmalen. «Keine Maske» = die KI entscheidet wieder selbst.</p>
-        <p class="hint" id="maskState"></p>
+        <div class="row"><label for="brush">Pinsel-Grösse</label><output id="brushOut"></output><input id="brush" type="range" min="10" max="400" value="120"><small>Tasten [ und ] = kleiner / grösser. Taste x = Bewegen ↔ Still.</small></div>
+        <div class="row"><label for="hard">Rand vom Pinsel</label><output id="hardOut"></output><input id="hard" type="range" min="0" max="0.95" step="0.05" value="0.35"><small>Links = weich (empfohlen, keine Naht). Rechts = hart.</small></div>
+        <div class="row check"><input type="checkbox" id="showHeat" checked><label for="showHeat">Rot zeigen (was sich beim letzten Rechnen bewegt hat)</label></div>
+
+        <h3 class="step"><b>3</b> Speichern und neu rechnen</h3>
+        <p class="hint" style="margin-top:0">Der Bereich wirkt erst nach dem neuen Rechnen. Die Vorschau zeigt bis dann das alte Ergebnis.</p>
+        <div class="tools"><button class="btn primary small" id="maskGo">Speichern und neu rechnen</button></div>
       </div></div>
 
       <details class="card" open>
@@ -537,6 +557,7 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
     const view = $("#maskView"), vctx = view.getContext("2d");
     let W = 0, H = 0, photo = null, heat = null, mask = null, mctx = null, has = false, undo = [];
     let tool = "add", hover = null, painting = false, last = null;
+    let mode = "";  // which start button was used last (highlighted)
     const ui = { brush: $("#brush"), hard: $("#hard") };
     const showOut = () => { $("#brushOut").textContent = ui.brush.value + " px"; $("#hardOut").textContent = Math.round(ui.hard.value * 100) + " %"; };
     ui.brush.oninput = ui.hard.oninput = () => { showOut(); draw(); };
@@ -549,7 +570,7 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
       [W, H] = m.ratio;
       mask = document.createElement("canvas"); mask.width = W; mask.height = H;
       mctx = mask.getContext("2d", { willReadFrequently: true });
-      undo = []; has = false; heat = null; photo = null;
+      undo = []; has = false; mode = ""; heat = null; photo = null;
       view.width = W; view.height = H;
       state("Lädt …");
       const sprite = await img(head.url(m.sprite));
@@ -647,6 +668,7 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
       view.setPointerCapture(e.pointerId);
       snapshot();
       if (!has) { mctx.clearRect(0, 0, W, H); has = true; }
+      if (!mode) mode = "paint";
       painting = true; last = pos(e); dab(last.x, last.y); changed();
     });
     view.addEventListener("pointermove", (e) => {
@@ -691,19 +713,30 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
     }
 
     function state(t) {
-      $("#maskState").textContent = t || (has
-        ? (maskDirty ? "Maske geändert. Speichern, dann neu rechnen." : "Eigene Maske aktiv. Ausserhalb der Maske bleibt das Foto ganz still.")
-        : "Keine Maske: die KI entscheidet selbst, was sich bewegt (rot). Zum Ändern einfach malen.");
+      const el = $("#maskState");
+      el.className = "mstate" + (t ? "" : maskDirty ? " dirty" : has ? " own" : "");
+      el.textContent = t || (!has
+        ? "Jetzt: Die KI entscheidet selbst, was sich bewegt." + (maskDirty ? " Noch nicht gespeichert." : "")
+        : maskDirty
+          ? "Jetzt: Eigene Auswahl, noch nicht gespeichert. Schritt 3 nicht vergessen."
+          : "Jetzt: Eigene Auswahl ist aktiv. Nur das Grüne bewegt sich.");
+      const cur = !has ? "noMask" : mode;
+      for (const id of ["noMask", "fromHeat", "fillAll", "clearMask"]) $("#" + id).setAttribute("aria-pressed", String(id === cur));
     }
 
     const setTool = (t) => { tool = t; $("#toolAdd").setAttribute("aria-pressed", String(t === "add")); $("#toolErase").setAttribute("aria-pressed", String(t === "erase")); };
     $("#toolAdd").onclick = () => setTool("add");
     $("#toolErase").onclick = () => setTool("erase");
     $("#undo").onclick = () => { const u = undo.pop(); if (u) { mctx.putImageData(u.d, 0, 0); has = u.has; changed(); } };
-    $("#fromHeat").onclick = () => heat && fromHeat();
-    $("#fillAll").onclick = () => { snapshot(); mctx.fillStyle = "#fff"; mctx.fillRect(0, 0, W, H); has = true; changed(); };
-    $("#clearMask").onclick = () => { snapshot(); mctx.clearRect(0, 0, W, H); has = true; changed(); };
-    $("#noMask").onclick = () => { snapshot(); mctx.clearRect(0, 0, W, H); has = false; changed(); };
+    $("#fromHeat").onclick = () => { if (heat) { mode = "fromHeat"; fromHeat(); } };
+    $("#fillAll").onclick = () => { mode = "fillAll"; snapshot(); mctx.fillStyle = "#fff"; mctx.fillRect(0, 0, W, H); has = true; changed(); setTool("erase"); };
+    $("#clearMask").onclick = () => { mode = "clearMask"; snapshot(); mctx.clearRect(0, 0, W, H); has = true; changed(); setTool("add"); };
+    $("#noMask").onclick = () => { mode = ""; snapshot(); mctx.clearRect(0, 0, W, H); has = false; changed(); };
+    $("#maskGo").onclick = () => {
+      const full = $("#renderFull");
+      if (full && !$("#renderServer").classList.contains("hidden") && !full.disabled) full.click();
+      else $("#saveBtn").click();
+    };
     $("#showHeat").onchange = draw;
     addEventListener("keydown", (e) => {
       if ($("#tab-region").classList.contains("hidden") || e.target.closest("input,select,textarea")) return;
