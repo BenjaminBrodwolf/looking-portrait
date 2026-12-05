@@ -42,7 +42,11 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:16px;padding:16p
 .tabs button{border:0;background:none;padding:.45rem .9rem;border-radius:8px;cursor:pointer;color:var(--muted);font-weight:600}
 .tabs button[aria-selected="true"]{background:var(--bg);color:var(--ink)}
 .stage{position:relative;background:var(--stage);border-radius:0 0 12px 12px;padding:16px;min-height:320px}
-.stage looking-portrait{width:100%;border-radius:8px}
+.stage looking-portrait{width:100%;border-radius:8px;margin-inline:auto}
+.viewbar{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;padding:8px 16px;border-bottom:1px solid var(--line);font-size:.9rem}
+.viewbar .btn[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:transparent}
+.viewbar input[type=range]{width:160px;accent-color:var(--accent)}
+.viewbar output{font-variant-numeric:tabular-nums;color:var(--muted);min-width:3.5em}
 .stage .try{position:absolute;left:28px;bottom:28px;display:flex;gap:8px;flex-wrap:wrap}
 .cta{background:var(--accent);color:var(--accent-ink);border:0;border-radius:999px;padding:.7em 1.3em;font-weight:650;cursor:pointer;box-shadow:var(--shadow)}
 .hint{color:var(--muted);font-size:.88rem;margin:.4rem 0 0}
@@ -68,7 +72,7 @@ pre.code{background:var(--bg);border:1px solid var(--line);border-radius:8px;pad
 .tools{display:flex;flex-wrap:wrap;gap:6px;margin:.4rem 0 .6rem}
 .tools .btn[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:transparent}
 .maskwrap{position:relative;border-radius:0 0 12px 12px;background:var(--stage);padding:16px;touch-action:none}
-#maskView{width:100%;display:block;border-radius:8px;cursor:none;touch-action:none}
+#maskView{width:100%;display:block;margin-inline:auto;border-radius:8px;cursor:none;touch-action:none}
 .legend{display:flex;gap:14px;flex-wrap:wrap;font-size:.85rem;color:var(--muted);margin-top:.5rem}
 .legend i{display:inline-block;width:.9em;height:.9em;border-radius:3px;vertical-align:-.1em;margin-right:.35em}
 .log{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:.5rem;font:12px/1.35 ui-monospace,Menlo,monospace;max-height:160px;overflow:auto;white-space:pre-wrap;margin-top:.5rem}
@@ -131,6 +135,15 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
     <div class="tabs" role="tablist">
       <button role="tab" aria-selected="true" data-tab="feel">Vorschau &amp; Gefühl</button>
       <button role="tab" aria-selected="false" data-tab="region">Bereich (was sich bewegt)</button>
+    </div>
+    <div class="viewbar" id="viewbar">
+      <span class="hint" style="margin:0">Ansicht</span>
+      <button class="btn small" id="zoomFit" aria-pressed="true" title="Das ganze Bild passt auf den Bildschirm">Ganzes Bild</button>
+      <button class="btn small" id="zoomOut" aria-label="Kleiner">−</button>
+      <input type="range" id="zoom" min="15" max="100" step="5" value="100" aria-label="Grösse der Ansicht">
+      <button class="btn small" id="zoomIn" aria-label="Grösser">+</button>
+      <output id="zoomVal"></output>
+      <button class="btn small" id="zoomFull" title="So breit wie möglich (wie früher)">Volle Breite</button>
     </div>
 
     <div id="tab-feel">
@@ -465,7 +478,47 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
     setStatus(m.player ? "Gespeichert" : "Noch nie eingestellt: ruhige Standardwerte", m.player ? "ok" : "");
     document.title = "Portrait-Editor – " + m.name;
     region.load();
+    zoomView.apply();
   }
+
+  // ---------- view size (zoom) ----------
+  // Only changes how big the picture is shown here in the editor. Nothing is saved to the head.
+  // "fit" = the whole picture fits on the screen; a number = percent of the full width.
+  const zoomView = (() => {
+    let mode = localStorage.getItem("lp-editor-zoom") || "fit";
+    const ui = { range: $("#zoom"), out: $("#zoomVal"), fit: $("#zoomFit") };
+    const aspect = () => {   // width / height of the picture
+      const m = head && head.manifest;
+      if (!m) return 1;
+      return m.poster && m.ratio ? m.ratio[0] / m.ratio[1] : 1;
+    };
+    function apply() {
+      const card = $("#tab-feel").closest("section");
+      const full = Math.max(100, card.clientWidth - 32);           // width inside the stage padding
+      const top = $("#viewbar").getBoundingClientRect().bottom + scrollY;
+      const availH = Math.max(200, innerHeight - top - 16 - 32 - 8); // stage padding + a little air
+      const fitW = Math.min(full, availH * aspect());
+      let w;
+      if (mode === "fit") { w = fitW; ui.range.value = Math.round(fitW / full * 100); }
+      else { w = full * Math.min(100, Math.max(15, +mode)) / 100; ui.range.value = mode; }
+      ui.out.textContent = Math.round(w / full * 100) + " %";
+      ui.fit.setAttribute("aria-pressed", String(mode === "fit"));
+      const px = Math.round(w) + "px";
+      if (el) el.style.width = px;
+      const mv = $("#maskView");
+      // the region canvas has the same size, so painting matches the preview
+      mv.style.width = Math.round(Math.min(full, mode === "fit" ? availH * (mv.width / mv.height || 1) : w)) + "px";
+      if (!$("#tab-region").classList.contains("hidden")) region.draw();
+    }
+    function set(m) { mode = String(m); localStorage.setItem("lp-editor-zoom", mode); apply(); }
+    ui.fit.onclick = () => set("fit");
+    $("#zoomFull").onclick = () => set(100);
+    ui.range.oninput = () => set(ui.range.value);
+    $("#zoomOut").onclick = () => set(Math.max(15, +ui.range.value - 10));
+    $("#zoomIn").onclick = () => set(Math.min(100, +ui.range.value + 10));
+    addEventListener("resize", () => apply());
+    return { apply };
+  })();
 
   // ---------- tabs ----------
   document.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => {
@@ -473,6 +526,7 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
     const r = b.dataset.tab === "region";
     $("#tab-feel").classList.toggle("hidden", r); $("#feelPanel").classList.toggle("hidden", r);
     $("#tab-region").classList.toggle("hidden", !r); $("#regionPanel").classList.toggle("hidden", !r);
+    zoomView.apply();
     if (r) region.draw();
   }));
 
