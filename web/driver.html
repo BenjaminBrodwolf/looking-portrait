@@ -369,7 +369,7 @@ video.out { width: 100%; max-width: 760px; border-radius: 10px; background: #000
   function setRadio(n, v) { const e = document.querySelector(`input[name=${n}][value=${v}]`); if (e && !e.disabled) e.checked = true; }
   const mode = () => radio("mode") || "video";
   // rough time per picture in seconds, measured: server CPU with / without the detail step; GPU after ~3 min start
-  const SEC = { cpu: [5.5, 1.8], mps: [1.5, 0.5], cuda: [0.5, 0.2] };
+  const SEC = { cpu: [5.5, 1.8], mps: [1.5, 0.5], cuda: [1.0, 0.5] };
   function syncOut() {
     $("#yawOut").textContent = $("#yaw").value + "°"; $("#pitchOut").textContent = $("#pitch").value + "°"; $("#headOut").textContent = $("#head").value;
     $("#vStartOut").textContent = $("#vStart").value + " s"; $("#vLenOut").textContent = $("#vLen").value + " s";
