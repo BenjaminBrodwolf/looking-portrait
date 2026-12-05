@@ -134,8 +134,11 @@ def render(a):
         region = cv2.imread(a.region, cv2.IMREAD_GRAYSCALE)
         if region is None:
             raise SystemExit(f"Bereich nicht lesbar: {a.region}")
+    # crop_y: where the moved square sits. The mouse editor pushes it far up for hats and hair
+    # (-0.125 - 0.12 * (head - 2.3)); with head 3.6 its lower edge then cuts through the mouth, so
+    # mouth and chin stayed still below a line. A video needs the whole face incl. chin inside.
     r = Renderer(img, landmarks(img), device=a.device, detail=not a.no_detail, region=region,
-                 crop_scale=a.head, crop_y=-0.125 - 0.12 * max(0.0, a.head - 2.3))
+                 crop_scale=a.head, crop_y=a.crop_y, region_motion=True)
     n = len(files)
     with torch.no_grad():
         ang, exp = [], []
@@ -196,6 +199,8 @@ def main():
     ap.add_argument("--device", default="auto")
     ap.add_argument("--no-detail", action="store_true", help="skip the sharp-photo detail step (about 3x faster, softer)")
     ap.add_argument("--head", type=float, default=3.6, help="size of the area the AI moves (3.6 = whole head with hair)")
+    ap.add_argument("--crop-y", type=float, default=-0.125,
+                    help="shift of the moved area: smaller = higher. -0.125 keeps mouth and chin inside")
     ap.add_argument("--region", default="", help="PNG mask, white = may move, black = stays the photo")
     ap.add_argument("--exp-mode", choices=("full", "eyes", "none"), default="full",
                     help="full = mimic of the whole face; eyes = only eyes and lids; none = head pose only")
