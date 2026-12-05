@@ -119,6 +119,9 @@ details>summary{cursor:pointer;color:var(--muted);font-size:.9rem;margin-top:.6r
     <input type="range" id="yaw" min="8" max="24" step="1" value="14"></div>
   <div class="row"><label for="pitch">Kopf nickt bis</label><output id="pitchOut"></output>
     <input type="range" id="pitch" min="6" max="16" step="1" value="10"></div>
+  <div class="row"><label for="head">Bewegter Bereich (Kopf-Grösse)</label><output id="headOut"></output>
+    <input type="range" id="head" min="2.3" max="4.5" step="0.1" value="3.6"></div>
+  <p class="hint">3.6 = ganzer Kopf mit Haaren und Mütze (wie im Editor). Kleiner = nur das Gesicht bewegt sich, dann gibt es Schnitte in den Haaren.</p>
   <p class="hint">Mehr Drehung = mehr Bewegung, aber die Mütze/Haare verbiegen sich eher.</p>
 </section>
 
@@ -335,16 +338,17 @@ details>summary{cursor:pointer;color:var(--muted);font-size:.9rem;margin-top:.6r
   // ---------- settings ----------
   const radio = (n) => document.querySelector(`input[name=${n}]:checked`)?.value;
   function setRadio(n, v) { const e = document.querySelector(`input[name=${n}][value=${v}]`); if (e && !e.disabled) e.checked = true; }
-  function syncOut() { $("#yawOut").textContent = $("#yaw").value + "°"; $("#pitchOut").textContent = $("#pitch").value + "°"; }
-  $("#yaw").oninput = $("#pitch").oninput = syncOut;
+  function syncOut() { $("#yawOut").textContent = $("#yaw").value + "°"; $("#pitchOut").textContent = $("#pitch").value + "°"; $("#headOut").textContent = $("#head").value; }
+  $("#yaw").oninput = $("#pitch").oninput = $("#head").oninput = syncOut;
   function settings() {
-    return { exp_mode: radio("exp"), max_yaw: +$("#yaw").value, max_pitch: +$("#pitch").value, use_mask: $("#useMask").checked, device: radio("dev") };
+    return { exp_mode: radio("exp"), max_yaw: +$("#yaw").value, max_pitch: +$("#pitch").value, head: +$("#head").value, use_mask: $("#useMask").checked, device: radio("dev") };
   }
   function applySettings(s) {
     if (!s) return;
     if (s.exp_mode) setRadio("exp", s.exp_mode);
     if (s.max_yaw != null) $("#yaw").value = s.max_yaw;
     if (s.max_pitch != null) $("#pitch").value = s.max_pitch;
+    if (s.head != null) $("#head").value = s.head;
     if (s.device) setRadio("dev", s.device);
     if (s.use_mask != null) { $("#useMask").checked = !!s.use_mask; $("#useMask").onchange(); }
     syncOut();
