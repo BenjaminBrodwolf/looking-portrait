@@ -29,8 +29,13 @@ def pick_device(name: str) -> str:
 
 class Renderer:
     def __init__(self, img_rgb: np.ndarray, lmk: np.ndarray, device: str = "auto", detail: bool = True, crop_scale: float = 2.3, crop_y: float = -0.125,
-                 region: np.ndarray | None = None, clean_eyes: bool = True):
-        """region: optional map (H x W, 0..1) the user painted: 1 = may move, 0 = stays the photo."""
+                 region: np.ndarray | None = None, clean_eyes: bool = True, region_motion: bool = False):
+        """
+        region: optional map (H x W, 0..1) the user painted: 1 = may move, 0 = stays the photo.
+        region_motion: use the region on the motion, not on the pixels (video mode). Closed outlines
+        are filled, the edge is soft, and the photo bends smoothly into the still part instead of
+        showing the moved and the unmoved face on top of each other.
+        """
         device = pick_device(device)
         cfg = InferenceConfig(
             flag_force_cpu=(device == "cpu"),
@@ -66,6 +71,9 @@ class Renderer:
             self.region = np.clip(r / 255.0 if r.max() > 1.0 else r, 0, 1)
         self.eye_ratio = eye_open_ratio(lmk)  # (1, 2): how open each eye is in the photo
         self._setup_area()
+        self.region_motion = region_motion and self.region is not None
+        if self.region_motion:
+            self.region = self._soft_region(self.region)
         self._box = self.patch_box()
         self._flow = cv2.DISOpticalFlow_create(cv2.DISOPTICAL_FLOW_PRESET_MEDIUM)
         self.base = None
@@ -96,6 +104,17 @@ class Renderer:
         sl = (slice(y0, y1), slice(x0, x1))
         self._core = cv2.GaussianBlur(core.astype(np.float32), (0, 0), 0.015 * self.side)[sl]
         self._fall = fall[sl]
+
+    def _soft_region(self, r):
+        """Fill what a painted outline closes in, then give the region a soft edge."""
+        hard = (r > 0.5).astype(np.uint8)
+        H, W = hard.shape
+        pad = np.pad(1 - hard, 1, constant_values=1)  # flood from the border through all unpainted parts
+        cv2.floodFill(pad, np.zeros((H + 4, W + 4), np.uint8), (0, 0), 2)
+        hole = (pad[1:-1, 1:-1] == 1)  # unpainted, but not reachable from the border: enclosed
+        r = np.maximum(r, hole.astype(np.float32))
+        sig = max(2.0, 0.03 * self.side)
+        return np.clip(cv2.GaussianBlur(r.astype(np.float32), (0, 0), sig), 0, 1)
 
     def _square(self, crop_out):
         """The model output in the whole square it covers (no soft mask), on the photo."""
@@ -129,8 +148,8 @@ class Renderer:
 
     def _limit(self, frame: np.ndarray) -> np.ndarray:
         """Keep the photo where the user's region says "stay still"; soft in between."""
-        if self.region is None:
-            return frame
+        if self.region is None or (self.region_motion and self.detail):
+            return frame  # with region_motion the detail step already kept the photo outside the region
         r = self.region[..., None]
         return np.clip(r * frame.astype(np.float32) + (1 - r) * self.img.astype(np.float32), 0, 255).astype(np.uint8)
 
@@ -249,6 +268,12 @@ class Renderer:
         # (dark spots). There the model output wins.
         if self.clean_eyes:
             inside = self._clean_eyes(out, inside, P, (x, y, w, h))
+        if self.region_motion:  # outside the region the motion fades to zero: one continuous picture
+            rr = self.region[sl]
+            flow = flow * rr[..., None]
+            c = c * rr
+            mx, my = gx + flow[..., 0], gy + flow[..., 1]
+            moved = cv2.remap(S, mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
         k = c[..., None]
         res = self.img.copy()
         res[sl] = np.clip(k * inside + (1 - k) * moved, 0, 255).astype(np.uint8)
