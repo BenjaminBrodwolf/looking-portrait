@@ -35,6 +35,8 @@
  *   reach    how far the mouse must go for the full turn (share of the screen)      default 0.6
  *   range    share of the rendered turn that is used, 0.2 … 1                        default 0.85
  *   idle     seconds without mouse movement, then back to the middle (or look-at)    default 4
+ *   breathe  a very small, slow movement of the head while nothing else happens,       default 0
+ *            so the face does not freeze: 0 = off … 1 = clear
  *   look-at  CSS selector: where to look when the mouse is idle or away              optional
  *   flow     motion sprite (made by the generator): with it, every in-between pose  optional
  *            is computed live in WebGL by moving the 4 nearest frames along their
@@ -68,7 +70,7 @@
 
   // calm defaults; every value can be changed per portrait with an attribute or in manifest.json ("player")
   const DEFAULTS = {
-    ease: 0.05, damping: 1, smooth: 0.6, reach: 0.6, range: 0.85, idle: 4, morph: "fade", "fade-ms": 220,
+    ease: 0.05, damping: 1, smooth: 0.6, reach: 0.6, range: 0.85, idle: 4, breathe: 0, morph: "fade", "fade-ms": 220,
     "blink-every": "3.5 8", "blink-ms": 280, "blink-double": 0.1,
     "smile-on": "hover", "smile-max": 1, "smile-in": 450, "smile-out": 640,
   };
@@ -363,7 +365,7 @@
   }
 
   class LookingPortrait extends HTMLElement {
-    static observedAttributes = ["manifest", "src", "grid", "alt", "poster", "ratio", "patch", "blink", "smile", "flow", "smile-flow", "lids", "morph", "blink-every"];
+    static observedAttributes = ["manifest", "src", "grid", "alt", "poster", "ratio", "patch", "blink", "smile", "flow", "smile-flow", "lids", "morph", "blink-every", "breathe"];
 
     constructor() {
       super();
@@ -464,6 +466,7 @@
       else if (name === "ratio" || name === "patch" || name === "poster") this.layout();
       else if (name === "blink" || name === "smile" || name === "flow" || name === "smile-flow") { if (this.img) this.loadExtra(name); }
       else if (name === "lids") { if (this.view) this.shapeView(); this.planBlink(); }
+      else if (name === "breathe") wake();
       else if (name === "morph") { if (this.extra.flow) this.startFlow(); this.drawn.x = NaN; wake(); }
       else if (this.isConnected) this.load();
     }
@@ -730,6 +733,18 @@
         cur.x = clamp(cur.x); cur.y = clamp(cur.y);
       }
 
+      // breathe: two slow waves with different lengths, so the path never looks like a loop.
+      // It is added to the shown pose only, and fades out while the head is turning.
+      const br = reduced.matches ? 0 : Math.min(1, Math.max(0, num(this, "breathe")));
+      let show = cur;
+      if (br > 0) {
+        const calm = 1 - Math.min(1, Math.hypot(v.x, v.y) / 0.6);
+        this.calm = (this.calm ?? 0) + (calm - (this.calm ?? 0)) * Math.min(1, dt / 600);
+        const s = now / 1000, amp = 0.05 * br * this.calm;
+        show = { x: clamp(cur.x + amp * Math.sin(s * 2 * Math.PI / 6.1)),
+                 y: clamp(cur.y + amp * 0.7 * Math.sin(s * 2 * Math.PI / 4.3 + 1.3)) };
+      }
+
       // smile: on hover of a data-look-here element (default), near the face, always or never
       const on = this.opt("smile-on") || DEFAULTS["smile-on"];
       let want = false;
@@ -747,12 +762,12 @@
       const blinkMs = num(this, "blink-ms");
       const blinking = now - this.blinkT0 < blinkMs + 40;
       const fading = now - this.fadeT0 < num(this, "fade-ms") + 20;
-      const moved = !(Math.abs(cur.x - this.drawn.x) < 5e-4 && Math.abs(cur.y - this.drawn.y) < 5e-4);
+      const moved = !(Math.abs(show.x - this.drawn.x) < 5e-4 && Math.abs(show.y - this.drawn.y) < 5e-4);
       const anim = fading || blinking || this.smileA !== smileOld || this.blinkDrawn !== blinking;
-      if (moved || anim) this.draw(cur.x, cur.y, now);
+      if (moved || anim) this.draw(show.x, show.y, now);
       this.blinkDrawn = now - this.blinkT0 < blinkMs;
       const settling = Math.hypot(t.x - cur.x, t.y - cur.y) > 1e-3 || Math.hypot(v.x, v.y) > 1e-3;
-      return moved || anim || settling || (idle && !spot && Math.hypot(t.x, t.y) > 1e-3);
+      return moved || anim || settling || br > 0 || (idle && !spot && Math.hypot(t.x, t.y) > 1e-3);
     }
   }
 

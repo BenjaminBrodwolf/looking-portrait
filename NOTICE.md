@@ -18,3 +18,8 @@ Uses the same LivePortrait (MIT) and MediaPipe (Apache-2.0) parts. The optional 
 (ComfyUI GPL-3.0, ComfyUI-LivePortraitKJ MIT) is described with its licenses in
 [driver7x7/README.md](driver7x7/README.md). KJ's own croppers load `landmark.onnx` (non-commercial);
 driver7x7 ships its own MediaPipe-only cropper node instead.
+
+The video mode (`driver7x7/animate.py`, `video_job.py`) uses the same two parts. The finished video
+is written with the `ffmpeg` program when it is installed (the editor's Docker image installs the
+Debian package; ffmpeg is called as a separate program and is not part of this repository), else
+with OpenCV as WebM (VP9).

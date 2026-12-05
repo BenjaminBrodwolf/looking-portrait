@@ -1,10 +1,11 @@
-"""The editor's "7×7 aus Referenzvideo" part (web/driver.html). Called from edit.py's request handler.
+"""The editor's reference-video part (web/driver.html): video mode and the 7×7 grid. Called from edit.py's request handler.
 
 Data on the server (under --data):
   fotos/<name>.<ext>            photos (shared with the normal editor)
   fotos/<name>-mask7x7.png      painted area that may move (optional)
   driver/videos/<name>.<ext>    reference videos (production only, never in an export)
   driver/series/<name>/{preview,full}/   results: demo/ (player + assets), pose_map.png, settings.json
+  driver/series/<name>/video/            video mode: portrait.mp4 (or .webm), poster.jpg, settings.json
   work/driver/<series>/, work/driver-video/<video>/   caches
 """
 import io
@@ -102,6 +103,16 @@ class DriverAPI:
                 o["zip"] = f"/api/driver/series/{d.name}/zip"
                 o["size_mb"] = round(sum(f.stat().st_size for f in (k / "demo" / "assets" / "frames").glob("*.webp")) / 1e6, 1)
             return o
+        video = None
+        try:
+            vs = json.loads((d / "video" / "settings.json").read_text())
+            f = d / "video" / vs["file"]
+            base = f"/driver-files/series/{d.name}/video"
+            video = {"url": f"{base}/{f.name}?t={int(f.stat().st_mtime)}", "poster": f"{base}/poster.jpg?t={int(f.stat().st_mtime)}",
+                     "file": f.name, "size_mb": round(f.stat().st_size / 1e6, 1), "seconds": vs.get("out_seconds"),
+                     "fps": vs.get("out_fps"), "settings": vs}
+        except (OSError, ValueError, KeyError):
+            pass
         settings = {}
         for kind in ("full", "preview"):
             try:
@@ -109,7 +120,7 @@ class DriverAPI:
                 break
             except (OSError, ValueError):
                 pass
-        return {"name": d.name, "settings": settings, "preview": part("preview"), "full": part("full"),
+        return {"name": d.name, "settings": settings, "preview": part("preview"), "full": part("full"), "video": video,
                 "updated": int(max((p.stat().st_mtime for p in d.iterdir()), default=d.stat().st_mtime))}
 
     def listing(self):
@@ -217,17 +228,27 @@ class DriverAPI:
                 return h.send(409, "GPU ist nicht eingerichtet.") or True
             grid = 7 if int(b.get("grid", 3)) == 7 else 3
             num = lambda k, d, lo, hi: str(max(lo, min(hi, float(b.get(k, d)))))
-            args = ["--photo", str(ph), "--video", str(vi), "--series-dir", str(self.series / series),
-                    "--cache-dir", str(self.work / "driver-video" / video), "--grid", str(grid),
-                    "--exp-mode", "full" if b.get("exp_mode") == "full" else "eyes",
-                    "--max-yaw", num("max_yaw", 14, 4, 30), "--max-pitch", num("max_pitch", 10, 3, 20),
-                    "--head", num("head", 3.6, 2.0, 4.5), "--device", device]
+            video_mode = b.get("mode") == "video"
+            if video_mode:
+                args = ["--photo", str(ph), "--video", str(vi), "--series-dir", str(self.series / series),
+                        "--start", num("start", 0, 0, 3600), "--seconds", num("seconds", 10, 1, 60),
+                        "--fps", num("fps", 25, 5, 30), "--smooth", num("smooth", 1, 0, 4),
+                        "--exp-mode", b.get("exp_mode") if b.get("exp_mode") in ("full", "eyes", "none") else "full",
+                        "--max-yaw", num("max_yaw", 22, 4, 30), "--max-pitch", num("max_pitch", 15, 3, 20),
+                        "--head", num("head", 3.6, 2.0, 4.5), "--device", device] + (["--fast"] if b.get("fast") else [])
+            else:
+                args = ["--photo", str(ph), "--video", str(vi), "--series-dir", str(self.series / series),
+                        "--cache-dir", str(self.work / "driver-video" / video), "--grid", str(grid),
+                        "--exp-mode", "full" if b.get("exp_mode") == "full" else "eyes",
+                        "--max-yaw", num("max_yaw", 14, 4, 30), "--max-pitch", num("max_pitch", 10, 3, 20),
+                        "--head", num("head", 3.6, 2.0, 4.5), "--device", device]
             if b.get("use_mask"):
                 m = self.fotos / f"{photo}-mask7x7.png"
                 if not m.exists():
                     return h.send(409, "Für dieses Foto ist kein Bereich gespeichert.") or True
                 args += ["--mask", str(m)]
-            if not job_cls.start(f"7x7 {series}", args, self.work / "driver" / series, script="driver7x7/job.py"):
+            script = "driver7x7/video_job.py" if video_mode else "driver7x7/job.py"
+            if not job_cls.start(f"{'Video' if video_mode else '7x7'} {series}", args, self.work / "driver" / series, script=script):
                 return h.send(409, "Es rechnet schon. Bitte warten.") or True
             h.json(job_cls.status())
         else:

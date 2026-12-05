@@ -90,6 +90,23 @@ Dann die Demo starten, siehe `demo/README.md`.
 `frames.json`: `x=0` links, `x=6` rechts, `y=0` oben, `y=6` unten, aus Sicht der Besucher.
 Neutral ist `(3,3)`.
 
+## Video-Modus: das Portrait spielt ein Video nach
+
+Wie in den LivePortrait-Beispielen: ein Foto und ein Video ergeben ein Video. Das Portrait übernimmt
+Kopfhaltung, Augen und Mimik aus dem Video. Im Editor: Seite «Video-Modus (Referenzvideo)».
+
+```bash
+python driver7x7/animate.py --prepare clip.mp4 --out work/v --seconds 8     # 1. Gesicht aus dem Video schneiden
+python driver7x7/animate.py input/portrait.png --out work/v                 # 2. Bilder rechnen -> work/v/vframes/
+ffmpeg -framerate 25 -i work/v/vframes/f_%05d.jpg -c:v libx264 -crf 18 -pix_fmt yuv420p portrait.mp4
+```
+
+- Das erste Bild des Clips ist der Startpunkt. Der Clip beginnt mit ruhigem Gesicht und Blick in die Kamera.
+- `--exp-mode full` (Standard) = ganze Mimik, `eyes` = nur Augen und Lider, `none` = nur Kopfhaltung.
+- `--max-yaw 22 --max-pitch 15`: weiter dreht der Kopf nie. `--smooth 1`: glättet die Bewegung über die Zeit.
+- `--no-detail`: ohne den Schritt für scharfe Foto-Details, ca. 3× schneller, weicher.
+- Rechenzeit auf dem Prozessor: ca. 5 Sekunden pro Bild mit Details.
+
 ## Optional: mit ComfyUI
 
 ComfyUI ist gratis (läuft lokal), wird aber nicht gebraucht. Wer die Schritte im ComfyUI-Fenster
