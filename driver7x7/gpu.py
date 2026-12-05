@@ -99,14 +99,22 @@ def call(url, token, method="GET", data=None, timeout=60):
 
 
 def render(job_dir: Path, grid: int, photo: Path, args: list[str], dst: Path, progress, log,
-           ref: str = "main", setup_timeout=1200, run_timeout=1800):
-    """job_dir holds selection_<grid>.json and driver_sel_<grid>/ from analyse_driver.py."""
+           ref: str = "main", setup_timeout=1200, run_timeout=1800, kind: str = "grid"):
+    """
+    kind "grid": job_dir holds selection_<grid>.json and driver_sel_<grid>/ from analyse_driver.py.
+    kind "video": job_dir holds vcrops/ and meta.json from animate.py --prepare (grid is not used).
+    """
     token = secrets.token_hex(24)
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w") as t:
         t.add(photo, "photo" + photo.suffix.lower())
-        t.add(job_dir / f"selection_{grid}.json", f"selection_{grid}.json")
-        t.add(job_dir / f"driver_sel_{grid}", f"driver_sel_{grid}")
+        if kind == "video":
+            t.add(job_dir / "meta.json", "meta.json")
+            t.add(job_dir / "vcrops", "vcrops")
+            run_timeout = max(run_timeout, 3600)
+        else:
+            t.add(job_dir / f"selection_{grid}.json", f"selection_{grid}.json")
+            t.add(job_dir / f"driver_sel_{grid}", f"driver_sel_{grid}")
         if "--region" in args:
             i = args.index("--region")
             t.add(args[i + 1], "mask.png")
@@ -133,7 +141,7 @@ def render(job_dir: Path, grid: int, photo: Path, args: list[str], dst: Path, pr
             progress(min(0.9, (time.time() - t0) / 300), "GPU startet")
             time.sleep(8)
         call(url + "/input.tar", token, "PUT", buf.getvalue(), timeout=300)
-        call(url + "/run", token, "POST", json.dumps({"args": args}).encode())
+        call(url + "/run", token, "POST", json.dumps({"args": args, "kind": kind}).encode())
         t1, seen = time.time(), 0
         while True:
             if time.time() - t1 > run_timeout:
@@ -157,12 +165,27 @@ def render(job_dir: Path, grid: int, photo: Path, args: list[str], dst: Path, pr
                 break
             if h["state"] == "error":
                 raise RuntimeError("Fehler auf der GPU:\n" + h["log"][-1500:])
-        data = call(url + "/result.tar", token, timeout=300)
         dst.mkdir(parents=True, exist_ok=True)
-        with tarfile.open(fileobj=io.BytesIO(data)) as t:
-            for m in t.getmembers():
-                if m.isfile() and "/" not in m.name and m.name.endswith(".png"):
-                    (dst / m.name).write_bytes(t.extractfile(m).read())
+        got = 0
+        while True:  # in parts of 40 files: one large download can break at the proxy
+            data = None
+            for attempt in range(4):
+                try:
+                    data = call(url + f"/result.tar?offset={got}&count=40", token, timeout=300)
+                    break
+                except (urllib.error.URLError, TimeoutError, ConnectionError):
+                    time.sleep(3 * (attempt + 1))
+            if data is None:
+                raise RuntimeError("Ergebnis liess sich nicht von der GPU laden.")
+            k = 0
+            with tarfile.open(fileobj=io.BytesIO(data)) as t:
+                for m in t.getmembers():
+                    if m.isfile() and "/" not in m.name and m.name.endswith((".png", ".jpg")):
+                        (dst / m.name).write_bytes(t.extractfile(m).read())
+                        k += 1
+            got += k
+            if k < 40:
+                break
         log(f"GPU fertig in {time.time() - t0:.0f} s (mit Start).")
     finally:
         delete_pod(pod, log)

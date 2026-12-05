@@ -29,7 +29,7 @@ def pick_device(name: str) -> str:
 
 class Renderer:
     def __init__(self, img_rgb: np.ndarray, lmk: np.ndarray, device: str = "auto", detail: bool = True, crop_scale: float = 2.3, crop_y: float = -0.125,
-                 region: np.ndarray | None = None):
+                 region: np.ndarray | None = None, clean_eyes: bool = True):
         """region: optional map (H x W, 0..1) the user painted: 1 = may move, 0 = stays the photo."""
         device = pick_device(device)
         cfg = InferenceConfig(
@@ -39,6 +39,7 @@ class Renderer:
         )
         self.device = device
         self.detail = detail
+        self.clean_eyes = clean_eyes  # no photo detail inside the eye opening (it gave a second, ghost pupil)
         self.flow_blur = 2.5
         self.w = LivePortraitWrapper(inference_cfg=cfg)
         self.img = img_rgb
@@ -246,10 +247,45 @@ class Renderer:
         # The fit check runs on the whole reliable part of the model's square, not only on the
         # face mask: at the face edge the flow sometimes pulls hair pixels onto the cheek
         # (dark spots). There the model output wins.
+        if self.clean_eyes:
+            inside = self._clean_eyes(out, inside, P, (x, y, w, h))
         k = c[..., None]
         res = self.img.copy()
         res[sl] = np.clip(k * inside + (1 - k) * moved, 0, 255).astype(np.uint8)
         return res
+
+    # eye opening outlines (MediaPipe face mesh), and iris centre + 4 rim points
+    EYE_RING = ((33, 246, 161, 160, 159, 158, 157, 173, 133, 155, 154, 153, 145, 144, 163, 7),
+                (362, 398, 384, 385, 386, 387, 388, 466, 263, 249, 390, 373, 374, 380, 381, 382))
+
+    def _clean_eyes(self, out, inside, P, area):
+        """
+        Inside the eye opening the eyeball turns on its own, so the moved photo does not fit
+        there: it left a faint second pupil at the old place. Here the model output is used.
+        """
+        from .face import landmarks, NoFaceError
+        try:
+            p = landmarks(out)
+        except NoFaceError:
+            return inside
+        x, y, w, h = area
+        off = np.array([x, y], np.float32)
+        iod = float(np.linalg.norm(p[468] - p[473]))
+        if iod < 8:
+            return inside
+        ball = np.zeros((h, w), np.float32)
+        for ring, iris in zip(self.EYE_RING, (468, 473)):
+            # how far the iris moved inside its eye, compared with the photo (share of the eye width).
+            # Not moved = the sharp photo fits and stays; moved = model output.
+            rel = lambda q: (q[iris] - q[[ring[0], ring[8]]].mean(0)) / (np.linalg.norm(q[ring[0]] - q[ring[8]]) + 1e-6)
+            moved = float(np.clip(np.linalg.norm(rel(p) - rel(self.lmk)) / 0.03, 0, 1))
+            if moved > 0:
+                cv2.fillPoly(ball, [np.round(p[list(ring)] - off).astype(np.int32)], moved)
+        ball = cv2.GaussianBlur(ball, (0, 0), max(0.6, 0.012 * iod))
+        # the model output is soft (256 px network): sharpen it a little so the iris edge stays crisp
+        clean = P + 0.6 * (P - cv2.GaussianBlur(P, (0, 0), max(1.0, 0.02 * iod)))
+        b = ball[..., None]
+        return b * clean + (1 - b) * inside
 
     def render(self, look_x, look_y, yaw, pitch, eye_x, eye_y, smile=0.0) -> np.ndarray:
         """look_x/look_y in -1..1 from the viewer's side: +x = right, +y = down."""

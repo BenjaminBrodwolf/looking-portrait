@@ -55,14 +55,26 @@ main{max-width:760px;margin:0 auto;padding:16px;display:flex;flex-direction:colu
 .res iframe{width:100%;aspect-ratio:3/4;max-height:80vh;border:1px solid var(--line);border-radius:8px;background:var(--stage);margin-top:.5rem}
 details>summary{cursor:pointer;color:var(--muted);font-size:.9rem;margin-top:.6rem}
 </style>
+<style>
+body[data-mode="video"] .only-grid, body[data-mode="grid"] .only-video { display: none !important; }
+video.out { width: 100%; max-width: 760px; border-radius: 10px; background: #000; display: block; }
+.pair { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 1fr); gap: .6rem; align-items: end; max-width: 1020px; }
+.pair video { width: 100%; border-radius: 10px; background: #000; display: block; }
+</style>
 </head>
-<body>
+<body data-mode="video">
 <header>
-  <h1>7×7 aus Referenzvideo</h1>
+  <h1>Referenzvideo</h1>
   <span class="grow"></span>
   <a class="btn small" href="editor.html">Zum Editor</a>
 </header>
 <main>
+
+<section class="card" id="sMode">
+  <h2>Was soll entstehen?</h2>
+  <label class="opt"><input type="radio" name="mode" value="video" checked><span>Video: das Portrait spielt das Video nach (Kopf, Augen, Mimik)</span></label>
+  <label class="opt"><input type="radio" name="mode" value="grid"><span>7×7-Bilder für die Maus (Versuch; für die Maus ist der normale Editor besser)</span></label>
+</section>
 
 <section class="card" id="sFoto">
   <h2>1. Foto</h2>
@@ -106,19 +118,31 @@ details>summary{cursor:pointer;color:var(--muted);font-size:.9rem;margin-top:.6r
     <div class="bar hidden" id="videoBarWrap"><i id="videoBar"></i></div>
     <p class="msg" id="videoMsg"></p>
   </details>
-  <p class="hint">Aufnehmen mit der <a href="/web/aufnahmehilfe.html">Aufnahmehilfe</a>.</p>
+  <p class="hint only-grid">Aufnehmen mit der <a href="/web/aufnahmehilfe.html">Aufnahmehilfe</a>.</p>
+  <p class="hint only-video">Tipp: Das Video beginnt mit ruhigem Gesicht und Blick in die Kamera. Das erste Bild ist der Startpunkt für das Portrait. Gesicht gut sichtbar, von vorne, gutes Licht.</p>
 </section>
 
 <section class="card" id="sSet">
   <h2>4. Einstellungen</h2>
   <div><strong style="font-size:.92rem">Gesicht aus dem Video</strong>
-    <label class="opt"><input type="radio" name="exp" value="eyes" checked><span>Nur Kopf + Augen (empfohlen)</span></label>
-    <label class="opt"><input type="radio" name="exp" value="full"><span>Ganzes Gesicht (Mund, Wangen, Brauen)</span></label>
+    <label class="opt"><input type="radio" name="exp" value="eyes" checked><span>Nur Kopf + Augen<span class="only-grid"> (empfohlen)</span></span></label>
+    <label class="opt"><input type="radio" name="exp" value="full"><span>Ganzes Gesicht: Kopf, Augen und Mimik (Mund, Wangen, Brauen)<span class="only-video"> (empfohlen)</span></span></label>
+  </div>
+  <div class="only-video">
+    <div class="row"><label for="vStart">Start im Video</label><output id="vStartOut"></output>
+      <input type="range" id="vStart" min="0" max="60" step="0.5" value="0"></div>
+    <div class="row"><label for="vLen">Länge</label><output id="vLenOut"></output>
+      <input type="range" id="vLen" min="2" max="30" step="1" value="8"></div>
+    <div class="row"><label for="vSmooth">Bewegung glätten</label><output id="vSmoothOut"></output>
+      <input type="range" id="vSmooth" min="0" max="3" step="0.25" value="1"></div>
+    <label class="opt"><input type="checkbox" id="vHalf"><span>Nur 12 Bilder pro Sekunde (halbe Rechenzeit, etwas weniger flüssig)</span></label>
+    <label class="opt"><input type="checkbox" id="vFast"><span>Schnell: ohne scharfe Details vom Foto (ca. 3× schneller, weicher)</span></label>
+    <p class="hint" id="vTime"></p>
   </div>
   <div class="row"><label for="yaw">Kopf dreht seitlich bis</label><output id="yawOut"></output>
-    <input type="range" id="yaw" min="8" max="24" step="1" value="14"></div>
+    <input type="range" id="yaw" min="8" max="30" step="1" value="14"></div>
   <div class="row"><label for="pitch">Kopf nickt bis</label><output id="pitchOut"></output>
-    <input type="range" id="pitch" min="6" max="16" step="1" value="10"></div>
+    <input type="range" id="pitch" min="6" max="20" step="1" value="10"></div>
   <div class="row"><label for="head">Bewegter Bereich (Kopf-Grösse)</label><output id="headOut"></output>
     <input type="range" id="head" min="2.3" max="4.5" step="0.1" value="3.6"></div>
   <p class="hint">3.6 = ganzer Kopf mit Haaren und Mütze (wie im Editor). Kleiner = nur das Gesicht bewegt sich, dann gibt es Schnitte in den Haaren.</p>
@@ -129,13 +153,15 @@ details>summary{cursor:pointer;color:var(--muted);font-size:.9rem;margin-top:.6r
   <h2>5. Rechnen</h2>
   <label class="fld">Name der Serie<input type="text" id="seriesName" maxlength="60"></label>
   <div><strong style="font-size:.92rem">Wo rechnen?</strong>
-    <label class="opt"><input type="radio" name="dev" value="cpu" checked><span id="hereLabel">Server (gratis, ca. 2 Min. Vorschau / 8–15 Min. alle 49)</span></label>
+    <label class="opt"><input type="radio" name="dev" value="cpu" checked><span id="hereLabel" class="only-grid">Server (gratis, ca. 2 Min. Vorschau / 8–15 Min. alle 49)</span><span id="hereLabelV" class="only-video">Hier (gratis)</span></label>
     <label class="opt" id="gpuOpt"><input type="radio" name="dev" value="gpu"><span>GPU bei RunPod (schnell, kostet ca. 5–10 Rappen)</span></label>
     <p class="hint" id="gpuNote"></p>
   </div>
   <div class="tools">
-    <button class="btn primary" id="runPrev">Vorschau: 9 Bilder</button>
-    <button class="btn primary" id="runFull">Alle 49 Bilder</button>
+    <button class="btn primary only-grid" id="runPrev">Vorschau: 9 Bilder</button>
+    <button class="btn primary only-grid" id="runFull">Alle 49 Bilder</button>
+    <button class="btn primary only-video" id="runVTest">Test: nur 2 Sekunden</button>
+    <button class="btn primary only-video" id="runVideo">Video rechnen</button>
     <button class="btn hidden" id="runStop">Abbrechen</button>
   </div>
   <div class="bar"><i id="runBar"></i></div>
@@ -179,6 +205,8 @@ details>summary{cursor:pointer;color:var(--muted);font-size:.9rem;margin-top:.6r
     const ser = [...data.series].sort((a, b) => b.updated - a.updated);
     fillSel("#seriesSel", ser.map((s) => [s.name, s.name]), selS, "Keine Serie");
     if (data.here?.label) $("#hereLabel").textContent = data.here.label;
+    $("#hereLabelV").textContent = { cuda: "Hier mit der NVIDIA-Grafikkarte (gratis, schnell)", mps: "Hier auf diesem Mac mit dem Apple-Chip (gratis)" }[data.here?.kind] || "Hier auf dem Prozessor (gratis, langsam: ca. 5 Sekunden pro Bild)";
+    syncOut();
     const g = data.gpu || {};
     $("#gpuOpt input").disabled = !g.available;
     $("#gpuOpt").classList.toggle("off", !g.available);
@@ -309,7 +337,8 @@ details>summary{cursor:pointer;color:var(--muted);font-size:.9rem;margin-top:.6r
   function onVideo() {
     const v = curVideo();
     $("#videoInfo").textContent = v ? `${v.seconds != null ? Math.round(v.seconds) + " Sekunden, " : ""}${v.size_mb} MB` : "";
-    suggestName();
+    if (v?.seconds) { $("#vStart").max = Math.max(0, Math.floor(v.seconds - 1)); $("#vLen").max = Math.min(30, Math.max(2, Math.floor(v.seconds))); }
+    suggestName(); syncOut();
   }
   $("#videoSel").onchange = onVideo;
   $("#videoFile").onchange = () => { const f = $("#videoFile").files[0]; if (f && !$("#videoName").value) $("#videoName").value = slug(f.name); };
@@ -338,13 +367,42 @@ details>summary{cursor:pointer;color:var(--muted);font-size:.9rem;margin-top:.6r
   // ---------- settings ----------
   const radio = (n) => document.querySelector(`input[name=${n}]:checked`)?.value;
   function setRadio(n, v) { const e = document.querySelector(`input[name=${n}][value=${v}]`); if (e && !e.disabled) e.checked = true; }
-  function syncOut() { $("#yawOut").textContent = $("#yaw").value + "°"; $("#pitchOut").textContent = $("#pitch").value + "°"; $("#headOut").textContent = $("#head").value; }
-  $("#yaw").oninput = $("#pitch").oninput = $("#head").oninput = syncOut;
+  const mode = () => radio("mode") || "video";
+  // rough time per picture in seconds, measured: server CPU with / without the detail step; GPU after ~3 min start
+  const SEC = { cpu: [5.5, 1.8], mps: [1.5, 0.5], cuda: [0.5, 0.2] };
+  function syncOut() {
+    $("#yawOut").textContent = $("#yaw").value + "°"; $("#pitchOut").textContent = $("#pitch").value + "°"; $("#headOut").textContent = $("#head").value;
+    $("#vStartOut").textContent = $("#vStart").value + " s"; $("#vLenOut").textContent = $("#vLen").value + " s";
+    $("#vSmoothOut").textContent = +$("#vSmooth").value ? $("#vSmooth").value : "aus";
+    const n = Math.round(+$("#vLen").value * ($("#vHalf").checked ? 12.5 : 25)), per = SEC[data.here?.kind || "cpu"] || SEC.cpu;
+    const here = Math.max(1, Math.round(n * per[$("#vFast").checked ? 1 : 0] / 60));
+    const gpu = Math.max(1, Math.round((n * SEC.cuda[$("#vFast").checked ? 1 : 0] + 200) / 60));
+    $("#vTime").textContent = `${n} Bilder. Hier ca. ${here} Min.` + (data.gpu?.available ? ` Mit GPU ca. ${gpu} Min. (davon 3 Min. Start).` : "");
+  }
+  for (const id of ["yaw", "pitch", "head", "vStart", "vLen", "vSmooth"]) $("#" + id).oninput = syncOut;
+  $("#vHalf").onchange = $("#vFast").onchange = syncOut;
+  // each mode has its own good start values
+  const MODE_DEF = { video: { exp_mode: "full", max_yaw: 22, max_pitch: 15 }, grid: { exp_mode: "eyes", max_yaw: 14, max_pitch: 10 } };
+  function setMode(m, defaults) {
+    setRadio("mode", m); document.body.dataset.mode = m;
+    if (defaults) { setRadio("exp", MODE_DEF[m].exp_mode); $("#yaw").value = MODE_DEF[m].max_yaw; $("#pitch").value = MODE_DEF[m].max_pitch; }
+    syncOut();
+  }
+  document.querySelectorAll("input[name=mode]").forEach((e) => (e.onchange = () => setMode(mode(), true)));
   function settings() {
-    return { exp_mode: radio("exp"), max_yaw: +$("#yaw").value, max_pitch: +$("#pitch").value, head: +$("#head").value, use_mask: $("#useMask").checked, device: radio("dev") };
+    const s = { exp_mode: radio("exp"), max_yaw: +$("#yaw").value, max_pitch: +$("#pitch").value, head: +$("#head").value, use_mask: $("#useMask").checked, device: radio("dev") };
+    if (mode() === "video") Object.assign(s, { mode: "video", start: +$("#vStart").value, seconds: +$("#vLen").value, smooth: +$("#vSmooth").value, fps: $("#vHalf").checked ? 12.5 : 25, fast: $("#vFast").checked });
+    return s;
   }
   function applySettings(s) {
     if (!s) return;
+    if (s.mode === "video") {
+      if (s.start != null) $("#vStart").value = s.start;
+      if (s.seconds != null) $("#vLen").value = s.seconds;
+      if (s.smooth != null) $("#vSmooth").value = s.smooth;
+      if (s.fps != null) $("#vHalf").checked = s.fps < 20;
+      $("#vFast").checked = !!s.fast;
+    }
     if (s.exp_mode) setRadio("exp", s.exp_mode);
     if (s.max_yaw != null) $("#yaw").value = s.max_yaw;
     if (s.max_pitch != null) $("#pitch").value = s.max_pitch;
@@ -356,18 +414,20 @@ details>summary{cursor:pointer;color:var(--muted);font-size:.9rem;margin-top:.6r
 
   // ---------- run ----------
   let polling = 0, seenDone;
-  async function start(grid) {
+  async function start(grid, over) {
     const photo = $("#photoSel").value, video = $("#videoSel").value, series = slug($("#seriesName").value);
     if (!photo || !video) return say($("#runState"), "Wähle zuerst ein Foto und ein Video.", "err");
     if (!series) return say($("#runState"), "Gib der Serie einen Namen.", "err");
     if ($("#useMask").checked && !curPhoto()?.mask_url) return say($("#runState"), "Speichere zuerst den Bereich. Oder schalte «Nur einen Bereich bewegen» aus.", "err");
     $("#seriesName").value = series;
-    try { render(await api("/api/driver/run", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ series, photo, video, grid, ...settings() }) })); }
+    try { render(await api("/api/driver/run", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ series, photo, video, grid, ...settings(), ...(over || {}) }) })); }
     catch (e) { return say($("#runState"), e.message, "err"); }
     poll();
   }
   $("#runPrev").onclick = () => start(3);
   $("#runFull").onclick = () => start(7);
+  $("#runVTest").onclick = () => start(0, { seconds: 2 });
+  $("#runVideo").onclick = () => start(0);
   $("#runStop").onclick = async () => {
     if (!confirm("Rechnen abbrechen? Fertige Bilder bleiben.")) return;
     try { await fetch("/api/render/stop", { method: "POST" }); } catch {}
@@ -375,7 +435,7 @@ details>summary{cursor:pointer;color:var(--muted);font-size:.9rem;margin-top:.6r
   };
   function render(j) {
     const busy = j.running;
-    $("#runPrev").disabled = $("#runFull").disabled = busy;
+    $("#runPrev").disabled = $("#runFull").disabled = $("#runVTest").disabled = $("#runVideo").disabled = busy;
     $("#runStop").classList.toggle("hidden", !busy);
     $("#logBox").classList.toggle("hidden", !j.log);
     $("#runLog").textContent = j.log || "";
@@ -393,8 +453,9 @@ details>summary{cursor:pointer;color:var(--muted);font-size:.9rem;margin-top:.6r
     if (j.running) polling = setTimeout(poll, 2000);
     else if (j.exit === 0 && j.done_at !== seenDone) {
       seenDone = j.done_at;
-      await load({ series: j.name }).catch(() => {});
-      $("#seriesSel").value = j.name; showSeries(false);
+      const sn = j.name.replace(/^(7x7|Video) /, "");  // the job is called "Video <series>" or "7x7 <series>"
+      await load({ series: sn }).catch(() => {});
+      $("#seriesSel").value = sn; showSeries(false);
     }
   }
 
@@ -411,12 +472,32 @@ details>summary{cursor:pointer;color:var(--muted);font-size:.9rem;margin-top:.6r
       <div class="tools"><a class="btn small" href="${esc(r.demo)}" target="_blank" rel="noopener">Demo in neuem Tab</a>${zip}${size}</div>
       <iframe src="${esc(r.demo)}" title="Demo ${esc(title)}" loading="lazy"></iframe></div>`;
   }
+  function videoBlock(s) {
+    const v = s.video;
+    if (!v) return "";
+    const ref = data.videos.find((x) => x.name === v.settings?.video);
+    const t0 = +(v.settings?.start || 0), t1 = t0 + +(v.seconds || 0);
+    const side = ref ? `<video id="refVid" src="${esc(ref.url)}#t=${t0},${t1}" muted playsinline preload="metadata" title="Referenzvideo"></video>` : "";
+    return `<div class="res"><h3>Video</h3>
+      <div class="${ref ? "pair" : ""}"><video class="${ref ? "" : "out"}" id="outVid" src="${esc(v.url)}" poster="${esc(v.poster)}" controls loop playsinline></video>${side}</div>
+      <p class="hint">${esc(v.seconds)} s, ${esc(v.fps)} Bilder/s, ${esc(v.size_mb)} MB${ref ? ". Rechts klein: das Referenzvideo, es läuft mit." : ""}</p>
+      <div class="tools"><a class="btn small" href="${esc(v.url)}" download="${esc(s.name)}-${esc(v.file)}">Video herunterladen</a></div></div>`;
+  }
   function showSeries(fill) {
     const s = curSeries(), el = $("#resBody");
     if (!s) { el.innerHTML = '<p class="hint">Noch keine Ergebnisse.</p>'; return; }
-    el.innerHTML = block("Vorschau (9 Bilder)", s.preview, false) + block("Alle 49 Bilder", s.full, true) || '<p class="hint">Diese Serie hat noch keine Bilder.</p>';
+    el.innerHTML = videoBlock(s) + block("Vorschau (9 Bilder)", s.preview, false) + block("Alle 49 Bilder", s.full, true) || '<p class="hint">Diese Serie hat noch keine Bilder.</p>';
+    const ov = $("#outVid"), rv = $("#refVid");
+    if (ov && rv) {  // the small reference video follows the result video
+      const t0 = +(s.video.settings?.start || 0);
+      const sync = () => { if (Math.abs(rv.currentTime - t0 - ov.currentTime) > 0.25) rv.currentTime = t0 + ov.currentTime; };
+      ov.onplay = () => { sync(); rv.play().catch(() => {}); };
+      ov.onpause = () => rv.pause();
+      ov.onseeked = ov.ontimeupdate = sync;
+    }
     if (fill) {
-      const st = s.settings || {};
+      const st = (s.video && (mode() === "video" || (!s.full && !s.preview)) ? s.video.settings : s.settings) || {};
+      if (Object.keys(st).length) setMode(st.mode === "video" ? "video" : "grid", false);
       if (st.photo && data.photos.some((p) => p.name === st.photo)) { $("#photoSel").value = st.photo; onPhoto(); }
       if (st.video && data.videos.some((v) => v.name === st.video)) { $("#videoSel").value = st.video; onVideo(); }
       applySettings(st); $("#seriesName").value = s.name; nameTouched = true;
@@ -425,7 +506,7 @@ details>summary{cursor:pointer;color:var(--muted);font-size:.9rem;margin-top:.6r
   $("#seriesSel").onchange = () => showSeries(true);
 
   // ---------- start ----------
-  syncOut();
+  setMode("video", true);
   load().then(poll).catch((e) => say($("#runState"), e.message, "err"));
 })();
 </script>

@@ -37,7 +37,7 @@ from lookingportrait.export import write_pages
 from lookingportrait.paths import ROOT, WEB
 
 NAME = re.compile(r"^[a-z0-9][a-z0-9_-]{0,60}$")
-PLAYER_KEYS = {"ease", "damping", "smooth", "reach", "range", "idle", "look-at", "morph", "fade-ms", "blink-every",
+PLAYER_KEYS = {"breathe", "ease", "damping", "smooth", "reach", "range", "idle", "look-at", "morph", "fade-ms", "blink-every",
                "blink-ms", "blink-double", "smile-on", "smile-max", "smile-in", "smile-out"}
 RENDER_KEYS = {"yaw", "pitch", "pitch_up", "eye_x", "eye_y", "smile", "grid", "size", "quality", "head"}
 MAX_BODY = 60 * 1024 * 1024
@@ -309,7 +309,43 @@ def make_handler(data: Path, auth: Auth):
             ctype = mimetypes.guess_type(p.name)[0] or "application/octet-stream"
             if p.suffix == ".webp":
                 ctype = "image/webp"
+            if ctype.startswith("video/"):  # videos: answer byte ranges, so the browser can seek, and never load them whole
+                return self.video(p, ctype)
             self.send(200, p.read_bytes(), ctype)
+
+        def video(self, p: Path, ctype: str):
+            size = p.stat().st_size
+            a, b = 0, size - 1
+            m = re.match(r"bytes=(\d*)-(\d*)$", self.headers.get("Range") or "")
+            part = bool(m and (m[1] or m[2]))
+            if part:
+                if m[1]:
+                    a, b = int(m[1]), min(size - 1, int(m[2])) if m[2] else size - 1
+                else:
+                    a = max(0, size - int(m[2]))
+                if a > b or a >= size:
+                    return self.send(416, "", headers={"Content-Range": f"bytes */{size}"})
+            self.send_response(206 if part else 200)
+            for k, v in (("Content-Type", ctype), ("Content-Length", str(b - a + 1)), ("Accept-Ranges", "bytes"),
+                         ("Cache-Control", "no-store"), ("X-Content-Type-Options", "nosniff"), ("Referrer-Policy", "same-origin")):
+                self.send_header(k, v)
+            if part:
+                self.send_header("Content-Range", f"bytes {a}-{b}/{size}")
+            self.end_headers()
+            if self.command == "HEAD":
+                return
+            try:
+                with open(p, "rb") as f:
+                    f.seek(a)
+                    left = b - a + 1
+                    while left > 0:
+                        chunk = f.read(min(left, 1 << 18))
+                        if not chunk:
+                            break
+                        self.wfile.write(chunk)
+                        left -= len(chunk)
+            except (BrokenPipeError, ConnectionResetError):
+                pass  # the browser stopped the download (normal when seeking)
 
         # ---- routes
         def do_GET(self):

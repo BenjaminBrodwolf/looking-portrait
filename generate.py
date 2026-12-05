@@ -59,7 +59,7 @@ def eye_point(lmk, shape):
 
 
 RENDER_KEYS = ("grid", "yaw", "pitch", "pitch_up", "eye_x", "eye_y", "zoom", "shift_y", "full", "max_side",
-               "smile", "no_blink", "no_detail", "head", "size", "quality")
+               "smile", "no_blink", "no_detail", "head", "size", "quality", "old_eyes")
 
 
 def from_manifest(p, a):
@@ -114,6 +114,9 @@ def main():
     p.add_argument("--no-blink", action="store_true", help="no blink frames")
     p.add_argument("--no-detail", action="store_true",
                    help="do not add the photo's fine detail back (faster, softer)")
+    p.add_argument("--old-eyes", action="store_true",
+                   help="the old eye rendering (photo detail also inside the eyes: sharper, but a faint second "
+                        "pupil shows when the eyes look far to a side)")
     p.add_argument("--device", default="auto", help="auto | cpu | cuda | mps")
     p.add_argument("--out", type=Path, default=Path("dist"))
     p.add_argument("--work", type=Path, default=Path("work"))
@@ -148,7 +151,7 @@ def main():
         sys.exit(str(e))
 
     settings = {k: getattr(a, k) for k in ("grid", "yaw", "pitch", "pitch_up", "eye_x", "eye_y", "zoom", "shift_y",
-                                            "full", "max_side", "smile", "no_blink", "no_detail", "head")}
+                                            "full", "max_side", "smile", "no_blink", "no_detail", "head", "old_eyes")}
     region = None
     if a.mask and str(a.mask) != "none":
         m = cv2.imread(str(a.mask), cv2.IMREAD_GRAYSCALE)
@@ -159,7 +162,7 @@ def main():
         if region.max() < 0.01:
             sys.exit(f"Mask {a.mask} is all black: nothing may move")
         settings["mask"] = hashlib.sha1(a.mask.read_bytes()).hexdigest()[:12]
-    settings["version"] = 6  # bump when the renderer changes, so old frames are made again
+    settings["version"] = 7  # bump when the renderer changes, so old frames are made again
     settings["photo"] = str(a.photo.resolve())
     frames = a.work / name
     frames.mkdir(parents=True, exist_ok=True)
@@ -173,7 +176,7 @@ def main():
     from lookingportrait.render import Renderer  # heavy import, only now
     # bigger area: the model sees (and moves) hair and hat too; shift it up a bit for the top of the head
     r = Renderer(work_img, lmk, a.device, detail=not a.no_detail, crop_scale=a.head,
-                 crop_y=-0.125 - 0.12 * max(0.0, a.head - 2.3), region=region)
+                 crop_y=-0.125 - 0.12 * max(0.0, a.head - 2.3), region=region, clean_eyes=not a.old_eyes)
     H, W = work_img.shape[:2]
     if a.full:
         bx, by, bw, bh = r.patch_box()

@@ -105,7 +105,7 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
   <label class="btn" id="openBtn">Ordner öffnen<input id="folder" type="file" webkitdirectory multiple hidden></label>
   <button id="newBtn" class="btn hidden">＋ Neuer Kopf</button>
   <a id="zipBtn" class="btn hidden" href="#" download>ZIP</a>
-  <a class="btn" href="driver.html">7×7 aus Referenzvideo</a>
+  <a class="btn" href="driver.html">Video-Modus (Referenzvideo)</a>
   <span class="grow"></span>
   <span id="status" class="status">Kein Kopf geladen</span>
   <button id="saveBtn" class="btn primary" disabled>Speichern</button>
@@ -272,6 +272,8 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
       hint: "Wie weit die Maus vom Gesicht weg sein muss, bis der Kopf ganz gedreht ist (Anteil vom Bildschirm). Klein = dreht schon bei kleinen Bewegungen stark. Gross = dreht nur langsam mit." },
     { g: "follow", k: "idle", label: "Zurück zur Mitte nach", min: 1, max: 15, step: 0.5, def: 4, fmt: (v) => v + " s",
       hint: "Bewegt sich die Maus so lange nicht (oder ist sie weg), schaut das Gesicht wieder nach vorne. Ist auf der Webseite «look-at» gesetzt, schaut es dorthin." },
+    { g: "follow", k: "breathe", label: "Leichte Bewegung in Ruhe", min: 0, max: 1, step: 0.05, def: 0, fmt: (v) => (v ? Math.round(v * 100) + " %" : "aus"),
+      hint: "Neu zum Ausprobieren. Der Kopf bewegt sich ganz wenig und langsam, auch wenn die Maus still ist. So wirkt das Gesicht nicht eingefroren. 0 = aus (wie bisher)." },
     { g: "blink", k: "blink-min", label: "Abstand: mindestens", min: 1, max: 20, step: 0.5, def: 3.5, fmt: (v) => v + " s",
       hint: "Kürzeste Pause zwischen zwei Blinzeln. Die echte Pause ist zufällig zwischen «mindestens» und «höchstens», wie bei Menschen." },
     { g: "blink", k: "blink-max", label: "Abstand: höchstens", min: 1, max: 30, step: 0.5, def: 8, fmt: (v) => v + " s",
