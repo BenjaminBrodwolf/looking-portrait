@@ -271,7 +271,7 @@ class Renderer:
         # face mask: at the face edge the flow sometimes pulls hair pixels onto the cheek
         # (dark spots). There the model output wins.
         if self.clean_eyes:
-            inside = self._clean_eyes(out, inside, P, (x, y, w, h))
+            inside = self._clean_eyes(out, inside, P, (x, y, w, h), moved)
         if self.region_motion:  # outside the region the motion fades to zero: one continuous picture
             rr = self.region[sl]
             flow = flow * rr[..., None]
@@ -287,47 +287,88 @@ class Renderer:
     EYE_RING = ((33, 246, 161, 160, 159, 158, 157, 173, 133, 155, 154, 153, 145, 144, 163, 7),
                 (362, 398, 384, 385, 386, 387, 388, 466, 263, 249, 390, 373, 374, 380, 381, 382))
 
-    def _clean_eyes(self, out, inside, P, area):
+    def _iris(self, q, iris):
+        """Centre and radius of one iris (MediaPipe: centre + 4 rim points)."""
+        return q[iris], float(np.linalg.norm(q[iris + 1:iris + 5] - q[iris], axis=1).mean())
+
+    def _clean_eyes(self, out, inside, P, area, moved):
         """
-        Inside the eye opening the eyeball turns on its own, so the moved photo does not fit
-        there: it left a faint second pupil at the old place. The model's own eye is soft
-        (256 px network) and often has a smeared pupil, so it is not shown either.
-        Instead the photo's own sharp iris is moved to where the model puts it (and scaled
-        to the model's iris size), and only cut to the new eye opening. Parts of the iris
-        that the lid hid in the photo come from the model output.
+        Inside the eye opening the eyeball turns on its own, so the moved photo does not fit there.
+        - The eye keeps the lids of the moved PHOTO, so the lid lines match the skin around
+          them (no second lower lid from the model's own, narrower eye).
+        - The photo's own sharp iris is put where the model looks. The model's eye (soft,
+          256 px network, often a smeared pupil) only fills small gaps: iris parts the lid hid
+          in the photo, and the white where the photo's iris was. For that it is first bent so
+          that its eye opening lies on the photo's.
         """
         from .face import landmarks, NoFaceError
+        x, y, w, h = area
+        full = self.img.copy()
+        full[y:y + h, x:x + w] = np.clip(moved, 0, 255).astype(np.uint8)
         try:
-            p = landmarks(out)
+            p = landmarks(out)    # model: where the eyes look
+            q = landmarks(full)   # moved photo: where the eye openings and the old irises are
         except NoFaceError:
             return inside
-        x, y, w, h = area
         off = np.array([x, y], np.float32)
-        iod = float(np.linalg.norm(p[468] - p[473]))
+        iod = float(np.linalg.norm(q[468] - q[473]))
         if iod < 8:
             return inside
         S = self.img[y:y + h, x:x + w].astype(np.float32)
-        # the model output is soft: sharpen it a little, it fills only small gaps now
-        clean = P + 0.6 * (P - cv2.GaussianBlur(P, (0, 0), max(1.0, 0.02 * iod)))
+        clean = P + 0.6 * (P - cv2.GaussianBlur(P, (0, 0), max(1.0, 0.02 * iod)))  # the model eye is soft
         edge = max(0.6, 0.012 * iod)
+        gx, gy = np.meshgrid(np.arange(w, dtype=np.float32), np.arange(h, dtype=np.float32))
         for ring, iris in zip(self.EYE_RING, (468, 473)):
             ring = list(ring)
-            radius = lambda q: float(np.linalg.norm(q[iris + 1:iris + 5] - q[iris], axis=1).mean())
-            s = float(np.clip(radius(p) / max(radius(self.lmk), 1e-3), 0.85, 1.15))
-            c_old, c_new = self.lmk[iris] - off, p[iris] - off
+            c_new = p[iris] - off  # the gaze (the mesh moves the eye corners with the iris, so not relative)
+            c_old, r_old = self._iris(self.lmk, iris)
+            c_old = c_old - off
+            c_mov, r_mov = self._iris(q, iris)
+            c_mov = c_mov - off
+            s = float(np.clip(r_mov / max(r_old, 1e-3), 0.85, 1.15))
+            r_new = s * r_old
+            opening = np.zeros((h, w), np.float32)
+            cv2.fillPoly(opening, [np.round(q[ring] - off).astype(np.int32)], 1.0)
+            # 1. the old iris (where the head motion put it) goes away: the white of the eye from
+            #    the left and right of it in the same row (the white is shaded from top to bottom)
+            hole = (((gx - c_mov[0]) ** 2 + (gy - c_mov[1]) ** 2) <= (1.25 * max(r_mov, r_new)) ** 2).astype(np.float32)
+            e = 2 * max(1, int(round(0.03 * iod))) + 1  # keep lid line and lashes out of the white
+            white = cv2.erode(opening, np.ones((e, e), np.uint8)) * (1 - hole)
+            sx = max(2.0, 1.2 * r_mov)
+            # bright pixels count more: the white itself, not the shadow under the lid or lashes
+            lum = inside.mean(2) / 255.0
+            white = white * (0.05 + lum ** 4)
+            num = cv2.GaussianBlur(inside * white[..., None], (0, 0), sigmaX=sx, sigmaY=1.0)
+            den = cv2.GaussianBlur(white, (0, 0), sigmaX=sx, sigmaY=1.0)
+            num2 = cv2.GaussianBlur(inside * white[..., None], (0, 0), sx)
+            den2 = cv2.GaussianBlur(white, (0, 0), sx)
+            ok = np.clip(den / (0.05 * max(float(white.max()), 1e-3)), 0, 1)[..., None]
+            fill = ok * num / np.maximum(den, 1e-4)[..., None] + (1 - ok) * num2 / np.maximum(den2, 1e-4)[..., None]
+            hs = cv2.GaussianBlur(hole, (0, 0), edge)[..., None]
+            eye = hs * fill + (1 - hs) * inside
+            # 2. the model's iris, scaled to the photo's iris size, for iris parts the lid hid in the photo
+            pm, r_p = self._iris(p, iris)
+            pm = pm - off
+            k = r_new / max(r_p, 1e-3)
+            T = np.float32([[k, 0, c_new[0] - k * pm[0]], [0, k, c_new[1] - k * pm[1]]])
+            model_iris = cv2.warpAffine(clean, T, (w, h), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
+            dn = cv2.GaussianBlur((((gx - c_new[0]) ** 2 + (gy - c_new[1]) ** 2) <= (0.97 * r_new) ** 2).astype(np.float32),
+                                  (0, 0), edge)[..., None]
+            eye = dn * model_iris + (1 - dn) * eye
+            # 3. the photo's sharp iris (only what was visible in the photo), moved there
             M = np.float32([[s, 0, c_new[0] - s * c_old[0]], [0, s, c_new[1] - s * c_old[1]]])
-            # the photo's eye opening (a little smaller: no lid line), moved with the iris
-            have = np.zeros((h, w), np.float32)
-            cv2.fillPoly(have, [np.round(self.lmk[ring] - off).astype(np.int32)], 1.0)
-            k = max(1, int(round(0.025 * iod)))
-            have = cv2.erode(have, np.ones((2 * k + 1, 2 * k + 1), np.uint8))
-            have = cv2.GaussianBlur(have, (0, 0), edge)
-            shifted = cv2.warpAffine(S, M, (w, h), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REFLECT)
+            seen = np.zeros((h, w), np.float32)
+            cv2.fillPoly(seen, [np.round(self.lmk[ring] - off).astype(np.int32)], 1.0)
+            seen = cv2.erode(seen, np.ones((3, 3), np.uint8))
+            have = cv2.GaussianBlur(seen * (((gx - c_old[0]) ** 2 + (gy - c_old[1]) ** 2) <= (1.04 * r_old) ** 2),
+                                    (0, 0), edge)
             have = cv2.warpAffine(have, M, (w, h), flags=cv2.INTER_LINEAR)[..., None]
-            ball = np.zeros((h, w), np.float32)
-            cv2.fillPoly(ball, [np.round(p[ring] - off).astype(np.int32)], 1.0)
-            ball = cv2.GaussianBlur(ball, (0, 0), edge)[..., None]
-            eye = have * shifted + (1 - have) * clean
+            iris_px = cv2.warpAffine(S, M, (w, h), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REFLECT)
+            eye = have * iris_px + (1 - have) * eye
+            # cut to the eye opening of the moved photo. Where the iris hardly moved against the
+            # photo (e.g. the middle pose), the moved photo is already right: keep it untouched.
+            moved_by = float(np.linalg.norm(c_new - c_mov)) / max(r_mov, 1e-3)
+            ball = cv2.GaussianBlur(opening, (0, 0), edge)[..., None] * float(np.clip((moved_by - 0.04) / 0.1, 0, 1))
             inside = ball * eye + (1 - ball) * inside
         return inside
 
