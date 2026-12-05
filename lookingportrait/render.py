@@ -29,7 +29,8 @@ def pick_device(name: str) -> str:
 
 class Renderer:
     def __init__(self, img_rgb: np.ndarray, lmk: np.ndarray, device: str = "auto", detail: bool = True, crop_scale: float = 2.3, crop_y: float = -0.125,
-                 region: np.ndarray | None = None, clean_eyes: bool = True, region_motion: bool = False):
+                 region: np.ndarray | None = None, clean_eyes: bool = True, region_motion: bool = False,
+                 smile_open: float = 0.0):
         """
         region: optional map (H x W, 0..1) the user painted: 1 = may move, 0 = stays the photo.
         region_motion: use the region on the motion, not on the pixels (video mode). Closed outlines
@@ -46,6 +47,7 @@ class Renderer:
         self.detail = detail
         self.clean_eyes = clean_eyes  # no photo detail inside the eye opening (it gave a second, ghost pupil)
         self.flow_blur = 2.5
+        self.smile_open = smile_open  # 0 = closed-lip smile, 1 = LivePortrait's smile with open lips
         self.w = LivePortraitWrapper(inference_cfg=cfg)
         self.img = img_rgb
         self.lmk = lmk
@@ -173,9 +175,11 @@ class Renderer:
         return d
 
     @staticmethod
-    def _smile(d, s):
-        # same as LivePortrait's retargeting UI "smile" slider
-        d[0, 20, 1] += s * -0.01
+    def _smile(d, s, mouth_open=0.0):
+        # LivePortrait's retargeting UI "smile" slider. Its keypoint 20 opens the lips, and the
+        # network cannot draw teeth well: a grey, blurry strip. mouth_open 0 = lips stay closed
+        # (default), 1 = the slider exactly as in LivePortrait (the old way).
+        d[0, 20, 1] += s * -0.01 * mouth_open
         d[0, 14, 1] += s * -0.02
         d[0, 17, 1] += s * 0.0065
         d[0, 17, 2] += s * 0.003
@@ -192,7 +196,7 @@ class Renderer:
         R_new = (R_d @ self.R_s.permute(0, 2, 1)) @ self.R_s
         d = self._eyes(info["exp"].clone(), look_x * eye_x, -look_y * eye_y)
         if smile:
-            d = self._smile(d, smile)
+            d = self._smile(d, smile, self.smile_open)
         x_d = info["scale"] * (info["kp"] @ R_new + d) + info["t"]
         if eyes_closed:
             x_d = x_d + self.blink * eyes_closed
@@ -286,7 +290,11 @@ class Renderer:
     def _clean_eyes(self, out, inside, P, area):
         """
         Inside the eye opening the eyeball turns on its own, so the moved photo does not fit
-        there: it left a faint second pupil at the old place. Here the model output is used.
+        there: it left a faint second pupil at the old place. The model's own eye is soft
+        (256 px network) and often has a smeared pupil, so it is not shown either.
+        Instead the photo's own sharp iris is moved to where the model puts it (and scaled
+        to the model's iris size), and only cut to the new eye opening. Parts of the iris
+        that the lid hid in the photo come from the model output.
         """
         from .face import landmarks, NoFaceError
         try:
@@ -298,19 +306,30 @@ class Renderer:
         iod = float(np.linalg.norm(p[468] - p[473]))
         if iod < 8:
             return inside
-        ball = np.zeros((h, w), np.float32)
-        for ring, iris in zip(self.EYE_RING, (468, 473)):
-            # how far the iris moved inside its eye, compared with the photo (share of the eye width).
-            # Not moved = the sharp photo fits and stays; moved = model output.
-            rel = lambda q: (q[iris] - q[[ring[0], ring[8]]].mean(0)) / (np.linalg.norm(q[ring[0]] - q[ring[8]]) + 1e-6)
-            moved = float(np.clip(np.linalg.norm(rel(p) - rel(self.lmk)) / 0.03, 0, 1))
-            if moved > 0:
-                cv2.fillPoly(ball, [np.round(p[list(ring)] - off).astype(np.int32)], moved)
-        ball = cv2.GaussianBlur(ball, (0, 0), max(0.6, 0.012 * iod))
-        # the model output is soft (256 px network): sharpen it a little so the iris edge stays crisp
+        S = self.img[y:y + h, x:x + w].astype(np.float32)
+        # the model output is soft: sharpen it a little, it fills only small gaps now
         clean = P + 0.6 * (P - cv2.GaussianBlur(P, (0, 0), max(1.0, 0.02 * iod)))
-        b = ball[..., None]
-        return b * clean + (1 - b) * inside
+        edge = max(0.6, 0.012 * iod)
+        for ring, iris in zip(self.EYE_RING, (468, 473)):
+            ring = list(ring)
+            radius = lambda q: float(np.linalg.norm(q[iris + 1:iris + 5] - q[iris], axis=1).mean())
+            s = float(np.clip(radius(p) / max(radius(self.lmk), 1e-3), 0.85, 1.15))
+            c_old, c_new = self.lmk[iris] - off, p[iris] - off
+            M = np.float32([[s, 0, c_new[0] - s * c_old[0]], [0, s, c_new[1] - s * c_old[1]]])
+            # the photo's eye opening (a little smaller: no lid line), moved with the iris
+            have = np.zeros((h, w), np.float32)
+            cv2.fillPoly(have, [np.round(self.lmk[ring] - off).astype(np.int32)], 1.0)
+            k = max(1, int(round(0.025 * iod)))
+            have = cv2.erode(have, np.ones((2 * k + 1, 2 * k + 1), np.uint8))
+            have = cv2.GaussianBlur(have, (0, 0), edge)
+            shifted = cv2.warpAffine(S, M, (w, h), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REFLECT)
+            have = cv2.warpAffine(have, M, (w, h), flags=cv2.INTER_LINEAR)[..., None]
+            ball = np.zeros((h, w), np.float32)
+            cv2.fillPoly(ball, [np.round(p[ring] - off).astype(np.int32)], 1.0)
+            ball = cv2.GaussianBlur(ball, (0, 0), edge)[..., None]
+            eye = have * shifted + (1 - have) * clean
+            inside = ball * eye + (1 - ball) * inside
+        return inside
 
     def render(self, look_x, look_y, yaw, pitch, eye_x, eye_y, smile=0.0) -> np.ndarray:
         """look_x/look_y in -1..1 from the viewer's side: +x = right, +y = down."""

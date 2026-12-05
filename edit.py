@@ -39,7 +39,7 @@ from lookingportrait.paths import ROOT, WEB
 NAME = re.compile(r"^[a-z0-9][a-z0-9_-]{0,60}$")
 PLAYER_KEYS = {"breathe", "ease", "damping", "smooth", "reach", "range", "idle", "look-at", "morph", "fade-ms", "blink-every",
                "blink-ms", "blink-double", "smile-on", "smile-max", "smile-in", "smile-out"}
-RENDER_KEYS = {"yaw", "pitch", "pitch_up", "eye_x", "eye_y", "smile", "grid", "size", "quality", "head"}
+RENDER_KEYS = {"yaw", "pitch", "pitch_up", "eye_x", "eye_y", "smile", "smile_open", "grid", "size", "quality", "head"}
 MAX_BODY = 60 * 1024 * 1024
 PHOTO_TYPES = {b"\xff\xd8\xff": ".jpg", b"\x89PNG": ".png", b"RIFF": ".webp"}
 SESSION_DAYS = 30

@@ -329,6 +329,8 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
       hint: "Wie weit die Pupillen nach oben und unten schauen. Empfohlen: 6. Zu viel nach oben zeigt viel Weiss im Auge." },
     { k: "smile", label: "Lächeln (Stärke beim Rechnen)", min: 0, max: 1.5, step: 0.1, def: 0.7,
       hint: "Wie stark die KI das Lächeln macht. Empfohlen: 0.7 (weich und natürlich). 0 = keine Lächel-Bilder (Datei wird kleiner). Über 1 wirkt schnell übertrieben." },
+    { k: "smile_open", label: "Lächeln: Mund offen", min: 0, max: 1, step: 0.1, def: 0, fmt: (v) => Math.round(v * 100) + " %",
+      hint: "Wie weit die Lippen beim Lächeln aufgehen. 0 = Lippen bleiben zu (empfohlen, sieht am echtesten aus). 100 % = das alte Lächeln: die KI öffnet den Mund und malt unscharfe, graue Zähne." },
     { k: "grid", label: "Bilder pro Reihe", min: 5, max: 9, step: 2, def: 7, fmt: (v) => `${v} × ${v} = ${v * v}`,
       hint: "Mehr Bilder = genauer, aber die Dateien werden grösser und das Rechnen dauert länger (9 × 9 ca. 1,7× so lange). Mit «fliessend» reicht 7 meistens." },
   ];

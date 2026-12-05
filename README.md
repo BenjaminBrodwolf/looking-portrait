@@ -94,6 +94,8 @@ Der Export enthält dann zusätzlich `<name>-poster.webp` (das ganze Foto). Eine
 | `--pitch-up` | `6` | max. Kopfneigung nach oben in Grad. Mehr gibt oft eine doppelte Kinn-Linie |
 | `--head` | `3.6` | wie viel die KI bewegt. `3.6` = ganzer Kopf mit Haaren und Mütze. `2.3` = nur das Gesicht (gibt Nähte an Kinn und Mütze) |
 | `--smile` | `0.7` | Stärke vom Lächeln (für Hover). `0` = keine Lächel-Bilder |
+| `--smile-open` | `0` | Wie weit die Lippen beim Lächeln aufgehen. `0` = Lippen bleiben zu. `1` = altes Lächeln (Mund offen, unscharfe Zähne) |
+| `--old-eyes` | aus | Alte Augen (KI-Auge). Standard: die scharfe Iris aus dem Foto wird verschoben |
 | `--no-blink` | – | keine Bilder mit geschlossenen Augen |
 | `--no-detail` | – | Details nicht aus dem Foto zurückholen (schneller, weicher) |
 | `--eye-x` / `--eye-y` | `9` / `6` | wie weit die Augen mitgehen. Mehr = Augen rollen stark in den Ecken |
