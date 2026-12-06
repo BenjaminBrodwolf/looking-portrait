@@ -136,7 +136,7 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
 <dialog id="newDlg">
   <form method="dialog" id="newForm">
     <h2>Neuer Kopf</h2>
-    <p class="hint">Foto hochladen. Der Server rechnet dann die Bilder. Ganzes Hero-Foto: ca. 15 bis 25 Min.</p>
+    <p class="hint">Foto hochladen oder mit der Kamera machen. Der Server rechnet dann die Bilder. Ganzes Hero-Foto: ca. 15 bis 25 Min.</p>
     <label>Foto (JPG, PNG, WebP)<input type="file" id="newFile" accept="image/jpeg,image/png,image/webp" required></label>
     <label>Name (nur a–z, 0–9, -)<input id="newName" required pattern="[a-z0-9][a-z0-9-]*" maxlength="60" placeholder="z. B. anna"></label>
     <label>Text für Screenreader<input id="newAlt" maxlength="300" placeholder="z. B. Porträt von Anna"></label>
@@ -293,6 +293,7 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
 </main>
 
 <script src="looking-portrait.js"></script>
+<script src="camera-photo.js"></script>
 <script>
 (() => {
   const $ = (s) => document.querySelector(s);
@@ -889,6 +890,7 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
 
   // ---------- new head: upload a photo, the server renders it ----------
   $("#newBtn").onclick = () => { $("#newMsg").textContent = ""; $("#newDlg").showModal(); };
+  if (window.CameraPhoto) CameraPhoto.attach($("#newFile"), { name: "kamera", onUse: (f) => { $("#newMsg").textContent = "Kamera-Foto ist gewählt (" + Math.round(f.size / 1024) + " KB)."; } });
   $("#newFile").onchange = () => {
     const f = $("#newFile").files[0];
     if (f && !$("#newName").value) $("#newName").value = f.name.replace(/\.[^.]+$/, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
