@@ -59,7 +59,7 @@ def eye_point(lmk, shape):
 
 
 RENDER_KEYS = ("grid", "yaw", "pitch", "pitch_up", "eye_x", "eye_y", "zoom", "shift_y", "full", "max_side",
-               "smile", "no_blink", "no_detail", "head", "size", "quality", "old_eyes")
+               "smile", "smile_open", "no_blink", "no_detail", "head", "size", "quality", "old_eyes", "eyes")
 
 
 def from_manifest(p, a):
@@ -67,6 +67,8 @@ def from_manifest(p, a):
     man = json.loads(a.from_.read_text(encoding="utf-8"))
     st = dict(man.get("settings") or {})
     st.update(man.get("next_render") or {})  # values the editor saved for the next render
+    if "eyes" in st:
+        st.pop("old_eyes", None)  # the newer setting wins
     defaults = {k: st[k] for k in RENDER_KEYS if k in st}
     defaults["name"] = man.get("name")
     if man.get("alt"):
@@ -111,12 +113,20 @@ def main():
                    help="size of the area the AI moves, relative to the face. 3.6 = whole head with hat and hair, "
                         "2.3 = face only (the old way: hair and hat stay still, gives seams at chin and hat)")
     p.add_argument("--smile", type=float, default=0.7, help="smile strength for hover frames, 0 = no smile frames")
+    p.add_argument("--smile-open", type=float, default=0,
+                   help="how far the lips open in the smile, 0-1. 0 = closed lips (default, looks best), "
+                        "1 = the old smile (lips apart, the AI paints blurry grey teeth)")
     p.add_argument("--no-blink", action="store_true", help="no blink frames")
     p.add_argument("--no-detail", action="store_true",
                    help="do not add the photo's fine detail back (faster, softer)")
+    p.add_argument("--eyes", choices=("photo", "model", "old"), default="photo",
+                   help="how the eyes are made. photo = the photo's sharp iris is moved, the lids stay the "
+                        "photo's (default, sharpest). model = the AI's own eye (softer, can show a second "
+                        "lower lid). old = photo detail also inside the eyes (a faint second pupil at far turns)")
     p.add_argument("--old-eyes", action="store_true",
-                   help="the old eye rendering (photo detail also inside the eyes: sharper, but a faint second "
-                        "pupil shows when the eyes look far to a side)")
+                   help="the old eye rendering (photo detail also inside the eyes: a faint second "
+                        "pupil shows when the eyes look far to a side). Default: the photo's own sharp iris "
+                        "is moved to where the AI looks")
     p.add_argument("--device", default="auto", help="auto | cpu | cuda | mps")
     p.add_argument("--out", type=Path, default=Path("dist"))
     p.add_argument("--work", type=Path, default=Path("work"))
@@ -128,6 +138,9 @@ def main():
     a = p.parse_args()
     if a.from_:
         a = from_manifest(p, a)
+    if a.old_eyes:
+        a.eyes = "old"
+    a.old_eyes = False  # kept only as a short way to say --eyes old
     if a.photo is None:
         p.error("photo is missing (or use --from dist/<name>/manifest.json)")
 
@@ -151,7 +164,7 @@ def main():
         sys.exit(str(e))
 
     settings = {k: getattr(a, k) for k in ("grid", "yaw", "pitch", "pitch_up", "eye_x", "eye_y", "zoom", "shift_y",
-                                            "full", "max_side", "smile", "no_blink", "no_detail", "head", "old_eyes")}
+                                            "full", "max_side", "smile", "smile_open", "no_blink", "no_detail", "head", "eyes")}
     region = None
     if a.mask and str(a.mask) != "none":
         m = cv2.imread(str(a.mask), cv2.IMREAD_GRAYSCALE)
@@ -162,7 +175,7 @@ def main():
         if region.max() < 0.01:
             sys.exit(f"Mask {a.mask} is all black: nothing may move")
         settings["mask"] = hashlib.sha1(a.mask.read_bytes()).hexdigest()[:12]
-    settings["version"] = 7  # bump when the renderer changes, so old frames are made again
+    settings["version"] = 9  # bump when the renderer changes, so old frames are made again
     settings["photo"] = str(a.photo.resolve())
     frames = a.work / name
     frames.mkdir(parents=True, exist_ok=True)
@@ -176,7 +189,8 @@ def main():
     from lookingportrait.render import Renderer  # heavy import, only now
     # bigger area: the model sees (and moves) hair and hat too; shift it up a bit for the top of the head
     r = Renderer(work_img, lmk, a.device, detail=not a.no_detail, crop_scale=a.head,
-                 crop_y=-0.125 - 0.12 * max(0.0, a.head - 2.3), region=region, clean_eyes=not a.old_eyes)
+                 crop_y=-0.125 - 0.12 * max(0.0, a.head - 2.3), region=region, clean_eyes=a.eyes != "old",
+                 smile_open=a.smile_open, eye_mode=a.eyes)
     H, W = work_img.shape[:2]
     if a.full:
         bx, by, bw, bh = r.patch_box()
