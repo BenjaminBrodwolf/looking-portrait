@@ -25,8 +25,9 @@ KEEP_DONE = 12  # finished jobs shown in the list
 class Task:
     ids = itertools.count(1)
 
-    def __init__(self, name, args, work, script, device, page, head=None, label=None, resumed=False):
+    def __init__(self, name, args, work, script, device, page, head=None, label=None, resumed=False, owner="admin"):
         self.id = f"{int(time.time())}-{next(Task.ids)}"
+        self.owner = owner or "admin"  # account id (lookingportrait/accounts.py); "admin" = the password login
         self.name, self.args, self.work, self.script = name, list(args), str(work), script
         self.device, self.page, self.head, self.label = device, page, head, label or name
         self.state = "queued"  # queued, running, done, error, stopped
@@ -47,19 +48,20 @@ class Task:
         o = {"id": self.id, "name": self.name, "label": self.label, "page": self.page, "head": self.head,
              "device": self.device, "state": self.state, "progress": self.progress, "eta": self.eta, "phase": self.phase,
              "exit": self.exit, "created": self.created, "started": self.started, "finished": self.finished,
-             "gpu": self.pod["gpu"] if self.pod else None}
+             "gpu": self.pod["gpu"] if self.pod else None, "owner": self.owner}
         if log:
             o["log"] = "\n".join(self.log[-60:])
         return o
 
     def note(self):
         return {"name": self.name, "args": self.args, "work": self.work, "script": self.script, "device": self.device,
-                "page": self.page, "head": self.head, "label": self.label, "state": self.state}
+                "page": self.page, "head": self.head, "label": self.label, "state": self.state, "owner": self.owner}
 
 
 class Jobs:
-    def __init__(self, pool=None, note: Path | None = None, cpu_slots: int = 1):
+    def __init__(self, pool=None, note: Path | None = None, cpu_slots: int = 1, on_end=None):
         self.pool = pool  # driver7x7.gpu.Pool or None
+        self.on_end = on_end  # called with (task, seconds, usd) when a job ends: usage per account
         self.note = note
         self.cpu_slots = cpu_slots
         self.lock = threading.RLock()
@@ -68,12 +70,12 @@ class Jobs:
 
     # ---- adding and starting
     def add(self, name, args, work, script="generate.py", device="cpu", page="editor", head=None, label=None,
-            resumed=False) -> Task:
-        t = Task(name, args, work, script, "gpu" if device == "gpu" else "cpu", page, head, label, resumed)
+            resumed=False, owner="admin") -> Task:
+        t = Task(name, args, work, script, "gpu" if device == "gpu" else "cpu", page, head, label, resumed, owner)
         with self.lock:
             # the same job (same name and place) already waiting: replace it, do not run it twice
             for o in self.tasks:
-                if o.state == "queued" and o.name == t.name and o.device == t.device:
+                if o.state == "queued" and o.name == t.name and o.device == t.device and o.owner == t.owner:
                     o.state, o.finished = "stopped", time.time()
                     o.add_log("(Ersetzt durch einen neueren Auftrag.)")
             self.tasks.append(t)
@@ -154,6 +156,13 @@ class Jobs:
             self.done_at = t.finished
             pod = t.pod
             self._save()
+        if self.on_end and t.started:
+            secs = t.finished - t.started
+            usd = secs / 3600 * ((pod or {}).get("cost_hr") or 0.69) if t.device == "gpu" else 0.0
+            try:
+                self.on_end(t, secs, usd)
+            except Exception as e:  # noqa: BLE001
+                t.add_log(f"(Verbrauch nicht gespeichert: {e})")
         if pod and self.pool:
             # a good job keeps the GPU warm, unless more GPU jobs wait (they take it over right away in pump)
             self.pool.release(pod, ok=code == 0)
@@ -182,19 +191,28 @@ class Jobs:
             return next((t for t in self.tasks if t.id == tid), None)
 
     # ---- status
-    def list(self):
+    def list(self, owner=None):
+        """All jobs (owner None), or only one account's jobs. "ahead" = jobs before it in its line, of all accounts."""
         with self.lock:
             active = [t for t in self.tasks if t.state in ("queued", "running")]
-            ended = [t for t in self.tasks if t.state not in ("queued", "running")][-KEEP_DONE:]
+            ended, seen = [], {}
+            for t in reversed([t for t in self.tasks if t not in active]):  # keep the last finished jobs of every account
+                seen[t.owner] = seen.get(t.owner, 0) + 1
+                if seen[t.owner] <= KEEP_DONE:
+                    ended.append(t)
             self.tasks = [t for t in self.tasks if t in active or t in ended]
-            return {"jobs": [t.public() for t in active + ended[::-1]], "done_at": self.done_at,
+            if owner is None:
+                ended = ended[:KEEP_DONE]
+            show = [t for t in active + ended if owner is None or t.owner == owner]
+            done = self.done_at if owner is None else max((t.finished for t in show if t.finished), default=None)
+            return {"jobs": [{**t.public(), "ahead": self.ahead(t)} for t in show], "done_at": done,
                     "gpu": self.pool.status() if self.pool else {"available": False, "pods": []},
                     "cpu_busy": any(t.state == "running" and t.device == "cpu" for t in active)}
 
-    def legacy(self, page=None):
+    def legacy(self, page=None, owner=None):
         """The old /api/render answer (one job): the running one of this page, else its newest."""
         with self.lock:
-            mine = [t for t in self.tasks if page is None or t.page == page]
+            mine = [t for t in self.tasks if (page is None or t.page == page) and (owner is None or t.owner == owner)]
             t = next((x for x in reversed(mine) if x.state == "running"), None) or \
                 next((x for x in reversed(mine) if x.state == "queued"), None) or (mine[-1] if mine else None)
             if not t:
@@ -258,7 +276,7 @@ class Jobs:
             for j in items:
                 try:
                     self.add(j["name"], j["args"], Path(j["work"]), j.get("script", "generate.py"), j.get("device", "cpu"),
-                             j.get("page", "editor"), j.get("head"), j.get("label"), resumed=True)
+                             j.get("page", "editor"), j.get("head"), j.get("label"), resumed=True, owner=j.get("owner", "admin"))
                 except (KeyError, TypeError):
                     pass
             self.beat()  # only now: before, the note's age tells whether the old server is still at work

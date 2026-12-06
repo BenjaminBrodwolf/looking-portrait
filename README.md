@@ -165,6 +165,19 @@ python generate.py --from dist/hero/manifest.json             # alles
 Ohne Python (z. B. auf einem anderen Computer): `python tools/editor_page.py dist/hero` baut eine einzige
 HTML-Datei mit dem Kopf drin. Speichern lädt dort `manifest.json` und die Maske herunter.
 
+### Konten für Freunde (Online-Editor)
+
+- Das Passwort (`EDITOR_PASSWORD`) ist der Admin-Login. Der Admin sieht oben «Konten» (`/web/accounts.html`).
+- Dort lädst du jemanden mit E-Mail ein. Du bekommst einen Link (7 Tage gültig, nur einmal). Ist E-Mail eingerichtet,
+  geht er auch per Mail raus. Sonst schickst du ihn selbst, z. B. per WhatsApp.
+- Später meldet sich die Person auf `/login` mit ihrer E-Mail an und bekommt jedes Mal einen neuen Link (30 Min.).
+- Jedes Konto hat einen eigenen Ordner `data/users/<id>/` und sieht nur die eigenen Köpfe und Rechnungen.
+- Pro Konto: GPU an/aus und eine GPU-Grenze in USD pro Monat. Der Verbrauch steht in `data/.usage.jsonl`.
+- «Köpfe ansehen» lässt dich im Ordner einer Person arbeiten (violetter Balken oben, «Zurück zu meinen»).
+- E-Mail-Versand: in den Umgebungsvariablen `SMTP_HOST`, `SMTP_PORT` (465 oder 587), `SMTP_USER`, `SMTP_PASSWORD`,
+  optional `MAIL_FROM` und `PUBLIC_URL` (Adresse in den Links, Standard `https://editor.lookingportrait.com`).
+- Test: `python tools/test_accounts.py`.
+
 ## 4. Der Export
 
 `dist/<name>/` enthält:

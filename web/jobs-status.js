@@ -48,7 +48,12 @@
 .lpjobs-panel label.set{display:flex;justify-content:space-between;align-items:center;gap:.6rem;margin:.45rem 0}
 .lpjobs-panel label.set select{font:inherit;font-size:.85rem;border:1px solid var(--line);border-radius:7px;padding:.15rem .3rem;background:var(--panel);color:inherit}
 .lpjobs-panel small{color:var(--muted);display:block;line-height:1.35}
-@media (max-width:700px){.lpjobs-pill .mini{display:none}.lpjobs-pill{max-width:60vw}}
+.lpme{display:inline-flex;align-items:center;gap:.4rem;font-size:.85rem;color:var(--muted)}
+.lpme a{color:inherit}
+.lpme .who{max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lpview{position:sticky;top:0;z-index:60;background:var(--accent);color:var(--accent-ink);text-align:center;padding:.4rem .8rem;font-size:.9rem}
+.lpview button{font:inherit;font-size:.85rem;margin-left:.6rem;border:0;border-radius:7px;padding:.15rem .6rem;cursor:pointer;background:var(--accent-ink);color:var(--accent)}
+@media (max-width:700px){.lpme .who{display:none}.lpjobs-pill .mini{display:none}.lpjobs-pill{max-width:60vw}}
 `;
   document.head.appendChild(css);
 
@@ -61,11 +66,39 @@
   if (grow) grow.after(box); else header.appendChild(box);
   const pill = box.querySelector(".lpjobs-pill"), panel = box.querySelector(".lpjobs-panel");
 
+  // who is logged in: name, «Konten» for the admin, «Abmelden» (when the page has none), banner when the admin works as a friend
+  const meBox = document.createElement("span");
+  meBox.className = "lpme hidden";
+  box.after(meBox);
+  const banner = document.createElement("div");
+  banner.className = "lpview hidden";
+  document.body.prepend(banner);
+  let meKey = "";
+  function drawMe(me) {
+    const key = JSON.stringify(me || null);
+    if (!me || key === meKey) return;
+    meKey = key;
+    const hasLogout = !!document.getElementById("logoutBtn");
+    const who = me.admin ? (me.email || "Admin") : (me.name || me.email);
+    meBox.innerHTML = `${me.auth || me.email ? `<span class="who" title="${esc(me.email)}">${esc(who)}</span>` : ""}
+      ${me.admin ? `<a href="accounts.html">Konten</a>` : ""}
+      ${me.auth && !hasLogout ? `<a href="/logout">Abmelden</a>` : ""}`;
+    meBox.classList.toggle("hidden", !meBox.textContent.trim());
+    banner.classList.toggle("hidden", !me.viewing);
+    if (me.viewing) {
+      banner.innerHTML = `Du arbeitest im Konto von <b>${esc(me.viewing.name || me.viewing.email)}</b>. Du siehst und änderst diese Köpfe. <button type="button">Zurück zu meinen</button>`;
+      banner.querySelector("button").onclick = async () => {
+        await fetch("/api/view", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: null }) });
+        location.reload();
+      };
+    }
+  }
+
   let data = null, timer = 0, open = false, settings = null;
   const openLogs = new Set();
   const baseTitle = document.title;
 
-  pill.onclick = () => { open = !open; panel.classList.toggle("hidden", !open); pill.setAttribute("aria-expanded", open); if (open) { draw(); loadSettings(); } };
+  pill.onclick = () => { open = !open; panel.classList.toggle("hidden", !open); pill.setAttribute("aria-expanded", open); if (open) { draw(); if (data?.me?.admin !== false) loadSettings(); } };
   document.addEventListener("click", (e) => { if (open && !box.contains(e.target)) pill.click(); });
   document.addEventListener("keydown", (e) => { if (open && e.key === "Escape") pill.click(); });
 
@@ -77,7 +110,7 @@
   function stateText(j, d) {
     if (j.state === "queued") {
       const same = d.jobs.filter((x) => x.device === j.device && (x.state === "running" || x.state === "queued"));
-      const n = same.indexOf(j);
+      const n = j.ahead ?? same.indexOf(j);
       return j.device === "gpu" ? `wartet auf die GPU (${n} davor)` : `wartet (${n} davor, der Server rechnet eins nach dem anderen)`;
     }
     if (j.state === "running") return [j.phase && j.phase !== "rechnet" ? j.phase : "rechnet", Math.round((j.progress || 0) * 100) + " %", j.eta].filter(Boolean).join(" · ");
@@ -126,7 +159,7 @@
     const d = data, jobs = d.jobs;
     const act = jobs.filter((j) => j.state === "running" || j.state === "queued"), ended = jobs.filter((j) => !act.includes(j));
     const item = (j) => `<div class="lpj ${j.state}" data-id="${esc(j.id)}">
-        <div class="top"><b title="${esc(j.label)}">${esc(j.label)}</b><span class="tag ${j.device === "gpu" ? "gpu" : ""}">${where(j)}${j.gpu ? " · " + esc(j.gpu) : ""}</span></div>
+        <div class="top"><b title="${esc(j.label)}">${esc(j.label)}</b>${j.owner_name ? `<span class="tag" title="Konto">${esc(j.owner_name)}</span>` : ""}<span class="tag ${j.device === "gpu" ? "gpu" : ""}">${where(j)}${j.gpu ? " · " + esc(j.gpu) : ""}</span></div>
         <div class="st ${j.state === "error" ? "err" : j.state === "done" ? "ok" : ""}">${esc(stateText(j, d))}</div>
         ${j.state === "running" ? `<div class="bar"><i style="width:${Math.round((j.progress || 0) * 100)}%"></i></div>` : ""}
         <div class="act">
@@ -140,19 +173,22 @@
     const podTxt = pods.map((p) => `<p><b>${esc(p.gpu)}</b>: ${p.state === "busy" ? "rechnet" : `wartet auf die nächste Rechnung, wird in ${mmss(p.idle_left_s || 0)} gelöscht`}.
         An seit ${mmss(p.since_s)}, ${p.jobs} Rechnung${p.jobs === 1 ? "" : "en"}, bisher ca. ${usd(p.cost_usd)}${p.cost_hr ? ` (${p.cost_hr} USD/h)` : ""}</p>`).join("");
     const s = settings || { gpu_keep_min: g.keep_s / 60, gpu_max: g.max_pods };
+    const me = d.me || { admin: true }, mg = me.gpu;
+    const mine = mg ? `<p>Dein GPU-Verbrauch diesen Monat: <b>${usd(mg.month_usd) || "0 Rp."}</b>${mg.limit_usd ? ` von ${usd(mg.limit_usd)}` : ""}.${mg.allowed ? "" : " GPU ist für dein Konto nicht freigeschaltet."}</p>` : "";
     const opt = (vals, cur, fmt) => vals.map((v) => `<option value="${v}" ${+cur === v ? "selected" : ""}>${fmt(v)}</option>`).join("");
     panel.innerHTML = `
       <h3>Läuft und wartet</h3>
       ${act.length ? act.map(item).join("") : '<p class="lpj-empty">Nichts am Rechnen.</p>'}
       <p class="lpj-empty" style="font-size:.82rem">Server: eine Rechnung nach der anderen. GPU: die Rechnungen teilen sich eine GPU.</p>
       ${g.available ? `<h3>GPU (RunPod)</h3>
-      <div class="gbox">${pods.length ? podTxt : "<p>Keine GPU an. Kostet nichts.</p>"}
+      <div class="gbox">${pods.length ? podTxt : "<p>Keine GPU an. Kostet nichts.</p>"}${mine}
         ${g.spent_usd ? `<p><small>Seit dem letzten Server-Start zusammen: ca. ${usd(g.spent_usd)}</small></p>` : ""}
+        ${me.admin ? `
         ${pods.some((p) => p.state === "idle") ? '<p><button class="lpbtn" data-gpuoff="1">GPU jetzt löschen</button></p>' : ""}
         <label class="set">GPU bleibt nach der letzten Rechnung an <select data-set="gpu_keep_min">${opt([...new Set([0, 2, 5, 10, 20, +s.gpu_keep_min])].sort((a, b) => a - b), s.gpu_keep_min, (v) => (v ? v + " Min." : "nein"))}</select></label>
         <small>Startest du in dieser Zeit noch eine GPU-Rechnung, beginnt sie sofort (kein neuer Start von ca. 1 Min.). Warten kostet ca. 1 Rappen pro Minute.</small>
         <label class="set">GPUs gleichzeitig <select data-set="gpu_max">${opt([1, 2, 3], s.gpu_max, (v) => (v === 1 ? "1 (günstig)" : v + " (schneller, teurer)"))}</select></label>
-        <small>1 = alle GPU-Rechnungen nacheinander auf einer GPU. Der Start wird nur einmal bezahlt. Mehr = sie laufen nebeneinander, jede GPU kostet ihren eigenen Start.</small>
+        <small>1 = alle GPU-Rechnungen nacheinander auf einer GPU. Der Start wird nur einmal bezahlt. Mehr = sie laufen nebeneinander, jede GPU kostet ihren eigenen Start.</small>` : ""}
       </div>` : ""}
       ${ended.length ? `<h3>Zuletzt</h3>${ended.map(item).join("")}` : ""}`;
     for (const id of openLogs) fillLog(id);
@@ -197,6 +233,7 @@
       if (r.status === 401) { location.href = "/login"; return; }
       if (!r.ok) throw 0;
       data = await r.json();
+      drawMe(data.me);
       draw();
       window.dispatchEvent(new CustomEvent("lp-jobs", { detail: data }));
     } catch {

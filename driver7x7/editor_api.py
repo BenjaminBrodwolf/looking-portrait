@@ -256,6 +256,8 @@ class DriverAPI:
             device = "gpu" if b.get("device") == "gpu" else "cpu"
             if device == "gpu" and not gpu.available():
                 return h.send(409, "GPU ist nicht eingerichtet.") or True
+            if device == "gpu" and (why := getattr(jobs, "gpu_refused", lambda: None)()):
+                return h.send(402, why) or True
             grid = 7 if int(b.get("grid", 3)) == 7 else 3
             num = lambda k, d, lo, hi: str(max(lo, min(hi, float(b.get(k, d)))))
             video_mode = b.get("mode") == "video"
