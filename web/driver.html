@@ -60,6 +60,19 @@ body[data-mode="video"] .only-grid, body[data-mode="grid"] .only-video { display
 video.out { width: 100%; max-width: 760px; border-radius: 10px; background: #000; display: block; }
 .pair { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 1fr); gap: .6rem; align-items: end; max-width: 1020px; }
 .pair video { width: 100%; border-radius: 10px; background: #000; display: block; }
+.vprev { display: block; width: 100%; max-height: 50vh; border-radius: 8px; background: #000; margin: .5rem 0; }
+.recstage { position: relative; background: #000; border-radius: 8px; overflow: hidden; margin: .5rem 0; aspect-ratio: 16/9; }
+.recstage video { width: 100%; height: 100%; object-fit: contain; transform: scaleX(-1); display: block; }
+.recdot { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; background: #ffcf33;
+  box-shadow: 0 0 0 4px rgba(0,0,0,.45), 0 0 18px #ffcf33; pointer-events: none; }
+.recbig { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 5rem; font-weight: 700;
+  color: #fff; text-shadow: 0 2px 12px rgba(0,0,0,.7); pointer-events: none; }
+.rectip { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); background: rgba(0,0,0,.6); color: #fff;
+  padding: .35rem .8rem; border-radius: 99px; font-size: .95rem; white-space: nowrap; pointer-events: none; }
+.rechud { position: absolute; left: 10px; top: 10px; display: flex; gap: 6px; align-items: center; background: rgba(0,0,0,.6);
+  color: #fff; padding: .2rem .6rem; border-radius: 99px; font-size: .85rem; font-variant-numeric: tabular-nums; }
+.rechud i { width: 10px; height: 10px; border-radius: 50%; background: #ff3b30; animation: recblink 1s infinite; }
+@keyframes recblink { 50% { opacity: .2; } }
 </style>
 </head>
 <body data-mode="video">
@@ -110,13 +123,48 @@ video.out { width: 100%; max-width: 760px; border-radius: 10px; background: #000
   <h2>3. Referenzvideo</h2>
   <select id="videoSel" class="wide" aria-label="Video wählen"></select>
   <p class="hint" id="videoInfo"></p>
+  <video id="videoPrev" class="vprev hidden" controls playsinline preload="metadata" title="Vorschau Referenzvideo"></video>
   <details>
     <summary>Neues Video hochladen</summary>
-    <label class="fld">Video (mp4, mov)<input type="file" id="videoFile" accept="video/mp4,video/quicktime,.mp4,.mov"></label>
+    <label class="fld">Video (mp4, mov, webm)<input type="file" id="videoFile" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm"></label>
+    <video id="filePrev" class="vprev hidden" controls playsinline muted title="Vorschau der gewählten Datei"></video>
     <label class="fld">Name (nur a–z, 0–9, -)<input type="text" id="videoName" maxlength="60" placeholder="z. B. ben"></label>
     <div class="tools"><button class="btn" id="videoUp">Video hochladen</button></div>
     <div class="bar hidden" id="videoBarWrap"><i id="videoBar"></i></div>
     <p class="msg" id="videoMsg"></p>
+  </details>
+  <details id="recBox">
+    <summary>Neues Video aufnehmen (Kamera)</summary>
+    <div id="recSetup">
+      <p class="hint">Das Video wird hier mit der Kamera aufgenommen. Danach siehst du es an und klickst «Verwenden».</p>
+      <label class="fld">Kamera<select id="recCam"><option value="">Standard-Kamera</option></select></label>
+      <div><strong style="font-size:.92rem">Führung während der Aufnahme</strong>
+        <label class="opt"><input type="radio" name="guide" value="free" checked><span>Frei: ich bewege Kopf und Gesicht selbst (Text-Tipps erscheinen)</span></label>
+        <label class="opt"><input type="radio" name="guide" value="dot"><span>Punkt folgen: ein Punkt wandert langsam über das Bild, folge ihm mit Kopf und Augen</span></label>
+      </div>
+      <div class="row"><label for="recMax">Höchstens</label><output id="recMaxOut"></output>
+        <input type="range" id="recMax" min="5" max="60" step="5" value="20"></div>
+      <label class="opt"><input type="checkbox" id="recSound" checked><span>Ton mit aufnehmen</span></label>
+    </div>
+    <div class="recstage hidden" id="recStage">
+      <video id="recLive" muted playsinline autoplay></video>
+      <div class="recdot hidden" id="recDot"></div>
+      <div class="recbig hidden" id="recBig"></div>
+      <div class="rectip hidden" id="recTip"></div>
+      <div class="rechud hidden" id="recHud"><i></i><span id="recTime">0:00</span></div>
+    </div>
+    <video id="recPrev" class="vprev hidden" controls playsinline title="Vorschau der Aufnahme"></video>
+    <label class="fld hidden" id="recNameFld">Name (nur a–z, 0–9, -)<input type="text" id="recName" maxlength="60" placeholder="z. B. ben-aufnahme"></label>
+    <div class="tools">
+      <button class="btn" id="recOn">Kamera einschalten</button>
+      <button class="btn primary hidden" id="recGo">Aufnahme starten</button>
+      <button class="btn primary hidden" id="recStop">Stopp</button>
+      <button class="btn primary hidden" id="recUse">Verwenden</button>
+      <button class="btn hidden" id="recAgain">Nochmal</button>
+      <button class="btn small hidden" id="recOff">Kamera aus</button>
+    </div>
+    <div class="bar hidden" id="recBarWrap"><i id="recBar"></i></div>
+    <p class="msg" id="recMsg"></p>
   </details>
   <p class="hint only-grid">Aufnehmen mit der <a href="/web/aufnahmehilfe.html">Aufnahmehilfe</a>.</p>
   <p class="hint only-video">Tipp: Das Video beginnt mit ruhigem Gesicht und Blick in die Kamera. Das erste Bild ist der Startpunkt für das Portrait. Gesicht gut sichtbar, von vorne, gutes Licht.</p>
@@ -337,31 +385,168 @@ video.out { width: 100%; max-width: 760px; border-radius: 10px; background: #000
   function onVideo() {
     const v = curVideo();
     $("#videoInfo").textContent = v ? `${v.seconds != null ? Math.round(v.seconds) + " Sekunden, " : ""}${v.size_mb} MB` : "";
+    const pv = $("#videoPrev");
+    if (!v) { pv.pause(); pv.removeAttribute("src"); pv.load(); pv.classList.add("hidden"); }
+    else if (pv.dataset.url !== v.url) { pv.dataset.url = v.url; pv.src = v.url; pv.classList.remove("hidden"); }
     if (v?.seconds) { $("#vStart").max = Math.max(0, Math.floor(v.seconds - 1)); $("#vLen").max = Math.min(30, Math.max(2, Math.floor(v.seconds))); }
     suggestName(); syncOut();
   }
   $("#videoSel").onchange = onVideo;
-  $("#videoFile").onchange = () => { const f = $("#videoFile").files[0]; if (f && !$("#videoName").value) $("#videoName").value = slug(f.name); };
+  $("#videoFile").onchange = () => {
+    const f = $("#videoFile").files[0], fp = $("#filePrev");
+    if (f && !$("#videoName").value) $("#videoName").value = slug(f.name);
+    if (fp.src) URL.revokeObjectURL(fp.src);
+    if (f) { fp.src = URL.createObjectURL(f); fp.classList.remove("hidden"); } else { fp.removeAttribute("src"); fp.classList.add("hidden"); }
+  };
+  // send a video (file or recording) to the server, with a progress bar; resolves with the new video's name or null
+  function sendVideo(body, name, ui, rec) {
+    return new Promise((resolve) => {
+      const x = new XMLHttpRequest(), m = ui.msg;
+      x.open("POST", "/api/driver/video?name=" + encodeURIComponent(name) + (rec ? "&rec=1" : ""));
+      ui.btn.disabled = true; ui.wrap.classList.remove("hidden"); ui.bar.style.width = "0";
+      const done = (v) => { ui.btn.disabled = false; setTimeout(() => ui.wrap.classList.add("hidden"), 800); resolve(v); };
+      x.upload.onprogress = (e) => {
+        if (!e.lengthComputable) return;
+        const pc = Math.round(e.loaded / e.total * 100);
+        ui.bar.style.width = pc + "%"; say(m, pc < 100 ? `Lädt hoch … ${pc} %` : "Wird vorbereitet …");
+      };
+      x.onerror = () => { say(m, "Hochladen ist fehlgeschlagen. Prüfe die Verbindung.", "err"); done(null); };
+      x.onload = async () => {
+        if (x.status === 401) { location.href = "/login"; return; }
+        if (x.status < 200 || x.status >= 300) { say(m, x.responseText.trim() || `Fehler ${x.status}`, "err"); return done(null); }
+        let v; try { v = JSON.parse(x.responseText); } catch { v = { name }; }
+        await load({ video: v.name }).catch(() => {}); onVideo(); say(m, "Video ist da. Es ist oben gewählt.", "ok"); done(v.name);
+      };
+      say(m, "Lädt hoch …"); x.send(body);
+    });
+  }
   $("#videoUp").onclick = () => {
     const f = $("#videoFile").files[0], name = slug($("#videoName").value), m = $("#videoMsg");
     if (!f || !name) return say(m, "Wähle ein Video und gib einen Namen an.", "err");
-    const x = new XMLHttpRequest();
-    x.open("POST", "/api/driver/video?name=" + encodeURIComponent(name));
-    $("#videoUp").disabled = true; $("#videoBarWrap").classList.remove("hidden"); $("#videoBar").style.width = "0";
-    x.upload.onprogress = (e) => {
-      if (!e.lengthComputable) return;
-      const pc = Math.round(e.loaded / e.total * 100);
-      $("#videoBar").style.width = pc + "%"; say(m, `Lädt hoch … ${pc} %`);
+    sendVideo(f, name, { msg: m, btn: $("#videoUp"), wrap: $("#videoBarWrap"), bar: $("#videoBar") }, false);
+  };
+
+  // ---------- record with the camera ----------
+  const rec = { stream: null, mr: null, chunks: [], blob: null, t0: 0, raf: 0, type: "" };
+  const recShow = (ids) => { for (const id of ["recGo", "recStop", "recUse", "recAgain", "recOff"]) $("#" + id).classList.toggle("hidden", !ids.includes(id)); };
+  const fmtT = (t) => Math.floor(t / 60) + ":" + String(Math.floor(t % 60)).padStart(2, "0");
+  $("#recMax").oninput = () => { $("#recMaxOut").textContent = $("#recMax").value + " s"; };
+  $("#recMax").oninput();
+  function recType() {
+    if (!window.MediaRecorder) return null;
+    const list = ["video/mp4;codecs=avc1", "video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm", "video/mp4"];
+    return list.find((t) => MediaRecorder.isTypeSupported?.(t)) ?? "";
+  }
+  async function camOn() {
+    const m = $("#recMsg");
+    if (!navigator.mediaDevices?.getUserMedia || recType() === null) return say(m, "Dieser Browser kann nicht aufnehmen. Bitte Chrome, Safari oder Firefox nehmen.", "err");
+    camOff();
+    const id = $("#recCam").value;
+    try {
+      rec.stream = await navigator.mediaDevices.getUserMedia({
+        video: { ...(id ? { deviceId: { exact: id } } : { facingMode: "user" }), width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
+        audio: $("#recSound").checked,
+      });
+    } catch (e) {
+      return say(m, e.name === "NotAllowedError" ? "Kamera ist nicht erlaubt. Erlaube die Kamera in der Adresszeile und versuche es nochmal." : "Kamera startet nicht: " + e.message, "err");
+    }
+    const live = $("#recLive"); live.srcObject = rec.stream; live.play().catch(() => {});
+    $("#recStage").classList.remove("hidden"); $("#recPrev").classList.add("hidden"); $("#recNameFld").classList.add("hidden");
+    $("#recOn").classList.add("hidden"); recShow(["recGo", "recOff"]);
+    say(m, "Gesicht in die Mitte, gutes Licht von vorne. Dann «Aufnahme starten».");
+    // after the permission the browser tells the camera names
+    try {
+      const cams = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "videoinput");
+      const cur = rec.stream.getVideoTracks()[0]?.getSettings().deviceId, sel = $("#recCam");
+      sel.innerHTML = cams.map((c, i) => `<option value="${esc(c.deviceId)}">${esc(c.label || "Kamera " + (i + 1))}</option>`).join("");
+      if (cur) sel.value = cur;
+    } catch {}
+  }
+  function camOff() {
+    cancelAnimationFrame(rec.raf);
+    if (rec.mr && rec.mr.state !== "inactive") { rec.mr.onstop = null; rec.mr.stop(); }
+    rec.stream?.getTracks().forEach((t) => t.stop());
+    rec.stream = null; rec.mr = null;
+    $("#recLive").srcObject = null; $("#recStage").classList.add("hidden"); $("#recSetup").classList.remove("hidden");
+    for (const id of ["recDot", "recBig", "recTip", "recHud"]) $("#" + id).classList.add("hidden");
+  }
+  $("#recOn").onclick = camOn;
+  $("#recCam").onchange = () => { if (rec.stream) camOn(); };
+  $("#recOff").onclick = () => { camOff(); recShow([]); $("#recOn").classList.remove("hidden"); say($("#recMsg"), ""); };
+  $("#recBox").ontoggle = () => { if (!$("#recBox").open && rec.stream && !rec.mr) $("#recOff").onclick(); };
+
+  // what the person sees during the recording
+  const TIPS = [[0, "Ruhig in die Kamera schauen"], [2.5, "Kopf langsam nach links und rechts drehen"], [7, "Langsam nach oben und unten schauen"],
+    [11, "Lächeln, Augenbrauen heben, blinzeln"], [15, "Frei bewegen oder sprechen. Stopp, wenn fertig"]];
+  function guide(t) {
+    const dot = $("#recDot"), tip = $("#recTip");
+    if (radio("guide") === "dot") {
+      tip.classList.toggle("hidden", t >= 2.5); tip.textContent = "Ruhig in die Kamera schauen";
+      dot.classList.remove("hidden");
+      // centre first, then a slow, smooth loop over the picture (no jumps)
+      const u = Math.max(0, t - 2.5), k = Math.min(1, u / 2), ease = k * k * (3 - 2 * k);
+      const x = 50 + ease * 34 * Math.sin(u * 0.45), y = 50 + ease * 30 * Math.sin(u * 0.9 + Math.PI);
+      dot.style.left = x + "%"; dot.style.top = y + "%";
+    } else {
+      dot.classList.add("hidden"); tip.classList.remove("hidden");
+      tip.textContent = TIPS.filter(([s]) => t >= s).pop()[1];
+    }
+  }
+  function beep(f) {
+    try {
+      const c = (beep.c ||= new (window.AudioContext || window.webkitAudioContext)()), o = c.createOscillator(), g = c.createGain(), t = c.currentTime;
+      o.frequency.value = f; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.12, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+      o.connect(g).connect(c.destination); o.start(t); o.stop(t + 0.15);
+    } catch {}
+  }
+  $("#recGo").onclick = async () => {
+    if (!rec.stream) return;
+    $("#recSetup").classList.add("hidden");
+    recShow([]); const big = $("#recBig"); big.classList.remove("hidden");
+    $("#recDot").style.left = $("#recDot").style.top = "50%";
+    if (radio("guide") === "dot") $("#recDot").classList.remove("hidden");
+    for (const n of [3, 2, 1]) { big.textContent = n; beep(440); await new Promise((r) => setTimeout(r, 1000)); if (!rec.stream) return; }
+    big.classList.add("hidden"); beep(660);
+    rec.type = recType(); rec.chunks = [];
+    try { rec.mr = new MediaRecorder(rec.stream, { ...(rec.type ? { mimeType: rec.type } : {}), videoBitsPerSecond: 6_000_000 }); }
+    catch { rec.mr = new MediaRecorder(rec.stream); }
+    rec.mr.ondataavailable = (e) => { if (e.data.size) rec.chunks.push(e.data); };
+    rec.mr.onstop = recDone;
+    rec.mr.start(1000); rec.t0 = performance.now();
+    $("#recHud").classList.remove("hidden"); recShow(["recStop"]); $("#recSetup").classList.add("hidden");
+    say($("#recMsg"), "Nimmt auf … Mit «Stopp» beenden.");
+    const max = +$("#recMax").value;
+    const tick = () => {
+      const t = (performance.now() - rec.t0) / 1000;
+      $("#recTime").textContent = fmtT(t) + " / " + fmtT(max);
+      guide(t);
+      if (t >= max) return $("#recStop").onclick();
+      rec.raf = requestAnimationFrame(tick);
     };
-    x.onerror = () => { say(m, "Hochladen ist fehlgeschlagen. Prüfe die Verbindung.", "err"); done(); };
-    x.onload = async () => {
-      if (x.status === 401) { location.href = "/login"; return; }
-      if (x.status < 200 || x.status >= 300) { say(m, x.responseText.trim() || `Fehler ${x.status}`, "err"); return done(); }
-      let v; try { v = JSON.parse(x.responseText); } catch { v = { name }; }
-      await load({ video: v.name }).catch(() => {}); say(m, "Video ist da.", "ok"); done();
-    };
-    const done = () => { $("#videoUp").disabled = false; setTimeout(() => $("#videoBarWrap").classList.add("hidden"), 800); };
-    say(m, "Lädt hoch …"); x.send(f);
+    tick();
+  };
+  $("#recStop").onclick = () => { cancelAnimationFrame(rec.raf); if (rec.mr?.state === "recording") rec.mr.stop(); };
+  function recDone() {
+    const type = (rec.mr?.mimeType || rec.type || "video/webm").split(";")[0];
+    rec.blob = new Blob(rec.chunks, { type }); rec.mr = null; $("#recSetup").classList.remove("hidden");
+    beep(784);
+    camOff();
+    const pv = $("#recPrev");
+    if (pv.src) URL.revokeObjectURL(pv.src);
+    pv.src = URL.createObjectURL(rec.blob); pv.classList.remove("hidden");
+    $("#recNameFld").classList.remove("hidden");
+    if (!$("#recName").value) $("#recName").value = "aufnahme-" + new Date().toISOString().slice(5, 16).replace(/[-T:]/g, "");
+    recShow(["recUse", "recAgain"]);
+    say($("#recMsg"), `Aufnahme fertig (${(rec.blob.size / 1e6).toFixed(1)} MB). Schau sie an. Gut? Dann «Verwenden».`);
+  }
+  $("#recAgain").onclick = () => { $("#recPrev").pause(); camOn(); };
+  $("#recUse").onclick = async () => {
+    const name = slug($("#recName").value), m = $("#recMsg");
+    if (!rec.blob || !name) return say(m, "Gib der Aufnahme einen Namen.", "err");
+    if (data.videos.some((v) => v.name === name) && !confirm(`Es gibt schon ein Video «${name}». Ersetzen?`)) return;
+    $("#recName").value = name; $("#recPrev").pause();
+    const ok = await sendVideo(rec.blob, name, { msg: m, btn: $("#recUse"), wrap: $("#recBarWrap"), bar: $("#recBar") }, true);
+    if (ok) { recShow(["recAgain"]); $("#recNameFld").classList.add("hidden"); $("#recPrev").classList.add("hidden"); rec.blob = null; }
   };
 
   // ---------- settings ----------
