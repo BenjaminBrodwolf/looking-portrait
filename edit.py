@@ -34,115 +34,53 @@ from urllib.parse import parse_qs, unquote, urlparse
 from driver7x7.editor_api import DriverAPI
 from driver7x7 import gpu
 from lookingportrait.export import write_pages
+from lookingportrait.jobs import Jobs
 from lookingportrait.paths import ROOT, WEB
 
 NAME = re.compile(r"^[a-z0-9][a-z0-9_-]{0,60}$")
 PLAYER_KEYS = {"breathe", "ease", "damping", "smooth", "reach", "range", "idle", "look-at", "morph", "fade-ms", "blink-every",
                "blink-ms", "blink-double", "smile-on", "smile-max", "smile-in", "smile-out"}
+SCRIPTS = {"cpu": "generate.py", "gpu": "lookingportrait/gpu_generate.py"}
 RENDER_KEYS = {"yaw", "pitch", "pitch_up", "eye_x", "eye_y", "smile", "smile_open", "eyes", "grid", "size", "quality", "head"}
 MAX_BODY = 60 * 1024 * 1024
 PHOTO_TYPES = {b"\xff\xd8\xff": ".jpg", b"\x89PNG": ".png", b"RIFF": ".webp"}
 SESSION_DAYS = 30
 
 
-class Job:
-    """The one render that may run at a time."""
-    lock = threading.Lock()
-    proc = None
-    name = None
-    log: list[str] = []
-    exit = None
-    progress = None
-    eta = ""
-    done_at = None
-    state: Path | None = None  # the running job is noted here, so a restart of the server continues it
+JOBS: Jobs = None  # set in main()
+POOL: gpu.Pool = None
+
+
+class Settings:
+    """Editor settings kept on the server (data/.editor-settings.json): how the GPU is used."""
+    DEFAULT = {"gpu_keep_min": 5, "gpu_max": 1}
+    path: Path | None = None
 
     @classmethod
-    def start(cls, name: str, args: list[str], work: Path, resumed: bool = False, script: str = "generate.py"):
-        with cls.lock:
-            if cls.proc and cls.proc.poll() is None:
-                return False
-            cmd = [sys.executable, "-u", str(ROOT / script), *args, "--work", str(work)]
-            cls.name = name
-            cls.log, cls.exit, cls.progress, cls.eta = [f"$ {Path(script).name} " + " ".join(args)], None, 0.0, ""
-            if resumed:
-                cls.log.append("(Server wurde neu gestartet: rechnet weiter, fertige Bilder bleiben.)")
-            cls.proc = subprocess.Popen(cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
-            if cls.state:
-                cls.state.write_text(json.dumps({"name": name, "args": args, "work": str(work), "script": script}))
-        threading.Thread(target=cls._read, daemon=True).start()
-        threading.Thread(target=cls._beat, args=(cls.proc,), daemon=True).start()
-        return True
+    def load(cls) -> dict:
+        try:
+            return {**cls.DEFAULT, **json.loads(cls.path.read_text())}
+        except (OSError, ValueError, AttributeError):
+            return dict(cls.DEFAULT)
 
     @classmethod
-    def _beat(cls, proc):
-        """While rendering, touch the note every 5 s: another server sees that this one is still at work."""
-        while proc.poll() is None and cls.state:
-            try:
-                if cls.state.exists():
-                    cls.state.touch()
-            except OSError:
-                pass
-            time.sleep(5)
+    def save(cls, data: dict) -> dict:
+        s = cls.load()
+        if "gpu_keep_min" in data:
+            s["gpu_keep_min"] = max(0, min(30, int(float(data["gpu_keep_min"]))))
+        if "gpu_max" in data:
+            s["gpu_max"] = max(1, min(4, int(float(data["gpu_max"]))))
+        if cls.path:
+            cls.path.write_text(json.dumps(s))
+        cls.apply(s)
+        return s
 
     @classmethod
-    def resume(cls):
-        """
-        A render that was running when the server stopped (e.g. an update): start it again.
-        During an update the old server may still run for a moment: wait until its note is quiet.
-        """
-        def run():
-            while cls.state and cls.state.exists() and time.time() - cls.state.stat().st_mtime < 30:
-                time.sleep(5)
-            if not cls.state or not cls.state.exists():
-                return
-            try:
-                j = json.loads(cls.state.read_text())
-                if j.get("script", "").endswith("job.py") and "gpu" in j["args"]:
-                    cls.state.unlink(missing_ok=True)  # a GPU job is not restarted: the pod was deleted
-                    return
-                cls.start(j["name"], j["args"], Path(j["work"]), resumed=True, script=j.get("script", "generate.py"))
-            except (ValueError, KeyError, OSError):
-                cls.state.unlink(missing_ok=True)
-        threading.Thread(target=run, daemon=True).start()
-
-    @classmethod
-    def _read(cls):
-        for line in cls.proc.stdout:
-            line = line.rstrip()
-            m = re.search(r"\[(\d+)/(\d+)\].*?~(\d+)s left", line)
-            if m:
-                cls.progress = int(m[1]) / int(m[2])
-                s = int(m[3])
-                cls.eta = f"noch ca. {s // 60} Min. {s % 60} s" if s >= 60 else f"noch ca. {s} s"
-            if re.match(r"^[WIE]\d{4} ", line) or "warnings.warn" in line or line.startswith("INFO:"):
-                continue  # MediaPipe / torch noise
-            if "\r" not in line:
-                cls.log.append(line)
-                del cls.log[:-200]
-        cls.exit = cls.proc.wait()
-        cls.progress = 1.0 if cls.exit == 0 else cls.progress
-        if cls.state and cls.exit == 0:
-            cls.state.unlink(missing_ok=True)
-        cls.done_at = time.time()
-
-    @classmethod
-    def stop(cls) -> bool:
-        """Stop the render. Finished frames stay in work/, so the same render later goes on from there."""
-        with cls.lock:
-            if not cls.proc or cls.proc.poll() is not None:
-                return False
-            if cls.state:
-                cls.state.unlink(missing_ok=True)  # no resume after a restart
-            cls.proc.terminate()
-            cls.log.append("(Abgebrochen.)")
-            return True
-
-    @classmethod
-    def status(cls):
-        running = bool(cls.proc and cls.proc.poll() is None)
-        return {"running": running, "name": cls.name, "exit": None if running else cls.exit, "progress": cls.progress,
-                "eta": cls.eta, "log": "\n".join(cls.log[-60:]), "done_at": cls.done_at}
+    def apply(cls, s: dict):
+        if POOL:
+            POOL.keep_s, POOL.max_pods = s["gpu_keep_min"] * 60, s["gpu_max"]
+        if JOBS:
+            JOBS.pump()
 
 
 class Auth:
@@ -373,7 +311,14 @@ def make_handler(data: Path, auth: Auth):
             elif path == "/api/info":
                 self.json({"auth": auth.on, "cpus": os.cpu_count(), **machine()})
             elif path == "/api/render":
-                self.json(Job.status())
+                page = parse_qs(urlparse(self.path).query).get("page", [None])[0]
+                self.json(JOBS.legacy(page))
+            elif path == "/api/jobs":
+                self.json(JOBS.list())
+            elif (m := re.match(r"^/api/jobs/([0-9-]+)$", path)) and (t := JOBS.get(m[1])):
+                self.json({**t.public(log=True), "ahead": JOBS.ahead(t)})
+            elif path == "/api/settings":
+                self.json(Settings.load())
             elif (m := re.match(r"^/api/heads/([^/]+)/zip$", path)) and (d := self.head_dir(m[1])):
                 buf = io.BytesIO()
                 with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as z:  # webp is packed already
@@ -416,8 +361,22 @@ def make_handler(data: Path, auth: Auth):
             if path == "/api/heads":
                 return self.new_head()
             if path == "/api/render/stop":
-                return self.json({"stopped": Job.stop()})
-            if driver.post(self, path, Job):
+                try:
+                    tid = json.loads(self.body() or b"{}").get("id")
+                except ValueError:
+                    tid = None
+                return self.json({"stopped": JOBS.stop(tid)})
+            if m := re.match(r"^/api/jobs/([0-9-]+)/stop$", path):
+                return self.json({"stopped": JOBS.stop(m[1])})
+            if path == "/api/gpu/off":
+                POOL.shutdown_idle()
+                return self.json(POOL.status())
+            if path == "/api/settings":
+                try:
+                    return self.json(Settings.save(json.loads(self.body() or b"{}")))
+                except (ValueError, TypeError):
+                    return self.send(400, "ungültige Einstellung")
+            if driver.post(self, path, JOBS):
                 return
             name, what, d = self.route()
             if not d:
@@ -448,9 +407,12 @@ def make_handler(data: Path, auth: Auth):
                 preview = bool(data.get("preview"))
                 job = name if name.endswith("-preview") or not preview else name + "-preview"
                 args = ["--from", str(man_path)] + (["--preview"] if preview else [])
-                if not Job.start(job, args, work):
-                    return self.send(409, "Es rechnet schon. Bitte warten.")
-                return self.json(Job.status())
+                device = self.device(data.get("device"))
+                if device is None:
+                    return self.send(409, "GPU ist nicht eingerichtet (RUNPOD_API_KEY fehlt auf dem Server).")
+                label = f"{name}: {'Schnelltest 3×3' if preview else 'ganz neu rechnen'}"
+                JOBS.add(job, args, work, script=SCRIPTS[device], device=device, page="editor", head=job, label=label)
+                return self.json(JOBS.legacy("editor"))
             self.send(405, "")
 
         def new_head(self):
@@ -477,9 +439,18 @@ def make_handler(data: Path, auth: Auth):
             if q.get("preview", ["0"])[0] == "1":
                 args.append("--preview")
             job = name + ("-preview" if "--preview" in args else "")
-            if not Job.start(job, args, work):
-                return self.send(409, "Es rechnet schon. Bitte warten.")
-            return self.json(Job.status())
+            device = self.device(q.get("device", ["cpu"])[0])
+            if device is None:
+                return self.send(409, "GPU ist nicht eingerichtet (RUNPOD_API_KEY fehlt auf dem Server).")
+            label = f"{name}: neuer Kopf" + (" (Schnelltest)" if "--preview" in args else "")
+            JOBS.add(job, args, work, script=SCRIPTS[device], device=device, page="editor", head=job, label=label)
+            return self.json(JOBS.legacy("editor"))
+
+        def device(self, want):
+            """cpu or gpu; None = gpu asked but not set up."""
+            if want != "gpu":
+                return "cpu"
+            return "gpu" if gpu.available() else None
 
         def do_PUT(self):
             if not self.same_origin():
@@ -536,9 +507,15 @@ def main():
     if password and len(password) < 10:
         sys.exit("EDITOR_PASSWORD ist zu kurz (mindestens 10 Zeichen).")
     auth = Auth(password, data / ".editor-secret")
-    Job.state = data / ".render-job.json"
-    Job.resume()
-    threading.Thread(target=gpu.sweep, daemon=True).start()  # delete GPU pods left over from a crash
+    global JOBS, POOL
+    POOL = gpu.Pool(data / ".gpu-pods.json")
+    JOBS = Jobs(POOL, data / ".render-jobs.json")
+    Settings.path = data / ".editor-settings.json"
+    Settings.apply(Settings.load())
+    if gpu.available():
+        POOL.start()  # deletes GPUs a crashed or updated server left running
+        threading.Thread(target=gpu.sweep, kwargs={"max_age_s": 7200}, daemon=True).start()  # and older strays
+    JOBS.resume(old_note=data / ".render-job.json")
     srv = ThreadingHTTPServer((a.host, a.port), make_handler(data, auth))
     url = f"http://localhost:{a.port}/"
     print(f"Editor: {url}  Daten: {data}  Passwort: {'ja' if auth.on else 'nein'}   (Ctrl+C zum Beenden)", flush=True)
