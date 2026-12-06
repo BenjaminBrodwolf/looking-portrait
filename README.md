@@ -136,9 +136,28 @@ Die Maske gilt erst nach neuem Rechnen. Dafür gibt es im Editor zwei Knöpfe:
 «Schnelltest 3×3» (ca. 3 Min. auf dem Prozessor) und «Neu rechnen» (alles). Dort stellst du auch
 Kopfdrehung, Neigung, Augen und Lächel-Stärke für das nächste Rechnen ein.
 
+**Wo rechnen? Server oder GPU**
+
+Unter «Neu rechnen» wählst du: **Server** (gratis, langsam, eine Rechnung nach der anderen) oder
+**GPU (RunPod)** (schnell, ein paar Rappen; braucht `RUNPOD_API_KEY`). Du kannst mehrere Rechnungen starten,
+sie warten in einer Reihe. Der Status oben rechts zeigt alle Rechnungen auf allen Seiten: Fortschritt,
+Warteschlange, Abbrechen, Protokoll, und ob eine GPU an ist und was sie bisher kostet.
+
+So wird die GPU benutzt:
+
+- Alle GPU-Rechnungen teilen sich **eine** GPU (Einstellung «GPUs gleichzeitig», 1–3). Der Start wird nur einmal bezahlt.
+- Nach der letzten Rechnung bleibt die GPU noch ein paar Minuten an (Einstellung, Standard 5 Min.).
+  Eine neue GPU-Rechnung beginnt dann sofort. Danach wird die GPU gelöscht.
+- Der Start dauert ca. 1 Minute (Pakete und Modell laden laufen gleichzeitig). RunPod rechnet pro Sekunde ab,
+  auch während dem Start. Eine RTX 4090 kostet ca. 0.35–0.90 USD pro Stunde.
+- Auf der GPU rechnen mehrere Prozesse gleichzeitig (`generate.py --part k/N`), weil jede Pose auch viel
+  Prozessor-Arbeit braucht. Die fertigen Bilder kommen zurück, der Server packt sie nur noch zusammen.
+- Die Pods heissen `lp7x7-…`. Pods eines abgestürzten Servers löscht der Editor beim nächsten Start.
+
 Von Hand geht das gleiche so:
 
 ```bash
+python lookingportrait/gpu_generate.py --from dist/hero/manifest.json   # auf einer RunPod-GPU (RUNPOD_API_KEY)
 python generate.py --from dist/hero/manifest.json --preview   # Schnelltest
 python generate.py --from dist/hero/manifest.json             # alles
 ```
@@ -254,6 +273,11 @@ Diese Werte stellt der Editor ein (alle ruhig als Standard):
 generate.py                 Kommandozeile
 edit.py                     Editor im Browser (Regler, Maske, neu rechnen)
 web/editor.html             die Editor-Seite
+web/jobs-status.js          Status aller Rechnungen im Kopf jeder Editor-Seite
+lookingportrait/jobs.py     Warteschlange: Server eins nach dem anderen, GPU-Rechnungen teilen sich eine GPU
+lookingportrait/gpu_generate.py  generate.py mit den Bildern auf einer RunPod-GPU
+driver7x7/gpu.py            RunPod: GPU mieten, warm halten, löschen
+driver7x7/gpu_worker.py     läuft auf der GPU: einrichten, Aufträge rechnen
 lookingportrait/face.py     Gesicht finden (MediaPipe)
 lookingportrait/render.py   Kopf und Augen drehen (LivePortrait)
 lookingportrait/export.py   Sprite + HTML-Dateien bauen
@@ -264,6 +288,7 @@ tools/check_direction.py    prüft die gerechneten Bilder: schaut jedes in die r
 tools/fake_export.py        Test-Export ohne KI (Farbcode statt Kopf)
 tools/test_web.js           Browser-Test für das Script (mit dem Test-Export)
 tools/editor_page.py        Editor als eine HTML-Datei mit einem Kopf drin
+tools/test_jobs.py          Test der Warteschlange (ohne KI, ohne GPU)
 ```
 
 ## Lizenz

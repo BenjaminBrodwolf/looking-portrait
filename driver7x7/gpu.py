@@ -59,7 +59,7 @@ def create_pod(token: str, ref: str, log) -> dict:
                     "env": {"LP_TOKEN": token}, "startSsh": False,
                     "gpu": {"id": gpu, "count": 1, "minVcpuCountPerGpu": 4, "minRamPerGpu": 16}})
                 if pod.get("id"):
-                    cost = pod.get("costPerHr") or pod.get("adjustedCostPerHr")
+                    cost = pod.get("costPerHr") or pod.get("adjustedCostPerHr") or pod.get("cost")
                     log(f"GPU gemietet: {gpu} ({cloud.lower()})" + (f", {cost} USD/h" if cost else ""))
                     return {"id": pod["id"], "gpu": gpu.replace("NVIDIA ", "").replace("GeForce ", ""),
                             "cost_hr": float(cost) if cost else None}
@@ -254,8 +254,8 @@ def run_job(tar: bytes, body: dict, dst: Path, progress, log, ref: str = "main",
                     state = h["state"]
                     if state == "setup":
                         log("GPU startet und lädt das Modell (ca. 2–4 Minuten) …")
-                    elif state != "ready" or time.time() - t0 > 5:
-                        log(f"GPU: {state}")
+                    elif state == "ready" and time.time() - t0 > 5:
+                        log("GPU: bereit")
                 if h["state"] == "ready" or (h.get("setup_ok") and h["state"] in ("done", "error")):
                     break
                 if h["state"] == "error":

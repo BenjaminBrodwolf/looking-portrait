@@ -91,6 +91,42 @@ def setup():
     S["state"] = "ready"
 
 
+def run_parts(cmd):
+    """
+    generate.py does much of each pose on the CPU (flow, face points). One process leaves most CPU cores and the GPU
+    idle, so run several processes (--part k/N), each on its share of the poses. Progress = finished poses.
+    """
+    n = max(1, min(4, (os.cpu_count() or 4) // 3))
+    threads = max(1, (os.cpu_count() or 4) // n)
+    log(f"{n} processes ({os.cpu_count()} CPU cores)")
+    procs = []
+    for k in range(n):
+        p = subprocess.Popen([*cmd, "--part", f"{k}/{n}"], cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                             text=True, bufsize=1, env={**os.environ, "OMP_NUM_THREADS": str(threads)})
+        procs.append(p)
+
+        def read(p=p, k=k):
+            for line in p.stdout:
+                if line.strip() and not line.startswith(("W0000", "I0000")) and not re.match(r"^\s*\[\d+/\d+\]", line) \
+                        and (k == 0 or "rror" in line or "Traceback" in line):
+                    log(line)
+        threading.Thread(target=read, daemon=True).start()
+    last = None
+    while any(p.poll() is None for p in procs):
+        time.sleep(2)
+        try:
+            d = next(x for x in (JOB / "work").iterdir() if x.is_dir())
+            total = json.loads((d / "settings.json").read_text())["grid"] ** 2
+            done = sum(1 for f in d.iterdir() if re.match(r"^\d+_\d+\.png$", f.name))
+            if (done, total) != last:
+                last = (done, total)
+                log(f"progress {done}/{total}")
+        except (StopIteration, OSError, ValueError, KeyError):
+            pass
+    rcs = [p.wait() for p in procs]
+    return next((rc for rc in rcs if rc), 0)
+
+
 def render(args, kind="grid"):
     S["state"], S["out"], S["out_name"] = "running", None, None
     if kind == "generate":  # the normal editor: generate.py, frames are fetched from /job/work/<name>/
@@ -107,7 +143,7 @@ def render(args, kind="grid"):
             cmd = [sys.executable, "-u", "driver7x7/render_driver.py", str(photo), "--grid", grid, "--out", str(JOB),
                    "--device", "cuda", "--dst", "gpu_out", *args]
     t = time.time()
-    rc = run(cmd)
+    rc = run_parts(cmd) if kind == "generate" else run(cmd)
     log(f"job exit {rc} in {time.time() - t:.0f} s")
     if kind == "generate":
         dirs = [d for d in (JOB / "work").iterdir() if d.is_dir()] if (JOB / "work").is_dir() else []
@@ -168,7 +204,8 @@ class H(BaseHTTPRequestHandler):
             for m in t.getmembers():  # only plain files inside /job
                 if not (m.isfile() or m.isdir()) or m.name.startswith("/") or ".." in Path(m.name).parts:
                     return self.reply(400, b"{}")
-            shutil.rmtree(JOB, ignore_errors=True)  # a new job: forget the last one
+            shutil.rmtree(JOB, ignore_errors=True)  # a new job: forget the last one (files and log)
+            S["log"] = [line for line in S["log"] if line[9:].startswith("setup")]
             JOB.mkdir()
             t.extractall(JOB)
         if S["setup_ok"]:

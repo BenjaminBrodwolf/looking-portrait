@@ -135,6 +135,9 @@ def main():
     p.add_argument("--full", action="store_true",
                    help="keep the whole photo (hero image): only the head area is animated, the rest stays sharp")
     p.add_argument("--max-side", type=int, default=2400, help="--full: scale the photo down to this longest side")
+    p.add_argument("--part", default="", metavar="K/N",
+                   help="render only every N-th missing pose, starting at K (0..N-1), no export; for several processes "
+                        "at once (the GPU worker). Part 0 prepares the folder, the others wait for it.")
     a = p.parse_args()
     if a.from_:
         a = from_manifest(p, a)
@@ -180,11 +183,18 @@ def main():
     frames = a.work / name
     frames.mkdir(parents=True, exist_ok=True)
     stamp = frames / "settings.json"
-    if a.fresh or not stamp.exists() or json.loads(stamp.read_text()) != settings:
+    part_k, part_n = (int(x) for x in a.part.split("/")) if a.part else (0, 1)
+    if part_k > 0:  # part 0 cleans the folder and writes the stamp: wait for it
+        while not (frames / "source.png").exists():
+            time.sleep(0.5)
+    elif a.fresh or not stamp.exists() or json.loads(stamp.read_text()) != settings:
         for f in [*frames.glob("*.png"), *frames.glob("*.npy")]:
             f.unlink()
         stamp.write_text(json.dumps(settings, indent=2))
-    cv2.imwrite(str(frames / "source.png"), cv2.cvtColor(work_img, cv2.COLOR_RGB2BGR))
+    if part_k == 0:
+        tmp = frames / "source.tmp.png"
+        cv2.imwrite(str(tmp), cv2.cvtColor(work_img, cv2.COLOR_RGB2BGR))
+        tmp.replace(frames / "source.png")
 
     from lookingportrait.render import Renderer  # heavy import, only now
     # bigger area: the model sees (and moves) hair and hat too; shift it up a bit for the top of the head
@@ -207,7 +217,8 @@ def main():
     n = a.grid
     kinds = ["open"] + ([] if a.no_blink else ["blink"]) + (["smile"] if a.smile else [])
     path = lambda kind, i, j: frames / (f"{i}_{j}.png" if kind == "open" else f"{kind}_{i}_{j}.png")
-    todo = [(i, j) for i in range(n) for j in range(n) if not all(path(k, i, j).exists() for k in kinds)]
+    poses = [(i, j) for i in range(n) for j in range(n)][part_k::part_n]  # split before the check: parts never overlap
+    todo = [(i, j) for i, j in poses if not all(path(k, i, j).exists() for k in kinds)]
     print(f"{name}: {n}x{n} poses x {len(kinds)} ({', '.join(kinds)}) on {r.device}, {len(todo)} to render", flush=True)
     t0 = time.time()
     for k, (i, j) in enumerate(todo, 1):
@@ -222,6 +233,8 @@ def main():
             tmp.replace(path(kind, i, j))  # atomic: a stopped run never leaves a broken frame
         left = (time.time() - t0) / k * (len(todo) - k)
         print(f"  [{k}/{len(todo)}] {i}_{j}  ~{left:.0f}s left", flush=True)
+    if a.part:
+        return  # the caller exports when all parts are done
 
     if region is not None:  # keep the mask next to the export, so the editor shows it and --from finds it again
         (a.out / name).mkdir(parents=True, exist_ok=True)
