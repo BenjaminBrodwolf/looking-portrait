@@ -1022,7 +1022,7 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
       try { if ((await (await fetch("/api/info")).json()).auth) $("#logoutBtn").classList.remove("hidden"); } catch {}
       await listHeads();
       poll();
-      if (!heads.length) $("#emptyMsg").innerHTML = "<div><p><strong>Noch kein Kopf in dist/.</strong></p><p>Zuerst rechnen: <code>python generate.py foto.jpg --full --name hero</code></p></div>";
+      if (!heads.length) $("#emptyMsg").innerHTML = "<div><p><strong>Noch kein Kopf.</strong></p><p>Klick oben auf «＋ Neuer Kopf» und lade ein Foto hoch.</p></div>";
     } catch {
       $("#renderServer").classList.add("hidden"); $("#renderStatic").classList.remove("hidden");
     }
