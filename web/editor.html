@@ -126,12 +126,37 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
   <label class="btn" id="openBtn">Ordner öffnen<input id="folder" type="file" webkitdirectory multiple hidden></label>
   <button id="newBtn" class="btn hidden">＋ Neuer Kopf</button>
   <a id="zipBtn" class="btn hidden" href="#" download>ZIP</a>
+  <button id="shareBtn" class="btn hidden" title="Link für Freunde: Demo-Seite ohne Passwort">🔗 Teilen</button>
   <a class="btn" href="driver.html">Video-Modus (Referenzvideo)</a>
   <span class="grow"></span>
   <span id="status" class="status">Kein Kopf geladen</span>
   <button id="saveBtn" class="btn primary" disabled>Speichern</button>
   <a id="logoutBtn" class="btn small hidden" href="/logout">Abmelden</a>
 </header>
+
+<dialog id="shareDlg">
+  <form method="dialog">
+    <h2>Teilen</h2>
+    <p class="hint" id="shareIntro">Ein Link zu einer Demo-Seite mit diesem Kopf. Wer den Link hat, sieht die Seite, ohne Passwort.
+      Dort steht auch, wie man den Kopf mit 2 Zeilen HTML auf einer Webseite einbaut.</p>
+    <div id="shareOff">
+      <button class="btn primary" id="shareMake" type="button">Link erstellen</button>
+    </div>
+    <div id="shareOn" class="hidden" style="display:grid;gap:10px">
+      <input id="shareUrl" readonly aria-label="Demo-Link" style="font-size:.9rem">
+      <div class="tools" style="margin:0">
+        <button class="btn primary" id="shareCopy" type="button">Link kopieren</button>
+        <button class="btn" id="shareNative" type="button">Senden …</button>
+        <a class="btn" id="shareWa" target="_blank" rel="noopener">WhatsApp</a>
+        <a class="btn" id="shareOpen" target="_blank" rel="noopener">Öffnen</a>
+      </div>
+      <p class="hint" style="margin:0">Änderungen am Kopf (Speichern, neu rechnen) sieht man im Link sofort.</p>
+      <button class="btn small" id="shareStop" type="button" style="justify-self:start">Link ausschalten</button>
+    </div>
+    <p class="hint" id="shareMsg"></p>
+    <div class="tools"><button class="btn" value="close">Schliessen</button></div>
+  </form>
+</dialog>
 
 <dialog id="newDlg">
   <form method="dialog" id="newForm">
@@ -928,7 +953,41 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
     showHead({ name, manifest, server: true, url: (f) => `/dist/${encodeURIComponent(name)}/${encodeURIComponent(f)}?v=${v}` });
     $("#zipBtn").href = `/api/heads/${encodeURIComponent(name)}/zip`;
     $("#zipBtn").classList.remove("hidden");
+    $("#shareBtn").classList.remove("hidden");
   }
+
+  // ---------- share: public demo link of this head ----------
+  const shareApi = () => `/api/heads/${encodeURIComponent(head.name)}/share`;
+  function showShare(url) {
+    $("#shareOff").classList.toggle("hidden", !!url);
+    $("#shareOn").classList.toggle("hidden", !url);
+    if (!url) return;
+    $("#shareUrl").value = url;
+    $("#shareOpen").href = url;
+    $("#shareWa").href = "https://wa.me/?text=" + encodeURIComponent("Schau mal, das Porträt schaut dich an: " + url);
+    $("#shareNative").classList.toggle("hidden", !navigator.share);
+  }
+  async function shareCall(method) {
+    $("#shareMsg").textContent = "";
+    const r = await fetch(shareApi(), { method });
+    if (!r.ok) { $("#shareMsg").textContent = await r.text(); return null; }
+    return r.json();
+  }
+  $("#shareBtn").onclick = async () => {
+    showShare(null); $("#shareDlg").showModal();
+    const d = await shareCall("GET"); if (d) showShare(d.url);
+  };
+  $("#shareMake").onclick = async () => { const d = await shareCall("POST"); if (d) showShare(d.url); };
+  $("#shareStop").onclick = async () => {
+    if (!confirm("Link ausschalten? Wer ihn hat, sieht die Seite dann nicht mehr.")) return;
+    if (await shareCall("DELETE")) showShare(null);
+  };
+  $("#shareCopy").onclick = async () => {
+    const i = $("#shareUrl");
+    try { await navigator.clipboard.writeText(i.value); } catch { i.select(); document.execCommand("copy"); }
+    $("#shareCopy").textContent = "Kopiert ✓"; setTimeout(() => ($("#shareCopy").textContent = "Link kopieren"), 1600);
+  };
+  $("#shareNative").onclick = () => navigator.share({ title: "Looking Portrait", text: "Schau mal, das Porträt schaut dich an:", url: $("#shareUrl").value }).catch(() => {});
   $("#headSel").onchange = (e) => {
     if (dirty && !confirm("Nicht gespeichert. Trotzdem wechseln?")) { e.target.value = head.name; return; }
     openServerHead(e.target.value);
