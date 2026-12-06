@@ -74,6 +74,7 @@ video.out { width: 100%; max-width: 760px; border-radius: 10px; background: #000
 .rechud i { width: 10px; height: 10px; border-radius: 50%; background: #ff3b30; animation: recblink 1s infinite; }
 @keyframes recblink { 50% { opacity: .2; } }
 </style>
+<script src="camera-photo.js"></script>
 </head>
 <body data-mode="video">
 <header>
@@ -94,7 +95,7 @@ video.out { width: 100%; max-width: 760px; border-radius: 10px; background: #000
   <select id="photoSel" class="wide" aria-label="Foto wählen"></select>
   <img id="photoImg" class="thumb hidden" alt="Vorschau des Fotos">
   <details>
-    <summary>Neues Foto hochladen</summary>
+    <summary>Neues Foto hochladen oder mit Kamera machen</summary>
     <label class="fld">Foto (JPG, PNG, WebP)<input type="file" id="photoFile" accept="image/jpeg,image/png,image/webp"></label>
     <label class="fld">Name (nur a–z, 0–9, -)<input type="text" id="photoName" maxlength="60" placeholder="z. B. hero"></label>
     <div class="tools"><button class="btn" id="photoUp">Foto hochladen</button></div>
@@ -285,6 +286,7 @@ video.out { width: 100%; max-width: 760px; border-radius: 10px; background: #000
   }
   $("#photoSel").onchange = onPhoto;
   $("#seriesName").oninput = () => { nameTouched = true; };
+  if (window.CameraPhoto) CameraPhoto.attach($("#photoFile"), { name: "kamera", onUse: () => say($("#photoMsg"), "Kamera-Foto ist gewählt. Jetzt «Foto hochladen».", "ok") });
   $("#photoFile").onchange = () => { const f = $("#photoFile").files[0]; if (f && !$("#photoName").value) $("#photoName").value = slug(f.name); };
   $("#photoName").oninput = (e) => { e.target.value = slug2(e.target.value); };
   $("#videoName").oninput = (e) => { e.target.value = slug2(e.target.value); };
