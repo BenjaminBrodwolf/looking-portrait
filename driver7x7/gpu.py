@@ -111,6 +111,20 @@ def call(url, token, method="GET", data=None, timeout=60):
         return r.read()
 
 
+def retry(fn, tries=6):
+    """The RunPod proxy sometimes answers 404/502 for a few seconds, even when the pod is up."""
+    for i in range(tries):
+        try:
+            return fn()
+        except urllib.error.HTTPError as e:
+            if e.code not in (404, 502, 503, 504) or i == tries - 1:
+                raise
+        except (urllib.error.URLError, TimeoutError, ConnectionError):
+            if i == tries - 1:
+                raise
+        time.sleep(3 + 2 * i)
+
+
 def pod_url(pod_id: str) -> str:
     return f"https://{pod_id}-8000.proxy.runpod.net"
 
@@ -266,8 +280,12 @@ def run_job(tar: bytes, body: dict, dst: Path, progress, log, ref: str = "main",
             time.sleep(5)
         if time.time() - t0 > 10:
             log(f"GPU bereit nach {time.time() - t0:.0f} s.")
-        call(url + "/input.tar", token, "PUT", tar, timeout=300)
-        call(url + "/run", token, "POST", json.dumps(body).encode())
+        retry(lambda: call(url + "/input.tar", token, "PUT", tar, timeout=300))
+        try:
+            retry(lambda: call(url + "/run", token, "POST", json.dumps(body).encode()))
+        except urllib.error.HTTPError as e:
+            if e.code != 409:  # 409 = it runs already (an earlier try got through)
+                raise
         t1, seen = time.time(), 0
         while True:
             if time.time() - t1 > run_timeout:

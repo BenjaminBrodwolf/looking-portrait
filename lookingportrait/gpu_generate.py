@@ -131,4 +131,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (RuntimeError, OSError) as e:  # GPU or network trouble: a short message, not a traceback
+        raise SystemExit(f"GPU-Fehler: {e}")
