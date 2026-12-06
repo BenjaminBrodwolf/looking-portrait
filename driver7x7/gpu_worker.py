@@ -143,7 +143,14 @@ def render(args, kind="grid", parts=None):
             cmd = [sys.executable, "-u", "driver7x7/render_driver.py", str(photo), "--grid", grid, "--out", str(JOB),
                    "--device", "cuda", "--dst", "gpu_out", *args]
     t = time.time()
-    rc = run_parts(cmd, parts) if kind == "generate" else run(cmd)
+    if kind == "generate":
+        rc = run_parts(cmd, parts)
+        if rc and parts != 1 and any("CUDA error" in line for line in S["log"][-60:]):
+            # some GPU hosts do not like several processes on one GPU: go on in one process (finished frames stay)
+            log("several processes failed on this GPU: going on with one")
+            rc = run_parts(cmd, 1)
+    else:
+        rc = run(cmd)
     log(f"job exit {rc} in {time.time() - t:.0f} s")
     if kind == "generate":
         dirs = [d for d in (JOB / "work").iterdir() if d.is_dir()] if (JOB / "work").is_dir() else []
