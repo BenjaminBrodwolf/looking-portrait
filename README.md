@@ -198,6 +198,23 @@ HTML-Datei mit dem Kopf drin. Speichern lädt dort `manifest.json` und die Maske
 
 ## 5. Auf einer Webseite einbauen
 
+### Teilen-Link (Demo-Seite)
+
+Im Editor auf «🔗 Teilen» klicken → «Link erstellen». Der Link zeigt eine Demo-Seite ohne Passwort:
+der Kopf gross, auf einer Muster-Webseite, in mehreren Grössen, und den Code zum Einbauen.
+Beim Senden (WhatsApp, iMessage …) erscheint ein Vorschaubild. «Link ausschalten» macht ihn ungültig.
+
+Am einfachsten einbauen: die 2 Zeilen von der Demo-Seite kopieren. Die Bilder kommen dann vom Editor-Server (mit CORS):
+
+```html
+<looking-portrait manifest="https://editor.lookingportrait.com/p/<link>/manifest.json" style="width:100%;max-width:400px"></looking-portrait>
+<script src="https://editor.lookingportrait.com/p/<link>/looking-portrait.js" defer></script>
+```
+
+Die Anleitung für Kunden (WordPress, Squarespace, Wix, Webflow, Shopify) liegt unter `/anleitung` und als `ANLEITUNG.html` in jedem ZIP.
+Test: `python tools/test_share.py` (Links) und `node tools/test_embed.js <link> 24` (fremde Webseite mit 25 Köpfen, Computer + Handy).
+
+
 ### Normale Webseite
 
 ```html
@@ -275,7 +292,10 @@ Diese Werte stellt der Editor ein (alle ruhig als Standard):
   Daraus rechnet die Grafikkarte jedes Zwischenbild live. Keine Stufen, keine doppelten Augen, kein grösserer Sprite.
 - Blinzel-, Lächel- und Flow-Bilder laden erst nach dem Hauptbild.
 - Bei «Bewegung reduzieren» im System: kein Blinzeln, keine Überblendung.
-- Viele Porträts auf einer Seite: ein gemeinsamer Animations-Loop, Bilder laden erst kurz bevor sie sichtbar werden.
+- Viele Porträts auf einer Seite: ein gemeinsamer Animations-Loop und EIN gemeinsamer WebGL-Kontext
+  (Browser erlauben nur ca. 8–16; vorher froren ab dem 17. Kopf Köpfe ein). Bilder laden erst kurz bevor sie sichtbar werden.
+  Die gleiche Datei lädt nur einmal. Kleine Köpfe rechnen nur so viele Pixel, wie man sieht.
+- Bilder von einem anderen Server (CDN von Wix, Squarespace …) lädt das Script mit CORS, damit die weiche Bewegung bleibt.
   Für kleine Karten `--size 240` nehmen (ca. 170 KB pro Gesicht). Test: 36 Gesichter laufen mit 60 Bildern/s.
 - Ausserhalb vom Bildschirm rechnet es nichts (spart Akku).
 - Bei «Bewegung reduzieren» im Betriebssystem springt es ohne Animation.

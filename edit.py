@@ -19,7 +19,6 @@ index.html / embed.html / standalone.html.
 import argparse
 import hashlib
 import hmac
-import io
 import json
 import mimetypes
 import os
@@ -30,7 +29,6 @@ import sys
 import threading
 import time
 import webbrowser
-import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
@@ -41,6 +39,7 @@ from lookingportrait.accounts import ADMIN, Accounts
 from lookingportrait.export import write_pages
 from lookingportrait.jobs import Jobs
 from lookingportrait.paths import ROOT, WEB
+from lookingportrait import share
 
 NAME = re.compile(r"^[a-z0-9][a-z0-9_-]{0,60}$")
 PLAYER_KEYS = {"breathe", "ease", "damping", "smooth", "reach", "range", "idle", "look-at", "morph", "fade-ms", "blink-every",
@@ -211,6 +210,7 @@ def machine() -> dict:
 
 
 def make_handler(data: Path, auth: Auth):
+    shares = share.Shares(data)  # public demo links of all accounts (paths relative to data)
     drivers: dict[Path, DriverAPI] = {}
 
     def driver_for(space: Path) -> DriverAPI:
@@ -228,11 +228,13 @@ def make_handler(data: Path, auth: Auth):
         def send(self, code, body=b"", ctype="text/plain; charset=utf-8", headers=None):
             if isinstance(body, str):
                 body = body.encode()
+            headers = dict(headers or {})
             self.send_response(code)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
-            self.send_header("Cache-Control", "no-store")
-            self.send_header("X-Frame-Options", "SAMEORIGIN")  # the 7×7 page shows its demo in an iframe
+            self.send_header("Cache-Control", headers.pop("Cache-Control", "no-store"))
+            if not headers.pop("frame_ok", False):
+                self.send_header("X-Frame-Options", "SAMEORIGIN")  # the 7×7 page shows its demo in an iframe
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Referrer-Policy", "same-origin")
             for k, v in (headers or {}).items():
@@ -399,6 +401,8 @@ def make_handler(data: Path, auth: Auth):
                                       f'<input type="hidden" name="t" value="{esc(tok)}"><button autofocus>Anmelden</button></form>')
             if path == "/logout":
                 return self.redirect("/login", {"Set-Cookie": "lp_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax"})
+            if path.startswith("/p/") or path == "/anleitung":  # public demo links: no login
+                return self.public(path)
             if not self.allowed():
                 return
             if path == "/api/me":
@@ -437,18 +441,53 @@ def make_handler(data: Path, auth: Auth):
             elif path == "/api/settings":
                 self.json(Settings.load())
             elif (m := re.match(r"^/api/heads/([^/]+)/zip$", path)) and (d := self.head_dir(m[1])):
-                buf = io.BytesIO()
-                with zipfile.ZipFile(buf, "w", zipfile.ZIP_STORED) as z:  # webp is packed already
-                    for f in sorted(d.iterdir()):
-                        if f.is_file():
-                            z.write(f, f"{m[1]}/{f.name}")
-                self.send(200, buf.getvalue(), "application/zip",
+                t = shares.token(d)
+                self.send(200, share.zip_export(d, m[1], t and self.share_url(t)), "application/zip",
                           {"Content-Disposition": f'attachment; filename="{m[1]}.zip"'})
+            elif (m := re.match(r"^/api/heads/([^/]+)/share$", path)) and (d := self.head_dir(m[1])):
+                t = shares.token(d)
+                self.json({"url": t and self.share_url(t)})
             else:
                 self.send(404, "nicht gefunden")
 
         def do_HEAD(self):
             self.do_GET()
+
+        def share_url(self, token):
+            if PUBLIC_URL:
+                return f"{PUBLIC_URL}/p/{token}/"
+            host = self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or "localhost"
+            return f"{'https' if self.https() else 'http'}://{host}/p/{token}/"
+
+        def public(self, path):
+            """Demo link of one head (no login): page, its files with CORS, ZIP. And the guide."""
+            if path == "/anleitung":
+                return self.send(200, share.guide(), "text/html; charset=utf-8", {"Cache-Control": "public, max-age=300"})
+            m = re.match(r"^/p/([^/]+)(/(.*))?$", path)
+            d = shares.head(m[1]) if m else None
+            if not d:
+                return self.send(404, "Diesen Demo-Link gibt es nicht (mehr).")
+            if m[2] is None:
+                return self.redirect(f"/p/{m[1]}/")
+            f = m[3]
+            man = json.loads((d / "manifest.json").read_text(encoding="utf-8"))
+            cors = {"Access-Control-Allow-Origin": "*", "Cache-Control": "public, max-age=300", "frame_ok": True}
+            if f == "":
+                return self.send(200, share.demo_page(man, m[1], self.share_url(m[1])), "text/html; charset=utf-8",
+                                 {"Cache-Control": "no-cache", "frame_ok": True})
+            if f == "manifest.json":
+                return self.send(200, json.dumps(share.public_manifest(man), ensure_ascii=False),
+                                 "application/json; charset=utf-8", cors)
+            if f == "looking-portrait.js":  # always the newest script
+                return self.send(200, (WEB / "looking-portrait.js").read_bytes(), "text/javascript; charset=utf-8", cors)
+            if f == f"{d.name}.zip":
+                return self.send(200, share.zip_export(d, d.name, self.share_url(m[1])), "application/zip",
+                                 {"Content-Disposition": f'attachment; filename="{d.name}.zip"'})
+            if f == "vorschau.jpg":
+                return self.send(200, share.preview_image(d, man), "image/jpeg", cors)
+            if f in share.public_files(man) and (d / f).is_file():
+                return self.send(200, (d / f).read_bytes(), "image/webp", cors)
+            self.send(404, "nicht gefunden")
 
         def route(self):
             m = re.match(r"^/api/heads/([^/]+)/(manifest|mask|render)$", unquote(urlparse(self.path).path))
@@ -512,6 +551,8 @@ def make_handler(data: Path, auth: Auth):
                     return self.send(400, "ungültige Einstellung")
             if self.driver.post(self, path, self.jobs):
                 return
+            if (m := re.match(r"^/api/heads/([^/]+)/share$", path)) and (d := self.head_dir(m[1])):
+                return self.json({"url": self.share_url(shares.create(d))})
             name, what, d = self.route()
             if not d:
                 return self.send(404, "Kopf nicht gefunden")
@@ -710,6 +751,8 @@ def make_handler(data: Path, auth: Auth):
                 return self.accounts_list()
             if urlparse(self.path).path == "/api/driver/mask":
                 return self.driver.mask(self, "DELETE")
+            if (m := re.match(r"^/api/heads/([^/]+)/share$", urlparse(self.path).path)) and (d := self.head_dir(m[1])):
+                return self.json({"removed": shares.remove(d)})
             name, what, d = self.route()
             if not d or what != "mask":
                 return self.send(404, "")
