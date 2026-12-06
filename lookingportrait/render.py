@@ -30,7 +30,7 @@ def pick_device(name: str) -> str:
 class Renderer:
     def __init__(self, img_rgb: np.ndarray, lmk: np.ndarray, device: str = "auto", detail: bool = True, crop_scale: float = 2.3, crop_y: float = -0.125,
                  region: np.ndarray | None = None, clean_eyes: bool = True, region_motion: bool = False,
-                 smile_open: float = 0.0):
+                 smile_open: float = 0.0, eye_mode: str = "photo"):
         """
         region: optional map (H x W, 0..1) the user painted: 1 = may move, 0 = stays the photo.
         region_motion: use the region on the motion, not on the pixels (video mode). Closed outlines
@@ -46,6 +46,9 @@ class Renderer:
         self.device = device
         self.detail = detail
         self.clean_eyes = clean_eyes  # no photo detail inside the eye opening (it gave a second, ghost pupil)
+        # how the eyes are made when clean_eyes is on: "photo" = the photo's sharp iris is moved
+        # (lids stay the photo's), "model" = the AI's own eye inside the eye opening (softer)
+        self.eye_mode = eye_mode
         self.flow_blur = 2.5
         self.smile_open = smile_open  # 0 = closed-lip smile, 1 = LivePortrait's smile with open lips
         self.w = LivePortraitWrapper(inference_cfg=cfg)
@@ -271,7 +274,10 @@ class Renderer:
         # face mask: at the face edge the flow sometimes pulls hair pixels onto the cheek
         # (dark spots). There the model output wins.
         if self.clean_eyes:
-            inside = self._clean_eyes(out, inside, P, (x, y, w, h), moved)
+            if self.eye_mode == "model":
+                inside = self._model_eyes(out, inside, P, (x, y, w, h))
+            else:
+                inside = self._clean_eyes(out, inside, P, (x, y, w, h), moved)
         if self.region_motion:  # outside the region the motion fades to zero: one continuous picture
             rr = self.region[sl]
             flow = flow * rr[..., None]
@@ -290,6 +296,34 @@ class Renderer:
     def _iris(self, q, iris):
         """Centre and radius of one iris (MediaPipe: centre + 4 rim points)."""
         return q[iris], float(np.linalg.norm(q[iris + 1:iris + 5] - q[iris], axis=1).mean())
+
+    def _model_eyes(self, out, inside, P, area):
+        """
+        The AI's own eye inside the eye opening (the way of settings version 7). Softer, and
+        its narrower eye opening can show a second lower lid, but it never mixes two irises.
+        """
+        from .face import landmarks, NoFaceError
+        try:
+            p = landmarks(out)
+        except NoFaceError:
+            return inside
+        x, y, w, h = area
+        off = np.array([x, y], np.float32)
+        iod = float(np.linalg.norm(p[468] - p[473]))
+        if iod < 8:
+            return inside
+        ball = np.zeros((h, w), np.float32)
+        for ring, iris in zip(self.EYE_RING, (468, 473)):
+            # how far the iris moved inside its eye, compared with the photo (share of the eye width).
+            # Not moved = the sharp photo fits and stays; moved = model output.
+            rel = lambda q: (q[iris] - q[[ring[0], ring[8]]].mean(0)) / (np.linalg.norm(q[ring[0]] - q[ring[8]]) + 1e-6)
+            moved = float(np.clip(np.linalg.norm(rel(p) - rel(self.lmk)) / 0.03, 0, 1))
+            if moved > 0:
+                cv2.fillPoly(ball, [np.round(p[list(ring)] - off).astype(np.int32)], moved)
+        ball = cv2.GaussianBlur(ball, (0, 0), max(0.6, 0.012 * iod))
+        clean = P + 0.6 * (P - cv2.GaussianBlur(P, (0, 0), max(1.0, 0.02 * iod)))
+        b = ball[..., None]
+        return b * clean + (1 - b) * inside
 
     def _clean_eyes(self, out, inside, P, area, moved):
         """
