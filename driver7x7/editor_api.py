@@ -12,6 +12,8 @@ import io
 import json
 import os
 import re
+import shutil
+import subprocess
 import time
 import zipfile
 from pathlib import Path
@@ -44,6 +46,26 @@ def here():
     except Exception:  # noqa: BLE001
         pass
     return {"kind": "cpu", "label": "Hier auf dem Prozessor (gratis, ca. 2 Min. Vorschau / 8–15 Min. alle 49)"}
+
+
+def steady_mp4(src: Path):
+    """Any video -> H.264 MP4 with a steady 25 frames per second (sound kept). None if ffmpeg is missing or fails."""
+    ff = shutil.which("ffmpeg")
+    if not ff:
+        return None
+    dst = src.with_name(src.name + ".mp4")
+    cmd = [ff, "-y", "-loglevel", "error", "-i", str(src), "-map", "0:v:0", "-map", "0:a:0?", "-vf", "fps=25,scale=trunc(iw/2)*2:trunc(ih/2)*2",
+           "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p",
+           "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", str(dst)]
+    try:
+        ok = subprocess.run(cmd, timeout=900).returncode == 0 and dst.exists() and dst.stat().st_size > 0
+    except (OSError, subprocess.TimeoutExpired):
+        ok = False
+    if not ok:
+        dst.unlink(missing_ok=True)
+        return None
+    src.unlink()
+    return dst
 
 
 class DriverAPI:
@@ -206,10 +228,18 @@ class DriverAPI:
             if not ok:
                 tmp.unlink()
                 return h.send(400, "Das Video lässt sich nicht lesen. Bitte als MP4 (H.264) exportieren.") or True
+            # a browser recording (or any WebM) has a changing frame rate and often no length in the file;
+            # the video job needs a steady rate, so turn it into a 25 fps MP4 when ffmpeg is there
+            if q.get("rec", [""])[0] == "1" or ext == ".webm":
+                mp4 = steady_mp4(tmp)
+                if mp4:
+                    tmp, ext = mp4, ".mp4"
             for old in self.videos.glob(name + ".*"):
                 old.unlink()
             p = self.videos / (name + ext)
             os.replace(tmp, p)
+            for t in self.videos.glob(f".{name}.upload*"):
+                t.unlink()
             h.json(self.video_obj(p))
         elif path == "/api/driver/run":
             try:
