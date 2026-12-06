@@ -9,6 +9,10 @@ On your computer:
 On a server (password protected, see Dockerfile.editor):
   EDITOR_PASSWORD=… python edit.py --host 0.0.0.0 --data /data --no-browser
 
+Accounts (lookingportrait/accounts.py): the password login is the admin. The admin invites friends on /web/accounts.html;
+they log in with a link by email (SMTP_HOST, SMTP_USER, SMTP_PASSWORD; without SMTP the admin sends the link himself).
+Each friend works in data/users/<id>/ and sees only their own heads. PUBLIC_URL = the address in the links.
+
 Saving writes into <dist>/<name>/: manifest.json (values), <name>-mask.png (region), and refreshes
 index.html / embed.html / standalone.html.
 """
@@ -31,117 +35,58 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 from driver7x7.editor_api import DriverAPI
 from driver7x7 import gpu
+from lookingportrait.accounts import ADMIN, Accounts
 from lookingportrait.export import write_pages
+from lookingportrait.jobs import Jobs
 from lookingportrait.paths import ROOT, WEB
 from lookingportrait import share
 
 NAME = re.compile(r"^[a-z0-9][a-z0-9_-]{0,60}$")
 PLAYER_KEYS = {"breathe", "ease", "damping", "smooth", "reach", "range", "idle", "look-at", "morph", "fade-ms", "blink-every",
                "blink-ms", "blink-double", "smile-on", "smile-max", "smile-in", "smile-out"}
+SCRIPTS = {"cpu": "generate.py", "gpu": "lookingportrait/gpu_generate.py"}
 RENDER_KEYS = {"yaw", "pitch", "pitch_up", "eye_x", "eye_y", "smile", "smile_open", "eyes", "grid", "size", "quality", "head"}
 MAX_BODY = 60 * 1024 * 1024
 PHOTO_TYPES = {b"\xff\xd8\xff": ".jpg", b"\x89PNG": ".png", b"RIFF": ".webp"}
 SESSION_DAYS = 30
+ACCOUNTS: Accounts = None  # set in main()
+PUBLIC_URL = ""  # set in main(): the editor's address in emailed links
 
 
-class Job:
-    """The one render that may run at a time."""
-    lock = threading.Lock()
-    proc = None
-    name = None
-    log: list[str] = []
-    exit = None
-    progress = None
-    eta = ""
-    done_at = None
-    state: Path | None = None  # the running job is noted here, so a restart of the server continues it
+JOBS: Jobs = None  # set in main()
+POOL: gpu.Pool = None
 
-    @classmethod
-    def start(cls, name: str, args: list[str], work: Path, resumed: bool = False, script: str = "generate.py"):
-        with cls.lock:
-            if cls.proc and cls.proc.poll() is None:
-                return False
-            cmd = [sys.executable, "-u", str(ROOT / script), *args, "--work", str(work)]
-            cls.name = name
-            cls.log, cls.exit, cls.progress, cls.eta = [f"$ {Path(script).name} " + " ".join(args)], None, 0.0, ""
-            if resumed:
-                cls.log.append("(Server wurde neu gestartet: rechnet weiter, fertige Bilder bleiben.)")
-            cls.proc = subprocess.Popen(cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
-            if cls.state:
-                cls.state.write_text(json.dumps({"name": name, "args": args, "work": str(work), "script": script}))
-        threading.Thread(target=cls._read, daemon=True).start()
-        threading.Thread(target=cls._beat, args=(cls.proc,), daemon=True).start()
-        return True
+
+class Settings:
+    """Editor settings kept on the server (data/.editor-settings.json): how the GPU is used."""
+    DEFAULT = {"gpu_keep_min": 5, "gpu_max": 1}
+    path: Path | None = None
 
     @classmethod
-    def _beat(cls, proc):
-        """While rendering, touch the note every 5 s: another server sees that this one is still at work."""
-        while proc.poll() is None and cls.state:
-            try:
-                if cls.state.exists():
-                    cls.state.touch()
-            except OSError:
-                pass
-            time.sleep(5)
+    def load(cls) -> dict:
+        try:
+            return {**cls.DEFAULT, **json.loads(cls.path.read_text())}
+        except (OSError, ValueError, AttributeError):
+            return dict(cls.DEFAULT)
 
     @classmethod
-    def resume(cls):
-        """
-        A render that was running when the server stopped (e.g. an update): start it again.
-        During an update the old server may still run for a moment: wait until its note is quiet.
-        """
-        def run():
-            while cls.state and cls.state.exists() and time.time() - cls.state.stat().st_mtime < 30:
-                time.sleep(5)
-            if not cls.state or not cls.state.exists():
-                return
-            try:
-                j = json.loads(cls.state.read_text())
-                if j.get("script", "").endswith("job.py") and "gpu" in j["args"]:
-                    cls.state.unlink(missing_ok=True)  # a GPU job is not restarted: the pod was deleted
-                    return
-                cls.start(j["name"], j["args"], Path(j["work"]), resumed=True, script=j.get("script", "generate.py"))
-            except (ValueError, KeyError, OSError):
-                cls.state.unlink(missing_ok=True)
-        threading.Thread(target=run, daemon=True).start()
+    def save(cls, data: dict) -> dict:
+        s = cls.load()
+        if "gpu_keep_min" in data:
+            s["gpu_keep_min"] = max(0, min(30, int(float(data["gpu_keep_min"]))))
+        if "gpu_max" in data:
+            s["gpu_max"] = max(1, min(4, int(float(data["gpu_max"]))))
+        if cls.path:
+            cls.path.write_text(json.dumps(s))
+        cls.apply(s)
+        return s
 
     @classmethod
-    def _read(cls):
-        for line in cls.proc.stdout:
-            line = line.rstrip()
-            m = re.search(r"\[(\d+)/(\d+)\].*?~(\d+)s left", line)
-            if m:
-                cls.progress = int(m[1]) / int(m[2])
-                s = int(m[3])
-                cls.eta = f"noch ca. {s // 60} Min. {s % 60} s" if s >= 60 else f"noch ca. {s} s"
-            if re.match(r"^[WIE]\d{4} ", line) or "warnings.warn" in line or line.startswith("INFO:"):
-                continue  # MediaPipe / torch noise
-            if "\r" not in line:
-                cls.log.append(line)
-                del cls.log[:-200]
-        cls.exit = cls.proc.wait()
-        cls.progress = 1.0 if cls.exit == 0 else cls.progress
-        if cls.state and cls.exit == 0:
-            cls.state.unlink(missing_ok=True)
-        cls.done_at = time.time()
-
-    @classmethod
-    def stop(cls) -> bool:
-        """Stop the render. Finished frames stay in work/, so the same render later goes on from there."""
-        with cls.lock:
-            if not cls.proc or cls.proc.poll() is not None:
-                return False
-            if cls.state:
-                cls.state.unlink(missing_ok=True)  # no resume after a restart
-            cls.proc.terminate()
-            cls.log.append("(Abgebrochen.)")
-            return True
-
-    @classmethod
-    def status(cls):
-        running = bool(cls.proc and cls.proc.poll() is None)
-        return {"running": running, "name": cls.name, "exit": None if running else cls.exit, "progress": cls.progress,
-                "eta": cls.eta, "log": "\n".join(cls.log[-60:]), "done_at": cls.done_at}
+    def apply(cls, s: dict):
+        if POOL:
+            POOL.keep_s, POOL.max_pods = s["gpu_keep_min"] * 60, s["gpu_max"]
+        if JOBS:
+            JOBS.pump()
 
 
 class Auth:
@@ -156,6 +101,7 @@ class Auth:
             else:
                 secret = secrets.token_bytes(32)
                 secret_file.write_bytes(secret)
+        self.secret = secret or secrets.token_bytes(32)
         # changing the password logs everyone out
         self.key = hashlib.sha256((secret or secrets.token_bytes(32)) + (password or "").encode()).digest()
         self.fails: dict[str, list[float]] = {}
@@ -194,19 +140,52 @@ class Auth:
 LOGIN = """<!doctype html><html lang="de"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>Portrait-Editor</title>
 <style>
-:root{--bg:#f3f2ee;--panel:#fff;--ink:#1c1f1d;--muted:#646b67;--line:#dedcd5;--accent:#5b3fd1;--accent-ink:#fff;--bad:#a3261b}
-@media (prefers-color-scheme:dark){:root{--bg:#141615;--panel:#1d201e;--ink:#eceeeb;--muted:#9ba29e;--line:#2f3431;--accent:#9d86ff;--accent-ink:#140d33;--bad:#ff8a7a}}
-*{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
-body{display:grid;place-items:center;padding:16px}
-form{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:28px;width:min(360px,100%);display:grid;gap:14px}
+:root{--bg:#f3f2ee;--panel:#fff;--ink:#1c1f1d;--muted:#646b67;--line:#dedcd5;--accent:#5b3fd1;--accent-ink:#fff;--bad:#a3261b;--ok:#1f7a4a}
+@media (prefers-color-scheme:dark){:root{--bg:#141615;--panel:#1d201e;--ink:#eceeeb;--muted:#9ba29e;--line:#2f3431;--accent:#9d86ff;--accent-ink:#140d33;--bad:#ff8a7a;--ok:#6fd49a}}
+*{box-sizing:border-box}html,body{margin:0;min-height:100%;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+body{display:grid;place-items:center;padding:16px;min-height:100vh}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:28px;width:min(380px,100%);display:grid;gap:14px}
+form{display:grid;gap:12px}
 h1{margin:0;font-size:1.2rem}p{margin:0;color:var(--muted);font-size:.92rem}
 input{font:inherit;padding:.65rem .75rem;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--ink)}
 button{font:inherit;font-weight:650;padding:.7rem;border:0;border-radius:9px;background:var(--accent);color:var(--accent-ink);cursor:pointer}
-.err{color:var(--bad)}
-</style></head><body>
-<form method="post" action="/login"><h1>Portrait-Editor</h1><p>Bitte Passwort eingeben.</p>
-<input type="password" name="password" autocomplete="current-password" autofocus required aria-label="Passwort">
-{msg}<button>Anmelden</button></form></body></html>"""
+details summary{cursor:pointer;color:var(--muted);font-size:.88rem}details form{margin-top:10px}
+.err{color:var(--bad)}.ok{color:var(--ok)}
+</style></head><body><div class="card"><h1>Portrait-Editor</h1>{body}</div></body></html>"""
+
+LOGIN_FORMS = """{msg}
+<form method="post" action="/login/email"><p>Gib deine E-Mail-Adresse ein. Du bekommst einen Link zum Anmelden.</p>
+<input type="email" name="email" autocomplete="email" required aria-label="E-Mail-Adresse" placeholder="du@beispiel.ch" {af1}>
+<button>Link senden</button></form>
+<details {open}><summary>Mit Passwort anmelden (Admin)</summary>
+<form method="post" action="/login"><input type="password" name="password" autocomplete="current-password" required aria-label="Passwort" {af2}>
+<button>Anmelden</button></form></details>"""
+
+
+def esc(s) -> str:
+    return str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
+
+
+def login_page(msg="", pw_first=False) -> str:
+    body = LOGIN_FORMS.replace("{msg}", msg).replace("{open}", "open" if pw_first else "") \
+        .replace("{af1}", "" if pw_first else "autofocus").replace("{af2}", "autofocus" if pw_first else "")
+    return LOGIN.replace("{body}", body)
+
+
+class OwnerJobs:
+    """The job queue as one account sees it: new jobs belong to it, the page status shows its own jobs."""
+
+    def __init__(self, jobs, owner, admin=False):
+        self.jobs, self.owner, self.admin = jobs, owner, admin
+
+    def add(self, *a, **k):
+        return self.jobs.add(*a, owner=self.owner, **k)
+
+    def legacy(self, page=None):
+        return self.jobs.legacy(page, self.owner)
+
+    def gpu_refused(self):
+        return None if self.admin or not ACCOUNTS else ACCOUNTS.gpu_refused(self.owner)
 
 
 STARTED = time.time()
@@ -231,9 +210,13 @@ def machine() -> dict:
 
 
 def make_handler(data: Path, auth: Auth):
-    dist, work, fotos = data / "dist", data / "work", data / "fotos"
-    driver = DriverAPI(data)
-    shares = share.Shares(data)
+    shares = share.Shares(data)  # public demo links of all accounts (paths relative to data)
+    drivers: dict[Path, DriverAPI] = {}
+
+    def driver_for(space: Path) -> DriverAPI:
+        if space not in drivers:
+            drivers[space] = DriverAPI(space)
+        return drivers[space]
 
     class H(BaseHTTPRequestHandler):
         server_version = "looking-portrait-editor"
@@ -288,20 +271,68 @@ def make_handler(data: Path, auth: Auth):
             origin = self.headers.get("Origin")
             return origin is None or urlparse(origin).netloc == self.headers.get("Host")
 
+        def who(self) -> dict | None:
+            """The logged-in account: the password login (or no password at all: local) is the admin."""
+            cookie = self.headers.get("Cookie")
+            if auth.valid(cookie):
+                return ACCOUNTS.user(ADMIN)
+            return ACCOUNTS.from_cookie(cookie)
+
         def allowed(self) -> bool:
-            """Logged in? If not, answer (login page or 401) and return False."""
-            if auth.valid(self.headers.get("Cookie")):
-                return True
-            if self.path.startswith("/api/") or self.command != "GET":
-                self.send(401, "Bitte neu anmelden.")
-            else:
-                self.redirect("/login")
-            return False
+            """Logged in? Then set the account and its folders. If not, answer (login page or 401) and return False."""
+            me = self.who()
+            if not me:
+                if self.path.startswith("/api/") or self.command != "GET":
+                    self.send(401, "Bitte neu anmelden.")
+                else:
+                    self.redirect("/login")
+                return False
+            self.me, self.admin, self.viewing = me, me["role"] == "admin", None
+            owner = ADMIN if self.admin else me["id"]
+            if self.admin:  # the admin can work in a friend's folder («Ansehen als»)
+                m = re.search(r"(?:^|;\s*)lp_as=([0-9a-f]{12})", self.headers.get("Cookie") or "")
+                u = ACCOUNTS.user(m[1]) if m else None
+                if u and u["role"] != "admin":
+                    self.viewing, owner = u, u["id"]
+            self.owner = owner
+            space = data if owner == ADMIN else ACCOUNTS.space(owner)
+            self.dist, self.work, self.fotos = space / "dist", space / "work", space / "fotos"
+            self.dist.mkdir(parents=True, exist_ok=True)
+            self.driver = driver_for(space)
+            self.jobs = OwnerJobs(JOBS, owner, self.admin)
+            return True
+
+        def me_info(self) -> dict:
+            u = self.me
+            o = {"id": u["id"], "email": u["email"], "name": u["name"], "admin": self.admin, "auth": auth.on,
+                 "viewing": {"id": self.viewing["id"], "email": self.viewing["email"], "name": self.viewing["name"]}
+                 if self.viewing else None}
+            if not self.admin:
+                o["gpu"] = {"allowed": u["gpu"], "limit_usd": u["gpu_limit_usd"],
+                            "month_usd": ACCOUNTS.month_gpu_usd(u["id"])}
+            return o
+
+        def base_url(self) -> str:
+            return PUBLIC_URL or f"http://{self.headers.get('Host') or 'localhost'}"
+
+        def form(self) -> dict:
+            try:
+                return {k: v[0] for k, v in parse_qs(self.body().decode(errors="replace")).items()}
+            except ValueError:
+                return {}
+
+        def set_session(self, uid: str, to="/"):
+            cookie = (f"lp_session={ACCOUNTS.session(uid, SESSION_DAYS)}; Path=/; Max-Age={SESSION_DAYS * 86400}; HttpOnly; "
+                      "SameSite=Lax" + ("; Secure" if self.https() else ""))
+            self.redirect(to, {"Set-Cookie": cookie})
+
+        def page(self, code, body):
+            self.send(code, LOGIN.replace("{body}", body), "text/html; charset=utf-8")
 
         def head_dir(self, name):
             if not NAME.match(name or ""):
                 return None
-            d = dist / name
+            d = self.dist / name
             return d if (d / "manifest.json").is_file() else None
 
         def file(self, base: Path, rel: str):
@@ -355,29 +386,60 @@ def make_handler(data: Path, auth: Auth):
             if path == "/healthz":
                 return self.send(200, "ok")
             if path == "/login":
-                return self.send(200, LOGIN.replace("{msg}", ""), "text/html; charset=utf-8") if auth.on else self.redirect("/")
+                if not auth.on:
+                    return self.redirect("/")
+                pw = parse_qs(urlparse(self.path).query).get("pw", [""])[0] == "1"
+                return self.send(200, login_page(pw_first=pw), "text/html; charset=utf-8")
+            if path == "/login/link":
+                tok = parse_qs(urlparse(self.path).query).get("t", [""])[0]
+                u = ACCOUNTS.peek(tok)
+                if not u:
+                    return self.page(410, '<p class="err">Dieser Link gilt nicht mehr (schon benutzt oder zu alt).</p>'
+                                          '<p><a href="/login">Neuen Link anfordern</a></p>')
+                # a button, not an automatic login: mail programs open links to check them, that must not use it up
+                return self.page(200, f'<p>Anmelden als <b>{esc(u["email"])}</b></p><form method="post" action="/login/link">'
+                                      f'<input type="hidden" name="t" value="{esc(tok)}"><button autofocus>Anmelden</button></form>')
             if path == "/logout":
-                return self.redirect("/login", {"Set-Cookie": "lp_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Strict"})
+                return self.redirect("/login", {"Set-Cookie": "lp_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax"})
             if path.startswith("/p/") or path == "/anleitung":  # public demo links: no login
                 return self.public(path)
             if not self.allowed():
                 return
+            if path == "/api/me":
+                return self.json(self.me_info())
+            if path == "/api/accounts":
+                return self.accounts_list() if self.admin else self.send(403, "nur für den Admin")
             if path in ("/", "/editor", "/editor/"):
                 head = parse_qs(urlparse(self.path).query).get("head", [""])[0]
                 self.redirect("/web/editor.html" + ("?head=" + head if NAME.match(head) else ""))
-            elif driver.get(self, path):
+            elif self.driver.get(self, path):
                 pass
             elif path.startswith("/web/"):
                 self.file(WEB, path[5:])
             elif path.startswith("/dist/"):
-                self.file(dist, path[6:])
+                self.file(self.dist, path[6:])
             elif path == "/api/heads":
-                names = sorted(p.parent.name for p in dist.glob("*/manifest.json") if NAME.match(p.parent.name))
+                names = sorted(p.parent.name for p in self.dist.glob("*/manifest.json") if NAME.match(p.parent.name))
                 self.json(names)
             elif path == "/api/info":
-                self.json({"auth": auth.on, "cpus": os.cpu_count(), **machine()})
+                self.json({"auth": auth.on, "cpus": os.cpu_count(), **(machine() if self.admin else {})})
             elif path == "/api/render":
-                self.json(Job.status())
+                page = parse_qs(urlparse(self.path).query).get("page", [None])[0]
+                self.json(self.jobs.legacy(page))
+            elif path == "/api/jobs":
+                d = JOBS.list(None if self.admin else self.owner)
+                if self.admin:
+                    names = {u["id"]: u["name"] or u["email"] for u in self.all_users()}
+                    for j in d["jobs"]:
+                        j["owner_name"] = names.get(j["owner"], "") if j["owner"] != ADMIN else ""
+                else:
+                    d["gpu"] = {k: v for k, v in d["gpu"].items() if k not in ("spent_usd",)}
+                d["me"] = self.me_info()
+                self.json(d)
+            elif (m := re.match(r"^/api/jobs/([0-9-]+)$", path)) and (t := JOBS.get(m[1])) and (self.admin or t.owner == self.owner):
+                self.json({**t.public(log=True), "ahead": JOBS.ahead(t)})
+            elif path == "/api/settings":
+                self.json(Settings.load())
             elif (m := re.match(r"^/api/heads/([^/]+)/zip$", path)) and (d := self.head_dir(m[1])):
                 t = shares.token(d)
                 self.send(200, share.zip_export(d, m[1], t and self.share_url(t)), "application/zip",
@@ -392,6 +454,8 @@ def make_handler(data: Path, auth: Auth):
             self.do_GET()
 
         def share_url(self, token):
+            if PUBLIC_URL:
+                return f"{PUBLIC_URL}/p/{token}/"
             host = self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or "localhost"
             return f"{'https' if self.https() else 'http'}://{host}/p/{token}/"
 
@@ -434,27 +498,58 @@ def make_handler(data: Path, auth: Auth):
         def do_POST(self):
             path = urlparse(self.path).path
             if path == "/login" and auth.on:
-                try:
-                    pw = parse_qs(self.body().decode(errors="replace")).get("password", [""])[0]
-                except ValueError:
-                    pw = ""
+                pw = self.form().get("password", "")
                 ok = auth.check(self.ip(), pw)
                 if ok:
                     cookie = (f"lp_session={auth.token()}; Path=/; Max-Age={SESSION_DAYS * 86400}; HttpOnly; SameSite=Strict"
                               + ("; Secure" if self.https() else ""))
                     return self.redirect("/", {"Set-Cookie": cookie})
                 msg = "Zu viele Versuche. Bitte 10 Minuten warten." if ok is None else "Falsches Passwort."
-                return self.send(401 if ok is False else 429, LOGIN.replace("{msg}", f'<p class="err">{msg}</p>'),
+                return self.send(401 if ok is False else 429, login_page(f'<p class="err">{msg}</p>', pw_first=True),
                                  "text/html; charset=utf-8")
+            if path == "/login/email" and auth.on:
+                return self.login_email()
+            if path == "/login/link" and auth.on:
+                u = ACCOUNTS.use(self.form().get("t", ""))
+                if not u:
+                    return self.page(410, '<p class="err">Dieser Link gilt nicht mehr (schon benutzt oder zu alt).</p>'
+                                          '<p><a href="/login">Neuen Link anfordern</a></p>')
+                return self.set_session(u["id"])
             if not self.same_origin():
                 return self.send(403, "nur von dieser Seite")
             if not self.allowed():
                 return
+            if path.startswith("/api/accounts") or path == "/api/view":
+                return self.accounts_post(path) if self.admin else self.send(403, "nur für den Admin")
+            if path in ("/api/gpu/off", "/api/settings") and not self.admin:
+                return self.send(403, "nur für den Admin")
             if path == "/api/heads":
                 return self.new_head()
             if path == "/api/render/stop":
-                return self.json({"stopped": Job.stop()})
-            if driver.post(self, path, Job):
+                try:
+                    tid = json.loads(self.body() or b"{}").get("id")
+                except ValueError:
+                    tid = None
+                if not tid and not self.admin:  # «stop the newest running one»: only your own
+                    tid = next((j["id"] for j in JOBS.list(self.owner)["jobs"] if j["state"] == "running"), None)
+                t = JOBS.get(tid) if tid else None
+                if t and not self.admin and t.owner != self.owner:
+                    return self.send(403, "nicht deine Rechnung")
+                return self.json({"stopped": JOBS.stop(tid) if (tid or self.admin) else False})
+            if m := re.match(r"^/api/jobs/([0-9-]+)/stop$", path):
+                t = JOBS.get(m[1])
+                if t and not self.admin and t.owner != self.owner:
+                    return self.send(403, "nicht deine Rechnung")
+                return self.json({"stopped": JOBS.stop(m[1])})
+            if path == "/api/gpu/off":
+                POOL.shutdown_idle()
+                return self.json(POOL.status())
+            if path == "/api/settings":
+                try:
+                    return self.json(Settings.save(json.loads(self.body() or b"{}")))
+                except (ValueError, TypeError):
+                    return self.send(400, "ungültige Einstellung")
+            if self.driver.post(self, path, self.jobs):
                 return
             if (m := re.match(r"^/api/heads/([^/]+)/share$", path)) and (d := self.head_dir(m[1])):
                 return self.json({"url": self.share_url(shares.create(d))})
@@ -487,9 +582,14 @@ def make_handler(data: Path, auth: Auth):
                 preview = bool(data.get("preview"))
                 job = name if name.endswith("-preview") or not preview else name + "-preview"
                 args = ["--from", str(man_path)] + (["--preview"] if preview else [])
-                if not Job.start(job, args, work):
-                    return self.send(409, "Es rechnet schon. Bitte warten.")
-                return self.json(Job.status())
+                device = self.device(data.get("device"))
+                if device is False:
+                    return
+                if device is None:
+                    return self.send(409, "GPU ist nicht eingerichtet (RUNPOD_API_KEY fehlt auf dem Server).")
+                label = f"{name}: {'Schnelltest 3×3' if preview else 'ganz neu rechnen'}"
+                self.jobs.add(job, args, self.work, script=SCRIPTS[device], device=device, page="editor", head=job, label=label)
+                return self.json(self.jobs.legacy("editor"))
             self.send(405, "")
 
         def new_head(self):
@@ -505,20 +605,116 @@ def make_handler(data: Path, auth: Auth):
             ext = next((e for sig, e in PHOTO_TYPES.items() if img.startswith(sig)), None)
             if not ext or (ext == ".webp" and img[8:12] != b"WEBP"):
                 return self.send(400, "Bitte ein JPG, PNG oder WebP hochladen.")
+            fotos = self.fotos
             fotos.mkdir(parents=True, exist_ok=True)
             for old in fotos.glob(name + ".*"):
                 old.unlink()
             photo = fotos / (name + ext)
             photo.write_bytes(img)
-            args = [str(photo), "--name", name, "--out", str(dist), "--alt", q.get("alt", [""])[0][:300]]
+            args = [str(photo), "--name", name, "--out", str(self.dist), "--alt", q.get("alt", [""])[0][:300]]
             if q.get("full", ["1"])[0] == "1":
                 args.append("--full")
             if q.get("preview", ["0"])[0] == "1":
                 args.append("--preview")
             job = name + ("-preview" if "--preview" in args else "")
-            if not Job.start(job, args, work):
-                return self.send(409, "Es rechnet schon. Bitte warten.")
-            return self.json(Job.status())
+            device = self.device(q.get("device", ["cpu"])[0])
+            if device is False:
+                return
+            if device is None:
+                return self.send(409, "GPU ist nicht eingerichtet (RUNPOD_API_KEY fehlt auf dem Server).")
+            label = f"{name}: neuer Kopf" + (" (Schnelltest)" if "--preview" in args else "")
+            self.jobs.add(job, args, self.work, script=SCRIPTS[device], device=device, page="editor", head=job, label=label)
+            return self.json(self.jobs.legacy("editor"))
+
+        # ---- accounts
+        def login_email(self):
+            email = self.form().get("email", "").strip().lower()[:200]
+            if not (ACCOUNTS.allow_try("ip:" + self.ip(), 10) and ACCOUNTS.allow_try("mail:" + email, 3)):
+                return self.page(429, '<p class="err">Zu viele Versuche. Bitte 10 Minuten warten.</p>')
+            if not ACCOUNTS.mail.on:
+                return self.page(200, "<p>Der E-Mail-Versand ist noch nicht eingerichtet. Bitte Ben um einen Link zum "
+                                      'Anmelden.</p><p><a href="/login">Zurück</a></p>')
+            try:
+                ACCOUNTS.send_link(email, self.base_url())
+            except Exception as e:  # noqa: BLE001
+                print("Mail-Fehler:", e, flush=True)
+                return self.page(502, '<p class="err">Die E-Mail konnte nicht gesendet werden. Bitte später nochmals '
+                                      'versuchen.</p><p><a href="/login">Zurück</a></p>')
+            # the same answer for every address: nobody can test which emails have an account
+            return self.page(200, f'<p class="ok">Wenn <b>{esc(email)}</b> ein Konto hat, kommt gleich eine E-Mail mit '
+                                  f'dem Link. Er gilt 30 Minuten.</p><p>Nichts bekommen? Schau im Spam-Ordner nach.</p>'
+                                  f'<p><a href="/login">Zurück</a></p>')
+
+        def all_users(self):
+            return [ACCOUNTS.user(k) for k in ACCOUNTS.db["users"]]
+
+        def accounts_list(self):
+            from lookingportrait.accounts import month_start
+            month, total = ACCOUNTS.usage(month_start()), ACCOUNTS.usage()
+            users = []
+            for u in sorted(self.all_users(), key=lambda u: u["created"]):
+                sp = ACCOUNTS.space(u["id"]) / "dist"
+                heads = sorted(p.parent.name for p in sp.glob("*/manifest.json")) if u["role"] != "admin" else []
+                users.append({**{k: u.get(k) for k in ("id", "email", "name", "role", "active", "gpu", "gpu_limit_usd",
+                                                         "plan", "created", "last_login")},
+                              "heads": heads, "month": month.get(u["id"], {}), "total": total.get(u["id"], {})})
+            self.json({"users": users, "mail": ACCOUNTS.mail.on, "admin_month": month.get(ADMIN, {}),
+                       "admin_total": total.get(ADMIN, {}), "viewing": self.viewing["id"] if self.viewing else None})
+
+        def accounts_post(self, path):
+            try:
+                data = json.loads(self.body() or b"{}")
+            except ValueError:
+                return self.send(400, "kein gültiges JSON")
+            if path == "/api/view":  # work in a friend's folder, or back to your own (id null)
+                uid = data.get("id")
+                u = ACCOUNTS.user(uid) if isinstance(uid, str) and re.match(r"^[0-9a-f]{12}$", uid) else None
+                c = f"lp_as={u['id']}; Path=/; Max-Age=43200; HttpOnly; SameSite=Lax" if u else "lp_as=; Path=/; Max-Age=0"
+                body = json.dumps({"viewing": u["id"] if u else None}).encode()
+                self.send_response(200)
+                for k, v in (("Content-Type", "application/json"), ("Content-Length", str(len(body))),
+                             ("Cache-Control", "no-store"), ("Set-Cookie", c)):
+                    self.send_header(k, v)
+                self.end_headers()
+                return self.wfile.write(body)
+            try:
+                if path == "/api/accounts":  # invite
+                    u = ACCOUNTS.create(data.get("email", ""), data.get("name", ""), data.get("role", "user"),
+                                        by=self.me["id"], gpu=data.get("gpu", True),
+                                        gpu_limit_usd=data.get("gpu_limit_usd", 3))
+                    return self.invite(u, data.get("send", True))
+                m = re.match(r"^/api/accounts/([0-9a-f]{12})(/link)?$", path)
+                if not m:
+                    return self.send(404, "")
+                u = ACCOUNTS.user(m[1])
+                if not u:
+                    return self.send(404, "Konto nicht gefunden")
+                if m[2]:  # a new login link (7 days), e.g. when the mail did not arrive
+                    return self.invite(u, data.get("send", False))
+                ACCOUNTS.update(m[1], data)
+                return self.accounts_list()
+            except ValueError as e:
+                return self.send(400, str(e))
+
+        def invite(self, u, send):
+            link = f"{self.base_url()}/login/link?t={ACCOUNTS.link_token(u['id'], 'invite')}"
+            sent, err = False, ""
+            if send and ACCOUNTS.mail.on:
+                try:
+                    ACCOUNTS.send_invite(u, link)
+                    sent = True
+                except Exception as e:  # noqa: BLE001
+                    err = f"E-Mail ging nicht raus: {e}"
+            return self.json({"id": u["id"], "email": u["email"], "link": link, "sent": sent, "error": err})
+
+        def device(self, want):
+            """cpu or gpu; None = gpu asked but not set up (answered already when the account may not use it)."""
+            if want != "gpu":
+                return "cpu"
+            if why := self.jobs.gpu_refused():
+                self.send(402, why)
+                return False
+            return "gpu" if gpu.available() else None
 
         def do_PUT(self):
             if not self.same_origin():
@@ -526,7 +722,7 @@ def make_handler(data: Path, auth: Auth):
             if not self.allowed():
                 return
             if urlparse(self.path).path == "/api/driver/mask":
-                return driver.mask(self, "PUT")
+                return self.driver.mask(self, "PUT")
             name, what, d = self.route()
             if not d or what != "mask":
                 return self.send(404, "")
@@ -545,8 +741,16 @@ def make_handler(data: Path, auth: Auth):
                 return self.send(403, "nur von dieser Seite")
             if not self.allowed():
                 return
+            if m := re.match(r"^/api/accounts/([0-9a-f]{12})$", urlparse(self.path).path):
+                if not self.admin:
+                    return self.send(403, "nur für den Admin")
+                try:
+                    ACCOUNTS.delete(m[1])
+                except KeyError:
+                    return self.send(404, "Konto nicht gefunden")
+                return self.accounts_list()
             if urlparse(self.path).path == "/api/driver/mask":
-                return driver.mask(self, "DELETE")
+                return self.driver.mask(self, "DELETE")
             if (m := re.match(r"^/api/heads/([^/]+)/share$", urlparse(self.path).path)) and (d := self.head_dir(m[1])):
                 return self.json({"removed": shares.remove(d)})
             name, what, d = self.route()
@@ -577,12 +781,22 @@ def main():
     if password and len(password) < 10:
         sys.exit("EDITOR_PASSWORD ist zu kurz (mindestens 10 Zeichen).")
     auth = Auth(password, data / ".editor-secret")
-    Job.state = data / ".render-job.json"
-    Job.resume()
-    threading.Thread(target=gpu.sweep, daemon=True).start()  # delete GPU pods left over from a crash
+    global JOBS, POOL, ACCOUNTS, PUBLIC_URL
+    ACCOUNTS = Accounts(data, auth.secret)
+    local = a.host in ("127.0.0.1", "localhost")
+    PUBLIC_URL = (os.environ.get("PUBLIC_URL") or ("" if local else "https://editor.lookingportrait.com")).rstrip("/")
+    POOL = gpu.Pool(data / ".gpu-pods.json")
+    JOBS = Jobs(POOL, data / ".render-jobs.json",
+                on_end=lambda t, secs, usd: ACCOUNTS.record(t.owner, t.label, t.device, secs, usd))
+    Settings.path = data / ".editor-settings.json"
+    Settings.apply(Settings.load())
+    if gpu.available():
+        POOL.start()  # deletes GPUs a crashed or updated server left running
+        threading.Thread(target=gpu.sweep, kwargs={"max_age_s": 7200}, daemon=True).start()  # and older strays
+    JOBS.resume(old_note=data / ".render-job.json")
     srv = ThreadingHTTPServer((a.host, a.port), make_handler(data, auth))
     url = f"http://localhost:{a.port}/"
-    print(f"Editor: {url}  Daten: {data}  Passwort: {'ja' if auth.on else 'nein'}   (Ctrl+C zum Beenden)", flush=True)
+    print(f"Editor: {url}  Daten: {data}  Passwort: {'ja' if auth.on else 'nein'}  E-Mail: {'ja' if ACCOUNTS.mail.on else 'nein'}   (Ctrl+C zum Beenden)", flush=True)
     if not a.no_browser:
         threading.Timer(0.5, lambda: webbrowser.open(url)).start()
     try:

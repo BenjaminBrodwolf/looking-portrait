@@ -136,15 +136,47 @@ Die Maske gilt erst nach neuem Rechnen. Dafür gibt es im Editor zwei Knöpfe:
 «Schnelltest 3×3» (ca. 3 Min. auf dem Prozessor) und «Neu rechnen» (alles). Dort stellst du auch
 Kopfdrehung, Neigung, Augen und Lächel-Stärke für das nächste Rechnen ein.
 
+**Wo rechnen? Server oder GPU**
+
+Unter «Neu rechnen» wählst du: **Server** (gratis, langsam, eine Rechnung nach der anderen) oder
+**GPU (RunPod)** (schnell, ein paar Rappen; braucht `RUNPOD_API_KEY`). Du kannst mehrere Rechnungen starten,
+sie warten in einer Reihe. Der Status oben rechts zeigt alle Rechnungen auf allen Seiten: Fortschritt,
+Warteschlange, Abbrechen, Protokoll, und ob eine GPU an ist und was sie bisher kostet.
+
+So wird die GPU benutzt:
+
+- Alle GPU-Rechnungen teilen sich **eine** GPU (Einstellung «GPUs gleichzeitig», 1–3). Der Start wird nur einmal bezahlt.
+- Nach der letzten Rechnung bleibt die GPU noch ein paar Minuten an (Einstellung, Standard 5 Min.).
+  Eine neue GPU-Rechnung beginnt dann sofort. Danach wird die GPU gelöscht.
+- Der Start dauert ca. 1 Minute (Pakete und Modell laden laufen gleichzeitig). RunPod rechnet pro Sekunde ab,
+  auch während dem Start. Eine RTX 4090 kostet ca. 0.35–0.90 USD pro Stunde.
+- Auf der GPU rechnen mehrere Prozesse gleichzeitig (`generate.py --part k/N`), weil jede Pose auch viel
+  Prozessor-Arbeit braucht. Die fertigen Bilder kommen zurück, der Server packt sie nur noch zusammen.
+- Die Pods heissen `lp7x7-…`. Pods eines abgestürzten Servers löscht der Editor beim nächsten Start.
+
 Von Hand geht das gleiche so:
 
 ```bash
+python lookingportrait/gpu_generate.py --from dist/hero/manifest.json   # auf einer RunPod-GPU (RUNPOD_API_KEY)
 python generate.py --from dist/hero/manifest.json --preview   # Schnelltest
 python generate.py --from dist/hero/manifest.json             # alles
 ```
 
 Ohne Python (z. B. auf einem anderen Computer): `python tools/editor_page.py dist/hero` baut eine einzige
 HTML-Datei mit dem Kopf drin. Speichern lädt dort `manifest.json` und die Maske herunter.
+
+### Konten für Freunde (Online-Editor)
+
+- Das Passwort (`EDITOR_PASSWORD`) ist der Admin-Login. Der Admin sieht oben «Konten» (`/web/accounts.html`).
+- Dort lädst du jemanden mit E-Mail ein. Du bekommst einen Link (7 Tage gültig, nur einmal). Ist E-Mail eingerichtet,
+  geht er auch per Mail raus. Sonst schickst du ihn selbst, z. B. per WhatsApp.
+- Später meldet sich die Person auf `/login` mit ihrer E-Mail an und bekommt jedes Mal einen neuen Link (30 Min.).
+- Jedes Konto hat einen eigenen Ordner `data/users/<id>/` und sieht nur die eigenen Köpfe und Rechnungen.
+- Pro Konto: GPU an/aus und eine GPU-Grenze in USD pro Monat. Der Verbrauch steht in `data/.usage.jsonl`.
+- «Köpfe ansehen» lässt dich im Ordner einer Person arbeiten (violetter Balken oben, «Zurück zu meinen»).
+- E-Mail-Versand: in den Umgebungsvariablen `SMTP_HOST`, `SMTP_PORT` (465 oder 587), `SMTP_USER`, `SMTP_PASSWORD`,
+  optional `MAIL_FROM` und `PUBLIC_URL` (Adresse in den Links, Standard `https://editor.lookingportrait.com`).
+- Test: `python tools/test_accounts.py`.
 
 ## 4. Der Export
 
@@ -165,6 +197,23 @@ HTML-Datei mit dem Kopf drin. Speichern lädt dort `manifest.json` und die Maske
 | `<name>-mask.png` | nur mit Maske: der Bereich, der sich bewegen darf |
 
 ## 5. Auf einer Webseite einbauen
+
+### Teilen-Link (Demo-Seite)
+
+Im Editor auf «🔗 Teilen» klicken → «Link erstellen». Der Link zeigt eine Demo-Seite ohne Passwort:
+der Kopf gross, auf einer Muster-Webseite, in mehreren Grössen, und den Code zum Einbauen.
+Beim Senden (WhatsApp, iMessage …) erscheint ein Vorschaubild. «Link ausschalten» macht ihn ungültig.
+
+Am einfachsten einbauen: die 2 Zeilen von der Demo-Seite kopieren. Die Bilder kommen dann vom Editor-Server (mit CORS):
+
+```html
+<looking-portrait manifest="https://editor.lookingportrait.com/p/<link>/manifest.json" style="width:100%;max-width:400px"></looking-portrait>
+<script src="https://editor.lookingportrait.com/p/<link>/looking-portrait.js" defer></script>
+```
+
+Die Anleitung für Kunden (WordPress, Squarespace, Wix, Webflow, Shopify) liegt unter `/anleitung` und als `ANLEITUNG.html` in jedem ZIP.
+Test: `python tools/test_share.py` (Links) und `node tools/test_embed.js <link> 24` (fremde Webseite mit 25 Köpfen, Computer + Handy).
+
 
 ### Normale Webseite
 
@@ -243,7 +292,10 @@ Diese Werte stellt der Editor ein (alle ruhig als Standard):
   Daraus rechnet die Grafikkarte jedes Zwischenbild live. Keine Stufen, keine doppelten Augen, kein grösserer Sprite.
 - Blinzel-, Lächel- und Flow-Bilder laden erst nach dem Hauptbild.
 - Bei «Bewegung reduzieren» im System: kein Blinzeln, keine Überblendung.
-- Viele Porträts auf einer Seite: ein gemeinsamer Animations-Loop, Bilder laden erst kurz bevor sie sichtbar werden.
+- Viele Porträts auf einer Seite: ein gemeinsamer Animations-Loop und EIN gemeinsamer WebGL-Kontext
+  (Browser erlauben nur ca. 8–16; vorher froren ab dem 17. Kopf Köpfe ein). Bilder laden erst kurz bevor sie sichtbar werden.
+  Die gleiche Datei lädt nur einmal. Kleine Köpfe rechnen nur so viele Pixel, wie man sieht.
+- Bilder von einem anderen Server (CDN von Wix, Squarespace …) lädt das Script mit CORS, damit die weiche Bewegung bleibt.
   Für kleine Karten `--size 240` nehmen (ca. 170 KB pro Gesicht). Test: 36 Gesichter laufen mit 60 Bildern/s.
 - Ausserhalb vom Bildschirm rechnet es nichts (spart Akku).
 - Bei «Bewegung reduzieren» im Betriebssystem springt es ohne Animation.
@@ -254,6 +306,11 @@ Diese Werte stellt der Editor ein (alle ruhig als Standard):
 generate.py                 Kommandozeile
 edit.py                     Editor im Browser (Regler, Maske, neu rechnen)
 web/editor.html             die Editor-Seite
+web/jobs-status.js          Status aller Rechnungen im Kopf jeder Editor-Seite
+lookingportrait/jobs.py     Warteschlange: Server eins nach dem anderen, GPU-Rechnungen teilen sich eine GPU
+lookingportrait/gpu_generate.py  generate.py mit den Bildern auf einer RunPod-GPU
+driver7x7/gpu.py            RunPod: GPU mieten, warm halten, löschen
+driver7x7/gpu_worker.py     läuft auf der GPU: einrichten, Aufträge rechnen
 lookingportrait/face.py     Gesicht finden (MediaPipe)
 lookingportrait/render.py   Kopf und Augen drehen (LivePortrait)
 lookingportrait/export.py   Sprite + HTML-Dateien bauen
@@ -264,6 +321,7 @@ tools/check_direction.py    prüft die gerechneten Bilder: schaut jedes in die r
 tools/fake_export.py        Test-Export ohne KI (Farbcode statt Kopf)
 tools/test_web.js           Browser-Test für das Script (mit dem Test-Export)
 tools/editor_page.py        Editor als eine HTML-Datei mit einem Kopf drin
+tools/test_jobs.py          Test der Warteschlange (ohne KI, ohne GPU)
 ```
 
 ## Lizenz

@@ -1,0 +1,305 @@
+"""Accounts for the online editor (edit.py): friends log in with a link by email, no password.
+
+- The admin (Ben) logs in with the old shared password (EDITOR_PASSWORD) or with an email account that has role "admin".
+  The admin works in the data folder itself (dist/, fotos/, driver/ ...), as before.
+- Every other account works in its own folder data/users/<id>/ (same layout). So each person sees only their own heads.
+- The admin invites people (accounts page). An invite is a link (valid 7 days). If SMTP is set up, the link is also sent
+  by email; else the admin copies it and sends it himself (e.g. WhatsApp).
+- Login later: type the email on /login, get a new link by email (valid 30 min). Links work once.
+- Usage (CPU time, GPU time and cost) is written per account to data/.usage.jsonl. Each account has a GPU switch and a
+  GPU limit in USD per month. Later a subscription (e.g. Stripe) only has to set "plan", "gpu" and "gpu_limit_usd".
+
+Files under --data:
+  .accounts.json   {"users": {id: {...}}, "tokens": {sha256(token): {"uid", "exp", "kind"}}}
+  .usage.jsonl     one line per finished job: {"t", "uid", "label", "device", "seconds", "usd"}
+"""
+import hashlib
+import hmac
+import json
+import os
+import re
+import secrets
+import smtplib
+import ssl
+import threading
+import time
+from email.message import EmailMessage
+from pathlib import Path
+
+EMAIL = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,190}\.[a-z]{2,}$", re.I)
+ADMIN = "admin"  # the id of the password login
+INVITE_DAYS = 7
+LINK_MIN = 30
+DEFAULT_GPU_LIMIT = 3.0  # USD per month for a new account
+
+
+def now():
+    return time.time()
+
+
+def month_start(t=None) -> float:
+    lt = time.localtime(t or now())
+    return time.mktime((lt.tm_year, lt.tm_mon, 1, 0, 0, 0, 0, 0, -1))
+
+
+class Mail:
+    """Sends email over SMTP. Set SMTP_HOST, SMTP_USER, SMTP_PASSWORD (and SMTP_PORT, MAIL_FROM if needed)."""
+
+    def __init__(self, env=os.environ):
+        self.host = env.get("SMTP_HOST") or ""
+        self.port = int(env.get("SMTP_PORT") or 465)
+        self.user = env.get("SMTP_USER") or ""
+        self.password = env.get("SMTP_PASSWORD") or ""
+        self.sender = env.get("MAIL_FROM") or self.user
+        self.sent: list[EmailMessage] = []  # for tests (SMTP_HOST=test)
+
+    @property
+    def on(self) -> bool:
+        return bool(self.host and self.sender and (self.password or self.host == "test"))
+
+    def send(self, to: str, subject: str, text: str):
+        msg = EmailMessage()
+        msg["From"] = f"Looking Portrait <{self.sender}>"
+        msg["To"] = to
+        msg["Subject"] = subject
+        msg.set_content(text)
+        if self.host == "test":
+            self.sent.append(msg)
+            return
+        ctx = ssl.create_default_context()
+        if self.port == 465:
+            with smtplib.SMTP_SSL(self.host, self.port, context=ctx, timeout=20) as s:
+                s.login(self.user, self.password)
+                s.send_message(msg)
+        else:
+            with smtplib.SMTP(self.host, self.port, timeout=20) as s:
+                s.starttls(context=ctx)
+                s.login(self.user, self.password)
+                s.send_message(msg)
+
+
+class Accounts:
+    def __init__(self, data: Path, secret: bytes, mail: Mail | None = None):
+        self.data = data
+        self.path = data / ".accounts.json"
+        self.usage_path = data / ".usage.jsonl"
+        self.key = hashlib.sha256(secret + b"accounts").digest()
+        self.mail = mail or Mail()
+        self.lock = threading.RLock()
+        self.tries: dict[str, list[float]] = {}
+        self.db = self._load()
+
+    # ---- storage
+    def _load(self) -> dict:
+        try:
+            db = json.loads(self.path.read_text())
+        except (OSError, ValueError):
+            db = {}
+        db.setdefault("users", {})
+        db.setdefault("tokens", {})
+        return db
+
+    def _save(self):
+        t = now()
+        self.db["tokens"] = {k: v for k, v in self.db["tokens"].items() if v["exp"] > t}
+        tmp = self.path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(self.db, indent=1))
+        os.replace(tmp, self.path)
+
+    # ---- users
+    def user(self, uid: str) -> dict | None:
+        if uid == ADMIN:
+            return {"id": ADMIN, "email": "", "name": "Admin (Passwort)", "role": "admin", "active": True, "gpu": True,
+                    "gpu_limit_usd": 0, "plan": "owner"}
+        u = self.db["users"].get(uid)
+        return {"id": uid, **u} if u else None
+
+    def by_email(self, email: str) -> dict | None:
+        email = (email or "").strip().lower()
+        return next((self.user(k) for k, u in self.db["users"].items() if u["email"] == email), None)
+
+    def create(self, email: str, name: str = "", role: str = "user", by: str = ADMIN, gpu: bool = True,
+               gpu_limit_usd: float = DEFAULT_GPU_LIMIT) -> dict:
+        email = (email or "").strip().lower()
+        if not EMAIL.match(email):
+            raise ValueError("Bitte eine gültige E-Mail-Adresse eingeben.")
+        with self.lock:
+            if self.by_email(email):
+                raise ValueError("Diese E-Mail hat schon ein Konto.")
+            uid = secrets.token_hex(6)
+            self.db["users"][uid] = {"email": email, "name": (name or "").strip()[:80], "role": "admin" if role == "admin" else "user",
+                                     "active": True, "gpu": bool(gpu), "gpu_limit_usd": self._limit(gpu_limit_usd),
+                                     "plan": "friend", "created": now(), "invited_by": by, "last_login": None, "gen": 1}
+            self._save()
+            return self.user(uid)
+
+    @staticmethod
+    def _limit(v) -> float:
+        return round(max(0.0, min(1000.0, float(v))), 2)
+
+    def update(self, uid: str, data: dict) -> dict:
+        with self.lock:
+            u = self.db["users"].get(uid)
+            if not u:
+                raise KeyError(uid)
+            if "name" in data:
+                u["name"] = str(data["name"]).strip()[:80]
+            if data.get("role") in ("admin", "user"):
+                u["role"] = data["role"]
+            if "active" in data:
+                u["active"] = bool(data["active"])
+                if not u["active"]:
+                    u["gen"] += 1  # logs the person out
+            if "gpu" in data:
+                u["gpu"] = bool(data["gpu"])
+            if "gpu_limit_usd" in data:
+                u["gpu_limit_usd"] = self._limit(data["gpu_limit_usd"])
+            if data.get("plan") and re.match(r"^[a-z0-9_-]{1,30}$", str(data["plan"])):
+                u["plan"] = data["plan"]
+            if data.get("logout"):
+                u["gen"] += 1
+            self._save()
+            return self.user(uid)
+
+    def delete(self, uid: str):
+        """Removes the account and its open links. Its files stay in data/users/<id>/."""
+        with self.lock:
+            if self.db["users"].pop(uid, None) is None:
+                raise KeyError(uid)
+            self.db["tokens"] = {k: v for k, v in self.db["tokens"].items() if v["uid"] != uid}
+            self._save()
+
+    def space(self, uid: str) -> Path:
+        """The data folder of an account. Admins work in the data folder itself."""
+        u = self.user(uid)
+        if not u or u["role"] == "admin":
+            return self.data
+        return self.data / "users" / uid
+
+    # ---- links
+    def link_token(self, uid: str, kind: str = "login") -> str:
+        tok = secrets.token_urlsafe(32)
+        exp = now() + (INVITE_DAYS * 86400 if kind == "invite" else LINK_MIN * 60)
+        with self.lock:
+            self.db["tokens"][hashlib.sha256(tok.encode()).hexdigest()] = {"uid": uid, "exp": exp, "kind": kind}
+            self._save()
+        return tok
+
+    def peek(self, tok: str) -> dict | None:
+        t = self.db["tokens"].get(hashlib.sha256((tok or "").encode()).hexdigest())
+        if not t or t["exp"] < now():
+            return None
+        u = self.user(t["uid"])
+        return u if u and u["active"] else None
+
+    def use(self, tok: str) -> dict | None:
+        """A link was clicked: the account, once. None if the link is unknown, used, old, or the account is locked."""
+        with self.lock:
+            h = hashlib.sha256((tok or "").encode()).hexdigest()
+            t = self.db["tokens"].pop(h, None)
+            if not t or t["exp"] < now():
+                self._save()
+                return None
+            u = self.db["users"].get(t["uid"])
+            if not u or not u["active"]:
+                self._save()
+                return None
+            u["last_login"] = now()
+            self._save()
+            return self.user(t["uid"])
+
+    def allow_try(self, key: str, limit: int, window: int = 600) -> bool:
+        t = now()
+        recent = [x for x in self.tries.get(key, []) if t - x < window]
+        if len(recent) >= limit:
+            self.tries[key] = recent
+            return False
+        self.tries[key] = recent + [t]
+        return True
+
+    def send_link(self, email: str, base_url: str) -> bool:
+        """Login by email. True when a mail went out (only for known, active accounts)."""
+        u = self.by_email(email)
+        if not u or not u["active"] or not self.mail.on:
+            return False
+        tok = self.link_token(u["id"], "login")
+        self.mail.send(u["email"], "Dein Login für den Portrait-Editor",
+                       f"Hallo{(' ' + u['name']) if u['name'] else ''}\n\n"
+                       f"Hier ist dein Link zum Anmelden beim Portrait-Editor:\n\n{base_url}/login/link?t={tok}\n\n"
+                       f"Der Link gilt {LINK_MIN} Minuten und nur einmal.\n"
+                       f"Hast du das nicht angefordert? Dann kannst du diese E-Mail einfach löschen.\n\n"
+                       f"Looking Portrait\n")
+        return True
+
+    def send_invite(self, u: dict, link: str, by_name: str = "Ben"):
+        self.mail.send(u["email"], "Einladung zum Portrait-Editor",
+                       f"Hallo{(' ' + u['name']) if u['name'] else ''}\n\n"
+                       f"{by_name} lädt dich zum Portrait-Editor von Looking Portrait ein. Dort machst du aus einem Foto "
+                       f"ein Portrait, das der Maus mit den Augen folgt.\n\n"
+                       f"Hier anmelden:\n\n{link}\n\n"
+                       f"Der Link gilt {INVITE_DAYS} Tage und nur einmal. Später meldest du dich mit deiner E-Mail-Adresse an "
+                       f"und bekommst jedes Mal einen neuen Link.\n\nLooking Portrait\n")
+
+    # ---- sessions: cookie lp_session=u-<id>.<gen>.<exp>.<sig>
+    def session(self, uid: str, days: int) -> str:
+        u = self.db["users"].get(uid) or {}
+        body = f"u-{uid}.{u.get('gen', 1)}.{int(now()) + days * 86400}"
+        return body + "." + hmac.new(self.key, body.encode(), hashlib.sha256).hexdigest()
+
+    def from_cookie(self, cookie_header: str | None) -> dict | None:
+        m = re.search(r"(?:^|;\s*)lp_session=(u-([0-9a-f]{12})\.(\d+)\.(\d+))\.([0-9a-f]{64})", cookie_header or "")
+        if not m or int(m[4]) < now():
+            return None
+        if not hmac.compare_digest(m[5], hmac.new(self.key, m[1].encode(), hashlib.sha256).hexdigest()):
+            return None
+        u = self.db["users"].get(m[2])
+        if not u or not u["active"] or str(u.get("gen", 1)) != m[3]:
+            return None
+        return self.user(m[2])
+
+    # ---- usage
+    def record(self, uid: str, label: str, device: str, seconds: float, usd: float):
+        line = json.dumps({"t": round(now()), "uid": uid, "label": label, "device": device,
+                           "seconds": round(seconds), "usd": round(usd, 4)})
+        with self.lock, open(self.usage_path, "a") as f:
+            f.write(line + "\n")
+
+    def usage(self, since: float = 0) -> dict:
+        """{uid: {"gpu_usd", "gpu_s", "cpu_s", "jobs"}} for jobs that ended after `since`."""
+        out: dict[str, dict] = {}
+        try:
+            lines = self.usage_path.read_text().splitlines()
+        except OSError:
+            lines = []
+        for ln in lines:
+            try:
+                r = json.loads(ln)
+            except ValueError:
+                continue
+            if r.get("t", 0) < since:
+                continue
+            o = out.setdefault(r["uid"], {"gpu_usd": 0.0, "gpu_s": 0, "cpu_s": 0, "jobs": 0})
+            o["jobs"] += 1
+            if r.get("device") == "gpu":
+                o["gpu_usd"] += r.get("usd", 0)
+                o["gpu_s"] += r.get("seconds", 0)
+            else:
+                o["cpu_s"] += r.get("seconds", 0)
+        for o in out.values():
+            o["gpu_usd"] = round(o["gpu_usd"], 3)
+        return out
+
+    def month_gpu_usd(self, uid: str) -> float:
+        return self.usage(month_start()).get(uid, {}).get("gpu_usd", 0.0)
+
+    def gpu_refused(self, uid: str, running_usd: float = 0.0) -> str | None:
+        """Why this account may not start a GPU job now (None = ok)."""
+        u = self.user(uid)
+        if not u or u["role"] == "admin":
+            return None
+        if not u["gpu"]:
+            return "GPU ist für dein Konto nicht freigeschaltet. Bitte «Server» wählen."
+        lim = u["gpu_limit_usd"]
+        if lim and self.month_gpu_usd(uid) + running_usd >= lim:
+            return f"Dein GPU-Guthaben für diesen Monat ({lim:.2f} USD) ist aufgebraucht. Bitte «Server» wählen."
+        return None

@@ -54,6 +54,10 @@ main{max-width:760px;margin:0 auto;padding:16px;display:flex;flex-direction:colu
 .res img.sheet{max-width:100%;border-radius:8px;display:block;cursor:zoom-in;background:var(--stage)}
 .res iframe{width:100%;aspect-ratio:3/4;max-height:80vh;border:1px solid var(--line);border-radius:8px;background:var(--stage);margin-top:.5rem}
 details>summary{cursor:pointer;color:var(--muted);font-size:.9rem;margin-top:.6rem}
+nav.pages{display:flex;gap:2px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:3px}
+nav.pages a{text-decoration:none;color:var(--muted);font-weight:650;font-size:.92rem;padding:.3rem .75rem;border-radius:7px}
+nav.pages a:hover{color:var(--ink)}
+nav.pages a[aria-current="page"]{background:var(--panel);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08)}
 </style>
 <style>
 body[data-mode="video"] .only-grid, body[data-mode="grid"] .only-video { display: none !important; }
@@ -75,12 +79,12 @@ video.out { width: 100%; max-width: 760px; border-radius: 10px; background: #000
 @keyframes recblink { 50% { opacity: .2; } }
 </style>
 <script src="camera-photo.js"></script>
+<script src="jobs-status.js" defer></script>
 </head>
 <body data-mode="video">
 <header>
-  <h1>Referenzvideo</h1>
+  <nav class="pages" aria-label="Seiten"><a href="editor.html">Portrait-Editor</a><a href="driver.html" aria-current="page">Referenzvideo</a></nav>
   <span class="grow"></span>
-  <a class="btn small" href="editor.html">Zum Editor</a>
 </header>
 <main>
 
@@ -203,7 +207,7 @@ video.out { width: 100%; max-width: 760px; border-radius: 10px; background: #000
   <label class="fld">Name der Serie<input type="text" id="seriesName" maxlength="60"></label>
   <div><strong style="font-size:.92rem">Wo rechnen?</strong>
     <label class="opt"><input type="radio" name="dev" value="cpu" checked><span id="hereLabel" class="only-grid">Server (gratis, ca. 2 Min. Vorschau / 8–15 Min. alle 49)</span><span id="hereLabelV" class="only-video">Hier (gratis)</span></label>
-    <label class="opt" id="gpuOpt"><input type="radio" name="dev" value="gpu"><span>GPU bei RunPod (schnell, kostet ca. 5–10 Rappen)</span></label>
+    <label class="opt" id="gpuOpt"><input type="radio" name="dev" value="gpu"><span>GPU bei RunPod (schnell, kostet ein paar Rappen)</span></label>
     <p class="hint" id="gpuNote"></p>
   </div>
   <div class="tools">
@@ -213,6 +217,7 @@ video.out { width: 100%; max-width: 760px; border-radius: 10px; background: #000
     <button class="btn primary only-video" id="runVideo">Video rechnen</button>
     <button class="btn hidden" id="runStop">Abbrechen</button>
   </div>
+  <p class="hint">Du kannst mehrere Rechnungen starten. Sie warten in einer Reihe. Alle siehst du oben rechts im Status.</p>
   <div class="bar"><i id="runBar"></i></div>
   <p class="msg" id="runState"></p>
   <details id="logBox" class="hidden"><summary>Protokoll</summary><div class="log" id="runLog"></div></details>
@@ -563,8 +568,8 @@ video.out { width: 100%; max-width: 760px; border-radius: 10px; background: #000
     $("#vSmoothOut").textContent = +$("#vSmooth").value ? $("#vSmooth").value : "aus";
     const n = Math.round(+$("#vLen").value * ($("#vHalf").checked ? 12.5 : 25)), per = SEC[data.here?.kind || "cpu"] || SEC.cpu;
     const here = Math.max(1, Math.round(n * per[$("#vFast").checked ? 1 : 0] / 60));
-    const gpu = Math.max(1, Math.round((n * SEC.cuda[$("#vFast").checked ? 1 : 0] + 200) / 60));
-    $("#vTime").textContent = `${n} Bilder. Hier ca. ${here} Min.` + (data.gpu?.available ? ` Mit GPU ca. ${gpu} Min. (davon 3 Min. Start).` : "");
+    const gpu = Math.max(1, Math.round((n * SEC.cuda[$("#vFast").checked ? 1 : 0] + 70) / 60));
+    $("#vTime").textContent = `${n} Bilder. Hier ca. ${here} Min.` + (data.gpu?.available ? ` Mit GPU ca. ${gpu} Min. (davon ca. 1 Min. Start; ist die GPU noch an, gar keiner).` : "");
   }
   for (const id of ["yaw", "pitch", "head", "vStart", "vLen", "vSmooth"]) $("#" + id).oninput = syncOut;
   $("#vHalf").onchange = $("#vFast").onchange = syncOut;
@@ -609,6 +614,7 @@ video.out { width: 100%; max-width: 760px; border-radius: 10px; background: #000
     $("#seriesName").value = series;
     try { render(await api("/api/driver/run", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ series, photo, video, grid, ...settings(), ...(over || {}) }) })); }
     catch (e) { return say($("#runState"), e.message, "err"); }
+    window.LPJobs?.refresh();
     poll();
   }
   $("#runPrev").onclick = () => start(3);
@@ -616,25 +622,32 @@ video.out { width: 100%; max-width: 760px; border-radius: 10px; background: #000
   $("#runVTest").onclick = () => start(0, { seconds: 2 });
   $("#runVideo").onclick = () => start(0);
   $("#runStop").onclick = async () => {
-    if (!confirm("Rechnen abbrechen? Fertige Bilder bleiben.")) return;
-    try { await fetch("/api/render/stop", { method: "POST" }); } catch {}
+    let st = {};
+    try { st = await (await fetch("/api/render?page=driver")).json(); } catch {}
+    if (!st.queued && !confirm("Rechnen abbrechen? Fertige Bilder bleiben.")) return;
+    try { await fetch("/api/render/stop", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: st.id }) }); } catch {}
+    window.LPJobs?.refresh();
     poll();
   };
+  // a job that ends while this page is open (seen by the header status): update this page too
+  addEventListener("lp-jobs", (e) => { if (e.detail.done_at !== poll.lastAll) { const first = poll.lastAll === undefined; poll.lastAll = e.detail.done_at; if (!first) poll(); } });
   function render(j) {
-    const busy = j.running;
-    $("#runPrev").disabled = $("#runFull").disabled = $("#runVTest").disabled = $("#runVideo").disabled = busy;
+    const busy = j.running;  // buttons stay on: a new job waits in line
     $("#runStop").classList.toggle("hidden", !busy);
+    $("#runStop").textContent = j.queued ? "Aus der Warteschlange nehmen" : "Abbrechen";
     $("#logBox").classList.toggle("hidden", !j.log);
     $("#runLog").textContent = j.log || "";
     $("#runLog").scrollTop = 1e9;
     $("#runBar").style.width = (j.progress != null ? Math.round(j.progress * 100) : busy ? 3 : 0) + "%";
-    if (busy) say($("#runState"), `Rechnet «${j.name}» … ${j.eta || ""} Du kannst das Fenster schliessen, es rechnet weiter.`);
-    else if (j.name && j.exit != null) say($("#runState"), j.exit === 0 ? `Fertig: «${j.name}».` : `Abgebrochen (Fehler ${j.exit}). Details im Protokoll.`, j.exit === 0 ? "ok" : "err");
+    const nm = j.label || j.name, where = j.device === "gpu" ? " auf der GPU" : "";
+    if (j.queued) say($("#runState"), `«${nm}» wartet${where}: ${j.ahead} Rechnung${j.ahead === 1 ? "" : "en"} davor. Startet von selbst.`);
+    else if (busy) say($("#runState"), `Rechnet «${nm}»${where} … ${j.phase && j.phase !== "rechnet" ? j.phase + ", " : ""}${Math.round((j.progress || 0) * 100)} % ${j.eta || ""} Du kannst das Fenster schliessen, es rechnet weiter.`);
+    else if (j.name && j.exit != null) say($("#runState"), j.exit === 0 ? `Fertig: «${nm}».` : j.exit === -15 ? `Abgebrochen: «${nm}».` : `Fehler bei «${nm}» (Code ${j.exit}). Details im Protokoll.`, j.exit === 0 ? "ok" : "err");
   }
   async function poll() {
     clearTimeout(polling);
     let j;
-    try { const r = await fetch("/api/render"); if (r.status === 401) { location.href = "/login"; return; } j = await r.json(); } catch { return; }
+    try { const r = await fetch("/api/render?page=driver"); if (r.status === 401) { location.href = "/login"; return; } j = await r.json(); } catch { return; }
     render(j);
     if (seenDone === undefined) seenDone = j.running ? null : j.done_at;
     if (j.running) polling = setTimeout(poll, 2000);

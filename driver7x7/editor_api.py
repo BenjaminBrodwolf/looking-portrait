@@ -152,7 +152,7 @@ class DriverAPI:
                 "videos": [self.video_obj(p) for p in sorted(self.videos.iterdir()) if p.suffix.lower() in VIDEO_EXT],
                 "series": series,
                 "gpu": {"available": gpu.available(),
-                        "note": "RunPod RTX 4090 o. ä., ca. 0.05–0.10 CHF pro Durchgang (wird nach jeder Rechnung gelöscht)"
+                        "note": "RunPod RTX 4090 o. ä. Die GPU-Rechnungen teilen sich eine GPU. Sie bleibt nach der letzten Rechnung noch ein paar Minuten an, dann wird sie gelöscht."
                         if gpu.available() else "GPU ist nicht eingerichtet (RUNPOD_API_KEY fehlt auf dem Server)."}}
 
     # ---- requests; each returns True when it answered
@@ -183,7 +183,7 @@ class DriverAPI:
             return False
         return True
 
-    def post(self, h, path, job_cls) -> bool:
+    def post(self, h, path, jobs) -> bool:
         q = parse_qs(urlparse(h.path).query)
         if path == "/api/driver/photo":
             name = clean(q.get("name", [""])[0])
@@ -256,6 +256,8 @@ class DriverAPI:
             device = "gpu" if b.get("device") == "gpu" else "cpu"
             if device == "gpu" and not gpu.available():
                 return h.send(409, "GPU ist nicht eingerichtet.") or True
+            if device == "gpu" and (why := getattr(jobs, "gpu_refused", lambda: None)()):
+                return h.send(402, why) or True
             grid = 7 if int(b.get("grid", 3)) == 7 else 3
             num = lambda k, d, lo, hi: str(max(lo, min(hi, float(b.get(k, d)))))
             video_mode = b.get("mode") == "video"
@@ -278,9 +280,11 @@ class DriverAPI:
                     return h.send(409, "Für dieses Foto ist kein Bereich gespeichert.") or True
                 args += ["--mask", str(m)]
             script = "driver7x7/video_job.py" if video_mode else "driver7x7/job.py"
-            if not job_cls.start(f"{'Video' if video_mode else '7x7'} {series}", args, self.work / "driver" / series, script=script):
-                return h.send(409, "Es rechnet schon. Bitte warten.") or True
-            h.json(job_cls.status())
+            what = "Video" if video_mode else "7x7"
+            detail = (f"Video {float(b.get('seconds', 10)):g} s" if video_mode else ("Vorschau 9" if grid == 3 else "alle 49"))
+            jobs.add(f"{what} {series}", args, self.work / "driver" / series, script=script, device=device, page="driver",
+                     label=f"{series}: {detail}")
+            h.json(jobs.legacy("driver"))
         else:
             return False
         return True

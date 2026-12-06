@@ -24,10 +24,14 @@
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
 button,select,input{font:inherit;color:inherit}
-header{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem 1rem;padding:.7rem 16px;border-bottom:1px solid var(--line);background:var(--panel);position:sticky;top:0;z-index:5}
+header{display:flex;flex-wrap:nowrap;align-items:center;gap:.6rem 1rem;padding:.7rem 16px;border-bottom:1px solid var(--line);background:var(--panel);position:sticky;top:0;z-index:5}
 header h1{font-size:1rem;margin:0;font-weight:650;letter-spacing:.01em}
 header .grow{flex:1}
-.status{color:var(--muted);font-size:.9rem}
+header>*{flex-shrink:0}
+header .lpjobs{flex-shrink:1;min-width:0}
+header .lpjobs-pill{max-width:100%}
+@media (max-width:1100px){header{flex-wrap:wrap}}
+.status{color:var(--muted);font-size:.9rem;max-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .status.dirty{color:var(--warn-ink)}
 .status.ok{color:var(--ok)}
 .btn{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:.45rem .8rem;cursor:pointer}
@@ -110,6 +114,14 @@ pre.code{background:var(--bg);border:1px solid var(--line);border-radius:8px;pad
   aside{position:sticky;top:76px;max-height:calc(100vh - 92px);overflow-y:auto;overscroll-behavior:contain;padding-right:4px;scrollbar-gutter:stable}
 }
 a.btn{text-decoration:none;color:inherit}
+nav.pages{display:flex;gap:2px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:3px}
+nav.pages a{text-decoration:none;color:var(--muted);font-weight:650;font-size:.92rem;padding:.3rem .75rem;border-radius:7px}
+nav.pages a:hover{color:var(--ink)}
+nav.pages a[aria-current="page"]{background:var(--panel);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.where{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:.6rem 0 .3rem}
+.where .choice{min-height:3.4rem}
+.where .choice:disabled{opacity:.5;cursor:default}
+.qstate{font-size:.88rem;border-radius:9px;padding:.45rem .65rem;background:var(--bg);margin-top:.5rem}
 dialog{border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--ink);padding:22px;width:min(460px,calc(100vw - 32px))}
 dialog::backdrop{background:rgba(0,0,0,.45)}
 dialog h2{margin:0 0 .3rem;font-size:1.1rem}
@@ -121,13 +133,12 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
 </head>
 <body>
 <header>
-  <h1>Portrait-Editor</h1>
+  <nav class="pages" aria-label="Seiten"><a href="editor.html" aria-current="page">Portrait-Editor</a><a href="driver.html" title="Referenzvideo: Video oder 7×7 aus einem gefilmten Clip">Referenzvideo</a></nav>
   <select id="headSel" class="btn hidden" aria-label="Kopf wählen"></select>
   <label class="btn" id="openBtn">Ordner öffnen<input id="folder" type="file" webkitdirectory multiple hidden></label>
   <button id="newBtn" class="btn hidden">＋ Neuer Kopf</button>
   <a id="zipBtn" class="btn hidden" href="#" download>ZIP</a>
   <button id="shareBtn" class="btn hidden" title="Link für Freunde: Demo-Seite ohne Passwort">🔗 Teilen</button>
-  <a class="btn" href="driver.html">Video-Modus (Referenzvideo)</a>
   <span class="grow"></span>
   <span id="status" class="status">Kein Kopf geladen</span>
   <button id="saveBtn" class="btn primary" disabled>Speichern</button>
@@ -167,6 +178,7 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
     <label>Text für Screenreader<input id="newAlt" maxlength="300" placeholder="z. B. Porträt von Anna"></label>
     <label class="inline"><input type="checkbox" id="newFull" checked> Ganzes Foto behalten (Hero). Aus = runder Kopf-Ausschnitt.</label>
     <label class="inline"><input type="checkbox" id="newPreview"> Erst Schnelltest 3×3 (ca. 3 Min.)</label>
+    <label class="inline"><input type="checkbox" id="newGpu"> Auf der GPU rechnen (schnell, ein paar Rappen)</label>
     <p class="hint" id="newMsg"></p>
     <div class="tools"><button class="btn" value="cancel" formnovalidate>Abbrechen</button><button class="btn primary" id="newGo" value="go">Hochladen und rechnen</button></div>
   </form>
@@ -292,13 +304,19 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
           <p class="hint" style="margin-top:0">Diese Werte brauchen ein neues Rechnen. Sie gelten für den nächsten Durchgang.</p>
           <div data-group="render"></div>
           <div id="renderServer">
+            <div class="step" style="margin-top:.6rem">Wo rechnen?</div>
+            <div class="where" role="group" aria-label="Wo rechnen">
+              <button class="choice" data-dev="cpu" aria-pressed="true"><strong>Server</strong><small>Gratis. Langsam: Schnelltest ~3 Min., ganz ~15–20 Min. Eine Rechnung nach der anderen.</small></button>
+              <button class="choice" data-dev="gpu" aria-pressed="false"><strong>GPU (RunPod)</strong><small id="gpuHint">Schnell. Kostet ein paar Rappen pro Rechnung.</small></button>
+            </div>
             <div class="tools">
-              <button class="btn small" id="renderPreview">Schnelltest 3×3 (~3 Min.)</button>
+              <button class="btn small" id="renderPreview">Schnelltest 3×3</button>
               <button class="btn small hidden" id="renderStop">Abbrechen</button>
-              <button class="btn primary small" id="renderFull">Neu rechnen (~15 Min.)</button>
+              <button class="btn primary small" id="renderFull">Neu rechnen</button>
             </div>
             <div class="bar"><i id="renderBar"></i></div>
             <p class="hint" id="renderState"></p>
+            <p class="hint">Alle Rechnungen siehst du oben rechts im Status. Du kannst mehrere starten: sie warten in einer Reihe.</p>
             <div class="log hidden" id="renderLog"></div>
           </div>
           <div id="renderStatic" class="hidden">
@@ -319,6 +337,7 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
 
 <script src="looking-portrait.js"></script>
 <script src="camera-photo.js"></script>
+<script src="jobs-status.js"></script>
 <script>
 (() => {
   const $ = (s) => document.querySelector(s);
@@ -877,44 +896,85 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
 
   // ---------- rendering (only with edit.py) ----------
   let polling = 0;
+  // where to render: server CPU (free, one job at a time) or the RunPod GPU (fast, a few cents); remembered in this browser
+  let device = localStorage.getItem("lp-device") === "gpu" ? "gpu" : "cpu", gpuOk = false;
+  function showDevice() {
+    if (device === "gpu" && !gpuOk) device = "cpu";
+    document.querySelectorAll(".where .choice").forEach((b) => {
+      b.setAttribute("aria-pressed", b.dataset.dev === device);
+      if (b.dataset.dev === "gpu") b.disabled = !gpuOk;
+    });
+    $("#gpuHint").textContent = gpuOk ? "Schnell: Schnelltest ~2 Min., ganz ~5 Min. Kostet ein paar Rappen. Die GPU-Rechnungen teilen sich eine GPU."
+      : "Nicht eingerichtet (RUNPOD_API_KEY fehlt auf dem Server).";
+    $("#renderPreview").textContent = "Schnelltest 3×3" + (device === "gpu" ? " auf GPU (~2 Min.)" : " (~3 Min.)");
+    $("#renderFull").textContent = "Neu rechnen" + (device === "gpu" ? " auf GPU (~5 Min.)" : " (~15–20 Min.)");
+    $("#newGpu").disabled = !gpuOk;
+  }
+  document.querySelectorAll(".where .choice").forEach((b) => (b.onclick = () => { device = b.dataset.dev; localStorage.setItem("lp-device", device); showDevice(); }));
+  addEventListener("lp-jobs", (e) => {
+    const ok = !!e.detail.gpu?.available;
+    if (ok !== gpuOk) { gpuOk = ok; if (ok && localStorage.getItem("lp-device") === "gpu") device = "gpu"; showDevice(); }
+    // a render that ended (any page, any tab): show the new result of the head that is open
+    const d = e.detail;
+    if (poll.seenAll === undefined) { poll.seenAll = d.done_at; return; }
+    if (d.done_at !== poll.seenAll) {
+      poll.seenAll = d.done_at;
+      poll();
+    }
+  });
+  showDevice();
   async function startRender(preview) {
     if (dirty && !(await save())) return;
-    const r = await fetch(`/api/heads/${encodeURIComponent(head.name)}/render`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ preview }) });
+    const r = await fetch(`/api/heads/${encodeURIComponent(head.name)}/render`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ preview, device }) });
     if (!r.ok) { alertBox(await r.text()); return; }
+    window.LPJobs?.refresh();
     poll();
   }
   async function poll() {
     clearTimeout(polling);
     let j;
-    try { j = await (await fetch("/api/render")).json(); } catch { return; }
+    try { j = await (await fetch("/api/render?page=editor")).json(); } catch { return; }
     const busy = j.running;
-    $("#renderPreview").disabled = $("#renderFull").disabled = busy;
+    // buttons stay on: a new render waits in line
     $("#renderStop").classList.toggle("hidden", !busy);
+    $("#renderStop").textContent = j.queued ? "Aus der Warteschlange nehmen" : "Abbrechen";
     $("#renderLog").classList.toggle("hidden", !j.log);
     $("#renderLog").textContent = j.log || "";
     $("#renderLog").scrollTop = 1e9;
     $("#renderBar").style.width = (j.progress != null ? Math.round(j.progress * 100) : busy ? 3 : 0) + "%";
-    if (busy) {
-      $("#renderState").textContent = `Rechnet «${j.name}» … ${j.eta || ""}  Du kannst das Fenster schliessen, es rechnet weiter.`;
+    const where = j.device === "gpu" ? " auf der GPU" : "";
+    if (j.queued) {
+      $("#renderState").textContent = `«${j.label || j.name}» wartet${where}: ${j.ahead} Rechnung${j.ahead === 1 ? "" : "en"} davor. Startet von selbst.`;
+      polling = setTimeout(poll, 2000);
+    } else if (busy) {
+      $("#renderState").textContent = `Rechnet «${j.label || j.name}»${where} … ${j.phase && j.phase !== "rechnet" ? j.phase + ", " : ""}${Math.round((j.progress || 0) * 100)} % ${j.eta || ""}  Du kannst das Fenster schliessen, es rechnet weiter.`;
       polling = setTimeout(poll, 2000);
     } else if (j.name) {
       $("#renderState").textContent = j.exit === 0
-        ? `Fertig: «${j.name}». Neu geladen.`
-        : (j.exit == null ? "" : `Abgebrochen (Fehler ${j.exit}). Details im Protokoll.`);
+        ? `Fertig: «${j.label || j.name}». Neu geladen.`
+        : (j.exit == null ? "" : j.exit === -15 ? `Abgebrochen: «${j.label || j.name}».` : `Fehler bei «${j.label || j.name}» (Code ${j.exit}). Details im Protokoll.`);
     }
     // a render that ends while this page is open: show its result
     if (poll.seen === undefined) poll.seen = busy ? null : j.done_at;
-    if (!busy && j.exit === 0 && j.done_at !== poll.seen) { poll.seen = j.done_at; await listHeads(j.name); }
+    if (!busy && j.exit === 0 && j.done_at !== poll.seen) {
+      poll.seen = j.done_at;
+      const name = j.head || j.name;
+      // open the result, unless you are working on another head right now (then only the list gets it)
+      if (!head || head.name === name || !dirty) await listHeads(name);
+      else { heads = await (await fetch("/api/heads")).json(); const sel = $("#headSel"); sel.innerHTML = heads.map((h) => `<option>${h}</option>`).join(""); sel.value = head.name; }
+    }
   }
   $("#renderPreview").onclick = () => startRender(true);
   $("#renderStop").onclick = async () => {
-    if (!confirm("Rechnen abbrechen? Fertige Bilder bleiben. Ein neuer Start mit gleichen Werten macht dort weiter.")) return;
-    await fetch("/api/render/stop", { method: "POST" });
+    const st = await (await fetch("/api/render?page=editor")).json();
+    if (!st.queued && !confirm("Rechnen abbrechen? Fertige Bilder bleiben. Ein neuer Start mit gleichen Werten macht dort weiter.")) return;
+    await fetch("/api/render/stop", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: st.id }) });
+    window.LPJobs?.refresh();
     setTimeout(poll, 800);
   };
 
   // ---------- new head: upload a photo, the server renders it ----------
-  $("#newBtn").onclick = () => { $("#newMsg").textContent = ""; $("#newDlg").showModal(); };
+  $("#newBtn").onclick = () => { $("#newMsg").textContent = ""; $("#newGpu").checked = gpuOk && device === "gpu"; $("#newDlg").showModal(); };
   if (window.CameraPhoto) CameraPhoto.attach($("#newFile"), { name: "kamera", onUse: (f) => { $("#newMsg").textContent = "Kamera-Foto ist gewählt (" + Math.round(f.size / 1024) + " KB)."; } });
   $("#newFile").onchange = () => {
     const f = $("#newFile").files[0];
@@ -927,13 +987,14 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
     if (!f || !name) return;
     if (heads.includes(name) && !confirm(`«${name}» gibt es schon. Ersetzen?`)) return;
     $("#newGo").disabled = true; $("#newMsg").textContent = "Lädt hoch …";
-    const q = new URLSearchParams({ name, alt: $("#newAlt").value, full: $("#newFull").checked ? "1" : "0", preview: $("#newPreview").checked ? "1" : "0" });
+    const q = new URLSearchParams({ name, alt: $("#newAlt").value, full: $("#newFull").checked ? "1" : "0", preview: $("#newPreview").checked ? "1" : "0", device: $("#newGpu").checked ? "gpu" : "cpu" });
     const r = await fetch("/api/heads?" + q, { method: "POST", body: f });
     $("#newGo").disabled = false;
     if (!r.ok) { $("#newMsg").textContent = await r.text(); return; }
     $("#newDlg").close();
     document.querySelector('[data-tab="region"]').click();
     document.querySelector("#renderState").scrollIntoView({ block: "center" });
+    window.LPJobs?.refresh();
     poll();
   });
   $("#renderFull").onclick = () => startRender(false);
@@ -1020,7 +1081,7 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
       try { if ((await (await fetch("/api/info")).json()).auth) $("#logoutBtn").classList.remove("hidden"); } catch {}
       await listHeads();
       poll();
-      if (!heads.length) $("#emptyMsg").innerHTML = "<div><p><strong>Noch kein Kopf in dist/.</strong></p><p>Zuerst rechnen: <code>python generate.py foto.jpg --full --name hero</code></p></div>";
+      if (!heads.length) $("#emptyMsg").innerHTML = "<div><p><strong>Noch kein Kopf.</strong></p><p>Klick oben auf «＋ Neuer Kopf» und lade ein Foto hoch.</p></div>";
     } catch {
       $("#renderServer").classList.add("hidden"); $("#renderStatic").classList.remove("hidden");
     }
