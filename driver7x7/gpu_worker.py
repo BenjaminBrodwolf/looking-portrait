@@ -91,12 +91,12 @@ def setup():
     S["state"] = "ready"
 
 
-def run_parts(cmd):
+def run_parts(cmd, n=None):
     """
     generate.py does much of each pose on the CPU (flow, face points). One process leaves most CPU cores and the GPU
     idle, so run several processes (--part k/N), each on its share of the poses. Progress = finished poses.
     """
-    n = max(1, min(4, (os.cpu_count() or 4) // 3))
+    n = n or max(1, min(4, (os.cpu_count() or 4) // 3))
     threads = max(1, (os.cpu_count() or 4) // n)
     log(f"{n} processes ({os.cpu_count()} CPU cores)")
     procs = []
@@ -127,7 +127,7 @@ def run_parts(cmd):
     return next((rc for rc in rcs if rc), 0)
 
 
-def render(args, kind="grid"):
+def render(args, kind="grid", parts=None):
     S["state"], S["out"], S["out_name"] = "running", None, None
     if kind == "generate":  # the normal editor: generate.py, frames are fetched from /job/work/<name>/
         cmd = [sys.executable, "-u", "generate.py", *args, "--device", "cuda", "--work", str(JOB / "work"),
@@ -143,7 +143,7 @@ def render(args, kind="grid"):
             cmd = [sys.executable, "-u", "driver7x7/render_driver.py", str(photo), "--grid", grid, "--out", str(JOB),
                    "--device", "cuda", "--dst", "gpu_out", *args]
     t = time.time()
-    rc = run_parts(cmd) if kind == "generate" else run(cmd)
+    rc = run_parts(cmd, parts) if kind == "generate" else run(cmd)
     log(f"job exit {rc} in {time.time() - t:.0f} s")
     if kind == "generate":
         dirs = [d for d in (JOB / "work").iterdir() if d.is_dir()] if (JOB / "work").is_dir() else []
@@ -219,7 +219,8 @@ class H(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
             args = [str(a) for a in body.get("args", [])]
             kind = body.get("kind") if body.get("kind") in ("video", "generate") else "grid"
-            threading.Thread(target=render, args=(args, kind), daemon=True).start()
+            parts = int(body["parts"]) if str(body.get("parts", "")).isdigit() else None
+            threading.Thread(target=render, args=(args, kind, parts), daemon=True).start()
             return self.reply(200, {"state": "running"})
         self.reply(409, {"state": S["state"]})
 

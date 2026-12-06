@@ -90,7 +90,7 @@ def main():
     if tmp.exists():
         for f in tmp.iterdir():
             f.unlink()
-    h = gpu.run_job(buf.getvalue(), {"args": pod_args, "kind": "generate"}, tmp,
+    h = gpu.run_job(buf.getvalue(), {"args": pod_args, "kind": "generate", "parts": os.environ.get("LP_GPU_PARTS", "")}, tmp,
                     lambda f, lab: tick(f, lab, 0, 150) if lab == "GPU startet" else tick(f, lab, 150, 900), say,
                     ref=os.environ.get("LP_GPU_REF", "main"))
     name = h.get("out_name")
