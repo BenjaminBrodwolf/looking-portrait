@@ -258,7 +258,7 @@ def run_job(tar: bytes, body: dict, dst: Path, progress, log, ref: str = "main",
         pod = {**create_pod(token, ref, log), "token": token}
     url, token = pod.get("url") or pod_url(pod["id"]), pod["token"]
     try:
-        t0, state = time.time(), ""
+        t0, state, shown = time.time(), "", set()
         while True:
             if time.time() - t0 > setup_timeout:
                 raise RuntimeError("GPU wurde nicht rechtzeitig bereit.")
@@ -267,9 +267,13 @@ def run_job(tar: bytes, body: dict, dst: Path, progress, log, ref: str = "main",
                 if h["state"] != state:
                     state = h["state"]
                     if state == "setup":
-                        log("GPU startet und lädt das Modell (ca. 2–4 Minuten) …")
+                        log("GPU startet und lädt das Modell (meist ca. 1 Minute, manchmal bis 4) …")
                     elif state == "ready" and time.time() - t0 > 5:
                         log("GPU: bereit")
+                for line in h["log"].splitlines():  # how long each setup part took (for the log)
+                    if line[9:].startswith("setup ") and line not in shown:
+                        shown.add(line)
+                        log("GPU " + line[9:])
                 if h["state"] == "ready" or (h.get("setup_ok") and h["state"] in ("done", "error")):
                     break
                 if h["state"] == "error":

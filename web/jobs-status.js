@@ -150,7 +150,7 @@
         ${g.spent_usd ? `<p><small>Seit dem letzten Server-Start zusammen: ca. ${usd(g.spent_usd)}</small></p>` : ""}
         ${pods.some((p) => p.state === "idle") ? '<p><button class="lpbtn" data-gpuoff="1">GPU jetzt löschen</button></p>' : ""}
         <label class="set">GPU bleibt nach der letzten Rechnung an <select data-set="gpu_keep_min">${opt([...new Set([0, 2, 5, 10, 20, +s.gpu_keep_min])].sort((a, b) => a - b), s.gpu_keep_min, (v) => (v ? v + " Min." : "nein"))}</select></label>
-        <small>Startest du in dieser Zeit noch eine GPU-Rechnung, beginnt sie sofort (kein neuer Start von 2–4 Min.). Warten kostet ca. 1 Rappen pro Minute.</small>
+        <small>Startest du in dieser Zeit noch eine GPU-Rechnung, beginnt sie sofort (kein neuer Start von ca. 1 Min.). Warten kostet ca. 1 Rappen pro Minute.</small>
         <label class="set">GPUs gleichzeitig <select data-set="gpu_max">${opt([1, 2, 3], s.gpu_max, (v) => (v === 1 ? "1 (günstig)" : v + " (schneller, teurer)"))}</select></label>
         <small>1 = alle GPU-Rechnungen nacheinander auf einer GPU. Der Start wird nur einmal bezahlt. Mehr = sie laufen nebeneinander, jede GPU kostet ihren eigenen Start.</small>
       </div>` : ""}

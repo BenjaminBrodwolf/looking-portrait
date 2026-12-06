@@ -34,7 +34,7 @@ def tick(frac, label, a=0, b=900):
     """Progress line for edit.py: [k/1000] … ~Ns left (k between a and b)."""
     k = int(a + (b - a) * max(0.0, min(1.0, frac)))
     el = time.time() - T0
-    left = int(el / (k / 1000) - el) if k > 30 else 0
+    left = int(el / (k / 1000) - el) if k > 30 and "startet" not in label else 0  # no guess while the GPU starts
     say(f"[{k}/1000] {label} ~{left}s left")
 
 

@@ -96,9 +96,11 @@ def run_parts(cmd, n=None):
     generate.py does much of each pose on the CPU (flow, face points). One process leaves most CPU cores and the GPU
     idle, so run several processes (--part k/N), each on its share of the poses. Progress = finished poses.
     """
-    n = n or max(1, min(4, (os.cpu_count() or 4) // 3))
-    threads = max(1, (os.cpu_count() or 4) // n)
-    log(f"{n} processes ({os.cpu_count()} CPU cores)")
+    cores = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else (os.cpu_count() or 4)
+    cores = min(cores, 16)  # a pod often sees all cores of the host, but gets only its share (e.g. 12)
+    n = n or max(1, min(4, cores // 3))
+    threads = max(1, cores // n)
+    log(f"{n} processes, {threads} threads each ({os.cpu_count()} CPU cores seen)")
     procs = []
     for k in range(n):
         p = subprocess.Popen([*cmd, "--part", f"{k}/{n}"], cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
