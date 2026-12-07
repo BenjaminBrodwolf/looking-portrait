@@ -86,6 +86,29 @@ class Renderer:
         # what the model makes of the unchanged photo: reference for the optical flow
         self.base = self._raw(0, 0, 0, 0, 0, 0)
         self.base_sq = self._square(self._crop_out)
+        self._iris_bias = self._gaze_bias()
+
+    def _gaze_bias(self):
+        """
+        Where the face mesh finds the irises in the model's unchanged pose, minus where it finds
+        them in the photo. The 256 px model eye is soft, and the mesh puts its iris a few pixels
+        too high (about 0.4 of the iris radius on most photos). Without this correction every
+        moved pose got the photo's iris placed that much too high: the eyes looked up, the lid
+        covered the iris top, and a grey band of the old iris stayed below it.
+        """
+        from .face import landmarks, NoFaceError
+        z = np.zeros((2, 2), np.float32)
+        if not (self.detail and self.clean_eyes and self.eye_mode != "model"):
+            return z
+        try:
+            p0 = landmarks(self.base)
+        except NoFaceError:
+            return z
+        b = np.stack([p0[i] - self.lmk[i] for i in (468, 473)]).astype(np.float32)
+        r = np.array([self._iris(self.lmk, i)[1] for i in (468, 473)], np.float32)
+        # a sane bias is small; a large one means the mesh failed on one of the two pictures
+        ok = np.linalg.norm(b, axis=1) <= 0.8 * r
+        return b * ok[:, None]
 
     def _setup_area(self):
         """
@@ -352,9 +375,11 @@ class Renderer:
         clean = P + 0.6 * (P - cv2.GaussianBlur(P, (0, 0), max(1.0, 0.02 * iod)))  # the model eye is soft
         edge = max(0.6, 0.012 * iod)
         gx, gy = np.meshgrid(np.arange(w, dtype=np.float32), np.arange(h, dtype=np.float32))
-        for ring, iris in zip(self.EYE_RING, (468, 473)):
+        for ring, iris, bias in zip(self.EYE_RING, (468, 473), self._iris_bias):
             ring = list(ring)
-            c_new = p[iris] - off  # the gaze (the mesh moves the eye corners with the iris, so not relative)
+            # the gaze (the mesh moves the eye corners with the iris, so not relative), without the
+            # mesh's own offset on the model eye (see _gaze_bias)
+            c_new = p[iris] - off - bias
             c_old, r_old = self._iris(self.lmk, iris)
             c_old = c_old - off
             c_mov, r_mov = self._iris(q, iris)
@@ -368,6 +393,10 @@ class Renderer:
             hole = (((gx - c_mov[0]) ** 2 + (gy - c_mov[1]) ** 2) <= (1.25 * max(r_mov, r_new)) ** 2).astype(np.float32)
             e = 2 * max(1, int(round(0.03 * iod))) + 1  # keep lid line and lashes out of the white
             white = cv2.erode(opening, np.ones((e, e), np.uint8)) * (1 - hole)
+            moved_by = float(np.linalg.norm(c_new - c_mov)) / max(r_mov, 1e-3)
+            amount = float(np.clip((moved_by - 0.04) / 0.1, 0, 1))
+            if amount <= 0:
+                continue  # the iris hardly moved against the photo: the moved photo is already right
             sx = max(2.0, 1.2 * r_mov)
             # bright pixels count more: the white itself, not the shadow under the lid or lashes
             lum = inside.mean(2) / 255.0
@@ -382,10 +411,19 @@ class Renderer:
             eye = hs * fill + (1 - hs) * inside
             # 2. the model's iris, scaled to the photo's iris size, for iris parts the lid hid in the photo
             pm, r_p = self._iris(p, iris)
-            pm = pm - off
+            pm = pm - off - bias
             k = r_new / max(r_p, 1e-3)
             T = np.float32([[k, 0, c_new[0] - k * pm[0]], [0, k, c_new[1] - k * pm[1]]])
             model_iris = cv2.warpAffine(clean, T, (w, h), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
+            # the model draws its own light reflex. It lands next to the photo's reflex (two white
+            # spots in one eye), so the model iris may not be brighter than the photo's iris itself.
+            ring_old = (((gx - c_old[0]) ** 2 + (gy - c_old[1]) ** 2) <= (0.9 * r_old) ** 2)
+            ring_old &= cv2.erode(cv2.fillPoly(np.zeros((h, w), np.uint8), [np.round(self.lmk[ring] - off).astype(np.int32)], 1),
+                                  np.ones((3, 3), np.uint8)) > 0
+            if ring_old.sum() > 10:
+                lum_m = model_iris.mean(2)
+                cap = float(np.percentile(S.mean(2)[ring_old], 75))
+                model_iris = model_iris * np.minimum(1.0, cap / np.maximum(lum_m, 1.0))[..., None]
             dn = cv2.GaussianBlur((((gx - c_new[0]) ** 2 + (gy - c_new[1]) ** 2) <= (0.97 * r_new) ** 2).astype(np.float32),
                                   (0, 0), edge)[..., None]
             eye = dn * model_iris + (1 - dn) * eye
@@ -401,9 +439,25 @@ class Renderer:
             eye = have * iris_px + (1 - have) * eye
             # cut to the eye opening of the moved photo. Where the iris hardly moved against the
             # photo (e.g. the middle pose), the moved photo is already right: keep it untouched.
-            moved_by = float(np.linalg.norm(c_new - c_mov)) / max(r_mov, 1e-3)
-            ball = cv2.GaussianBlur(opening, (0, 0), edge)[..., None] * float(np.clip((moved_by - 0.04) / 0.1, 0, 1))
+            ball = cv2.GaussianBlur(opening, (0, 0), edge)[..., None] * amount
             inside = ball * eye + (1 - ball) * inside
+            # The mesh's eye opening often ends a little below the real upper lid. The photo's
+            # light reflex sits high on the iris, so a piece of it stays just above the opening:
+            # a second white spot over the new iris. Paint such bright leftovers out from their
+            # surroundings (the new iris brings its own reflex).
+            kd = 2 * max(e, int(round(0.5 * r_mov))) + 1
+            around = ((((gx - c_mov[0]) ** 2 + (gy - c_mov[1]) ** 2) <= (1.4 * r_mov) ** 2)
+                      | (((gx - c_old[0]) ** 2 + (gy - c_old[1]) ** 2) <= (1.4 * r_old) ** 2))
+            zone = (cv2.dilate(opening, np.ones((kd, kd), np.uint8)) > 0) & around & (ball[..., 0] < 0.9)
+            if zone.sum() > 10:
+                lum_z = np.clip(inside.mean(2), 0, 255)
+                med = float(np.median(lum_z[zone]))
+                spot = (zone & (lum_z > max(160.0, med + 0.35 * (255 - med)))).astype(np.uint8)
+                if spot.any():
+                    spot = cv2.dilate(spot, np.ones((5, 5), np.uint8)) * (ball[..., 0] < 0.9)
+                    fixed = cv2.inpaint(np.clip(inside, 0, 255).astype(np.uint8), spot.astype(np.uint8), 3,
+                                        cv2.INPAINT_TELEA).astype(np.float32)
+                    inside = amount * fixed + (1 - amount) * inside
         return inside
 
     def render(self, look_x, look_y, yaw, pitch, eye_x, eye_y, smile=0.0) -> np.ndarray:
