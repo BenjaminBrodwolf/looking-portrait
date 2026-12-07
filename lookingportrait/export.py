@@ -287,7 +287,15 @@ def export(frames_dir: Path, out_dir: Path, name: str, grid: int, size: int, qua
         manifest["player"] = old["player"]
     if old.get("mask") and "mask" not in manifest and (out_dir / old["mask"]).exists():
         manifest["mask"] = old["mask"]
+    for k in ("variant_of", "created_at"):  # set by the editor when it made this head as a variant
+        if old.get(k) and k not in manifest:
+            manifest[k] = old[k]
     write_pages(out_dir, manifest)
+    # images of an earlier export under another name (a variant starts as a copy, or the head was renamed)
+    used = {sprite_name, poster_name, *(v[0] for v in extra.values() if isinstance(v, tuple))}
+    for f in out_dir.glob("*.webp"):
+        if f.name not in used:
+            f.unlink()
     return manifest
 
 

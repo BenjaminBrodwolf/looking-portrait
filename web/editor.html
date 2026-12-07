@@ -28,7 +28,9 @@ header{display:flex;flex-wrap:nowrap;align-items:center;gap:.6rem 1rem;padding:.
 header h1{font-size:1rem;margin:0;font-weight:650;letter-spacing:.01em}
 header .grow{flex:1}
 header>*{flex-shrink:0}
-header .lpjobs{flex-shrink:1;min-width:0}
+header .lpjobs{flex-shrink:1;min-width:170px}
+#headSel{max-width:250px;text-overflow:ellipsis}
+header #status{flex-shrink:1;min-width:0}
 header .lpjobs-pill{max-width:100%}
 @media (max-width:1100px){header{flex-wrap:wrap}}
 .status{color:var(--muted);font-size:.9rem;max-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -121,6 +123,26 @@ nav.pages a[aria-current="page"]{background:var(--panel);color:var(--ink);box-sh
 .where{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:.6rem 0 .3rem}
 .where .choice{min-height:3.4rem}
 .where .choice:disabled{opacity:.5;cursor:default}
+.info dl{display:grid;grid-template-columns:auto 1fr;gap:.15rem .8rem;margin:.5rem 0;font-size:.86rem}
+.info dt{color:var(--muted)}
+.info dd{margin:0;font-variant-numeric:tabular-nums}
+.info dd .next{color:var(--warn-ink);background:var(--warn-bg);border-radius:5px;padding:0 .3rem;margin-left:.3rem;font-size:.8rem;white-space:nowrap}
+.info .sum{font-size:.9rem;margin:.1rem 0 .3rem}
+.info .sum b{font-weight:650}
+.info .vof{font-size:.82rem;color:var(--muted)}
+.info ol{margin:.3rem 0;padding-left:1.2em;font-size:.84rem;color:var(--muted)}
+.cmpbar{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line);font-size:.9rem}
+.cmpbar select{font:inherit;border:1px solid var(--line);border-radius:8px;padding:.3rem .5rem;background:var(--panel);color:inherit;max-width:240px}
+.cmpgrid{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:12px;background:var(--stage);border-radius:0 0 12px 12px}
+.cmpgrid figure{margin:0;min-width:0}
+.cmpgrid figcaption{font-size:.85rem;font-weight:650;margin:0 0 6px;display:flex;justify-content:space-between;gap:6px}
+.cmpgrid figcaption span{color:var(--muted);font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cmpgrid looking-portrait{width:100%;border-radius:8px}
+table.diff{width:100%;border-collapse:collapse;font-size:.86rem}
+table.diff th,table.diff td{text-align:left;padding:.3rem .4rem;border-bottom:1px solid var(--line);vertical-align:top}
+table.diff th{color:var(--muted);font-weight:600}
+table.diff tr.d td{background:var(--warn-bg);color:var(--warn-ink);font-weight:600}
+table.diff tr.d td:first-child{font-weight:400}
 .qstate{font-size:.88rem;border-radius:9px;padding:.45rem .65rem;background:var(--bg);margin-top:.5rem}
 dialog{border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--ink);padding:22px;width:min(460px,calc(100vw - 32px))}
 dialog::backdrop{background:rgba(0,0,0,.45)}
@@ -144,6 +166,18 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
   <button id="saveBtn" class="btn primary" disabled>Speichern</button>
   <a id="logoutBtn" class="btn small hidden" href="/logout">Abmelden</a>
 </header>
+
+<dialog id="varDlg">
+  <form method="dialog" id="varForm">
+    <h2>Als Variante rechnen</h2>
+    <p class="hint">Macht eine Kopie von «<span id="varFrom"></span>» und rechnet sie mit den Werten aus «Neu rechnen». Das alte Ergebnis bleibt, wie es ist.</p>
+    <label>Name der Variante (nur a–z, 0–9, -)<input id="varName" required pattern="[a-z0-9][a-z0-9-]*" maxlength="60"></label>
+    <label class="inline"><input type="checkbox" id="varPreview"> Erst nur Schnelltest 3×3 (erscheint als «…-preview»)</label>
+    <p class="hint" id="varWhere"></p>
+    <p class="hint" id="varMsg"></p>
+    <div class="tools"><button class="btn" value="cancel" formnovalidate>Abbrechen</button><button class="btn primary" id="varGo" value="go">Variante rechnen</button></div>
+  </form>
+</dialog>
 
 <dialog id="shareDlg">
   <form method="dialog">
@@ -189,6 +223,7 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
     <div class="tabs" role="tablist">
       <button role="tab" aria-selected="true" data-tab="feel">Vorschau &amp; Gefühl</button>
       <button role="tab" aria-selected="false" data-tab="region">Bereich (was sich bewegt)</button>
+      <button role="tab" aria-selected="false" data-tab="compare" id="compareTab" class="hidden" title="Zwei Varianten nebeneinander">Vergleichen</button>
     </div>
     <div class="viewbar" id="viewbar">
       <span class="hint" style="margin:0">Ansicht</span>
@@ -224,6 +259,19 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
       <p class="hint" style="padding:0 16px 14px;margin:0">Die Schalter sind nur zum Testen hier im Editor. Sie werden nicht gespeichert. Beim Lächeln blinzelt das Gesicht nie.</p>
     </div>
 
+    <div id="tab-compare" class="hidden">
+      <div class="cmpbar">
+        <label>A <select id="cmpA" aria-label="Variante A"></select></label>
+        <label>B <select id="cmpB" aria-label="Variante B"></select></label>
+        <button class="btn small" id="cmpSwap" title="A und B tauschen">⇄</button>
+        <span class="hint" style="margin:0">Beweg die Maus: beide folgen ihr.</span>
+      </div>
+      <div class="cmpgrid">
+        <figure><figcaption>A <span id="cmpAInfo"></span></figcaption><div id="cmpAStage"></div></figure>
+        <figure><figcaption>B <span id="cmpBInfo"></span></figcaption><div id="cmpBStage"></div></figure>
+      </div>
+    </div>
+
     <div id="tab-region" class="hidden">
       <div class="maskwrap"><canvas id="maskView" width="10" height="10" aria-label="Bereich malen"></canvas></div>
       <div style="padding:0 16px 14px">
@@ -237,6 +285,31 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
   </section>
 
   <aside id="panel">
+    <!-- what the shown result was rendered with -->
+    <details class="card info hidden" id="infoCard" open>
+      <summary>Gerechnet mit</summary>
+      <div class="body">
+        <p class="vof hidden" id="infoVof"></p>
+        <p class="sum" id="infoSum"></p>
+        <dl id="infoList"></dl>
+        <p class="hint hidden" id="infoNext" style="margin-top:0">Gelb = im Tab «Bereich» geändert. Gilt erst nach neuem Rechnen.</p>
+        <details id="infoHist" class="hidden"><summary class="hint" style="cursor:pointer">Frühere Rechnungen dieses Kopfes</summary><ol id="infoHistList"></ol></details>
+        <div class="tools" id="headTools">
+          <button class="btn small" id="headRename">Umbenennen</button>
+          <button class="btn small" id="headDelete">Löschen</button>
+          <button class="btn small hidden" id="headCompare">Vergleichen</button>
+        </div>
+      </div>
+    </details>
+
+    <!-- compare -->
+    <div id="comparePanel" class="hidden">
+      <div class="card"><div class="body" style="padding-top:1rem">
+        <p class="hint" style="margin-top:0">Hier stehen nur die Werte, die bei A und B verschieden sind. Die gleichen Werte sind darunter zugeklappt.</p>
+        <div id="cmpTable"></div>
+      </div></div>
+    </div>
+
     <!-- feel controls -->
     <div id="feelPanel">
       <details class="card" open>
@@ -313,6 +386,9 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
               <button class="btn small" id="renderPreview">Schnelltest 3×3</button>
               <button class="btn small hidden" id="renderStop">Abbrechen</button>
               <button class="btn primary small" id="renderFull">Neu rechnen</button>
+            </div>
+            <div class="tools">
+              <button class="btn small" id="renderVariant" title="Das alte Ergebnis bleibt. Die neuen Werte kommen in eine Kopie, z. B. hero-v2.">＋ Als Variante rechnen (altes bleibt)</button>
             </div>
             <div class="bar"><i id="renderBar"></i></div>
             <p class="hint" id="renderState"></p>
@@ -413,7 +489,7 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
 
   // ---------- state ----------
   let head = null;          // { name, manifest, url(file), server }
-  let server = false, heads = [];
+  let server = false, heads = [], headsInfo = [];
   let dirty = false, maskDirty = false;
   const values = {};        // feel values
   const rvalues = {};       // render values
@@ -590,7 +666,81 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
     document.title = "Portrait-Editor – " + m.name;
     region.load();
     zoomView.apply();
+    showInfo();
   }
+
+  // ---------- «Gerechnet mit»: what the shown result was made with ----------
+  // labels for the values of a render (settings in manifest.json), in plain words
+  const SET_LABEL = {
+    head: ["Bewegter Bereich (Kopf-Grösse)"], zoom: ["Ausschnitt um das Gesicht"], shift_y: ["Ausschnitt verschoben"],
+    full: ["Ganzes Foto (Hero)", (v) => (v ? "ja" : "nein, runder Ausschnitt")], max_side: ["Foto-Grösse höchstens", (v) => v + " px"],
+    no_blink: ["Blinzel-Bilder", (v) => (v ? "nein" : "ja")], no_detail: ["Scharfe Details vom Foto", (v) => (v ? "nein" : "ja")],
+    size: ["Bildgrösse im Export", (v) => v + " px"], quality: ["WebP-Qualität"], mask: ["Eigener Bereich gemalt", (v) => (v ? "ja" : "nein")],
+    version: ["Rechner-Version"],
+  };
+  const fmtVal = (k, v) => {
+    const c = RENDER.find((x) => x.k === k);
+    if (v === undefined || v === null) return "–";
+    if (c?.type === "select") return (c.options.find((o) => o[0] === String(v)) || [0, String(v)])[1];
+    if (c?.fmt) return c.fmt(Number(v));
+    const l = SET_LABEL[k];
+    if (l?.[1]) return l[1](v);
+    return typeof v === "boolean" ? (v ? "ja" : "nein") : String(v);
+  };
+  const labelOf = (k) => RENDER.find((x) => x.k === k)?.label || SET_LABEL[k]?.[0] || k;
+  const settingKeys = (st) => [...RENDER.map((c) => c.k), ...Object.keys(SET_LABEL)].filter((k, i, a) => a.indexOf(k) === i && (k in st || RENDER.some((c) => c.k === k)));
+  function effSettings(st) {  // older heads: eyes from old_eyes, mask = no mask
+    const o = { ...(st || {}) };
+    if (o.eyes === undefined) o.eyes = o.old_eyes ? "old" : "photo";
+    if (o.mask === undefined) o.mask = false;
+    return o;
+  }
+  const dateTxt = (at) => (at ? new Date(at).toLocaleString("de-CH", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : "");
+  const durTxt = (s) => (s == null ? "" : s >= 60 ? `${Math.floor(s / 60)} Min. ${s % 60} s` : `${s} s`);
+  const pending = (m) => m && m.variant_of && m.variant_of !== m.name && (!m.render?.at || (m.created_at && m.render.at < m.created_at));
+  function renderLine(r, m) {
+    if (pending(m)) return `<b>Noch nicht gerechnet</b>: zeigt noch das Bild von «${esc(m.variant_of)}».`;
+    if (!r || !r.at) return m?.settings ? "Werte bekannt, Zeit und Ort nicht (Kopf ist älter als diese Anzeige)." : "Noch nichts gerechnet.";
+    const where = r.where === "gpu" ? `GPU${r.gpu ? " (" + r.gpu + ")" : ""}` : "Server";
+    return `<b>${dateTxt(r.at)}</b> · ${where}${r.seconds != null ? " · " + durTxt(r.seconds) : ""}${r.preview ? " · Schnelltest" : ""}`;
+  }
+  const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  function showInfo() {
+    const card = $("#infoCard");
+    if (!head) { card.classList.add("hidden"); return; }
+    card.classList.toggle("hidden", $("#compareTab").getAttribute("aria-selected") === "true");
+    const m = head.manifest, st = effSettings(m.settings);
+    $("#infoSum").innerHTML = renderLine(m.render, m) + (st.grid ? ` · ${st.grid}×${st.grid} Bilder` : "");
+    const vof = m.variant_of && m.variant_of !== head.name;
+    $("#infoVof").classList.toggle("hidden", !vof);
+    if (vof) $("#infoVof").textContent = `Variante von «${m.variant_of}»` + (m.created_at ? `, gemacht ${dateTxt(m.created_at)}` : "");
+    let anyNext = false;
+    const main = new Set([...RENDER.map((c) => c.k), "head", "mask"]);
+    const keys = settingKeys(st).filter((k) => k !== "version");
+    const item = (k) => {
+      const now = st[k], c = RENDER.find((x) => x.k === k);
+      const next = c && rvalues[k] !== undefined && String(rvalues[k]) !== String(now ?? c.def) ? rvalues[k] : undefined;
+      if (next !== undefined) anyNext = true;
+      return `<dt>${esc(labelOf(k))}</dt><dd>${esc(fmtVal(k, now ?? c?.def))}${next !== undefined ? `<span class="next" title="Neuer Wert, gilt nach neuem Rechnen">→ ${esc(fmtVal(k, next))}</span>` : ""}</dd>`;
+    };
+    const rest = keys.filter((k) => !main.has(k));
+    $("#infoList").innerHTML = keys.filter((k) => main.has(k)).map(item).join("") +
+      (rest.length ? `<dt style="grid-column:1/-1"><details><summary class="hint" style="cursor:pointer;margin:0">Weitere Werte</summary><dl style="margin:.3rem 0 0">${rest.map(item).join("")}</dl></details></dt>` : "");
+    $("#infoNext").classList.toggle("hidden", !anyNext);
+    const hist = (m.history || []).filter((h) => h && h.settings);
+    $("#infoHist").classList.toggle("hidden", !hist.length);
+    $("#infoHistList").innerHTML = hist.map((h) => {
+      const prev = effSettings(h.settings), diff = settingKeys({ ...st, ...prev }).filter((k) => k !== "version" && String(prev[k]) !== String(st[k]));
+      return `<li>${h.at ? renderLine(h) : "früher"}${diff.length ? ": " + diff.map((k) => `${esc(labelOf(k))} ${esc(fmtVal(k, prev[k]))}`).join(", ") : ": gleiche Werte"}</li>`;
+    }).join("");
+    $("#headTools").classList.toggle("hidden", !head.server);
+    const others = headsInfo.filter((h) => h.name !== head.name && !h.preview);
+    $("#headCompare").classList.toggle("hidden", !head.server || !others.length);
+    $("#compareTab").classList.toggle("hidden", !server || headsInfo.length < 2);
+  }
+  // the yellow «next» marks follow the render sliders
+  document.querySelector('[data-group="render"]').addEventListener("input", () => setTimeout(showInfo));
+  document.querySelector('[data-group="render"]').addEventListener("change", () => setTimeout(showInfo));
 
   // ---------- view size (zoom) ----------
   // Only changes how big the picture is shown here in the editor. Nothing is saved to the head.
@@ -634,11 +784,17 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
   // ---------- tabs ----------
   document.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => {
     document.querySelectorAll("[data-tab]").forEach((x) => x.setAttribute("aria-selected", String(x === b)));
-    const r = b.dataset.tab === "region";
-    $("#tab-feel").classList.toggle("hidden", r); $("#feelPanel").classList.toggle("hidden", r);
+    const t = b.dataset.tab, r = t === "region", c = t === "compare";
+    $("#tab-feel").classList.toggle("hidden", t !== "feel"); $("#feelPanel").classList.toggle("hidden", t !== "feel");
     $("#tab-region").classList.toggle("hidden", !r); $("#regionPanel").classList.toggle("hidden", !r);
+    $("#tab-compare").classList.toggle("hidden", !c); $("#comparePanel").classList.toggle("hidden", !c);
+    $("#infoCard").classList.toggle("hidden", c || !head);
+    $("#viewbar").classList.toggle("hidden", c);
     zoomView.apply();
-    if (r) { setCircle(false); region.draw(); }
+    if (r || c) setCircle(false);
+    if (r) region.draw();
+    if (c) compare.open();
+    else compare.close();
   }));
 
   // ---------- region (mask) ----------
@@ -961,7 +1117,7 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
       const name = j.head || j.name;
       // open the result, unless you are working on another head right now (then only the list gets it)
       if (!head || head.name === name || !dirty) await listHeads(name);
-      else { heads = await (await fetch("/api/heads")).json(); const sel = $("#headSel"); sel.innerHTML = heads.map((h) => `<option>${h}</option>`).join(""); sel.value = head.name; }
+      else { await loadHeadsInfo(); const sel = $("#headSel"); sel.innerHTML = headOptions(head.name); sel.value = head.name; showInfo(); }
     }
   }
   $("#renderPreview").onclick = () => startRender(true);
@@ -999,11 +1155,118 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
   });
   $("#renderFull").onclick = () => startRender(false);
 
+  // ---------- variant: render the same photo with other values, the old result stays ----------
+  function suggestName() {
+    const root = head.manifest.variant_of || head.name.replace(/-preview$/, "").replace(/-v\d+$/, "");
+    let k = 2;
+    while (heads.includes(`${root}-v${k}`)) k++;
+    return `${root}-v${k}`;
+  }
+  $("#renderVariant").onclick = () => {
+    if (!head) return;
+    $("#varFrom").textContent = head.name;
+    $("#varName").value = suggestName();
+    $("#varMsg").textContent = "";
+    $("#varWhere").textContent = device === "gpu" ? "Rechnet auf der GPU (schnell, ein paar Rappen)." : "Rechnet auf dem Server (gratis, langsam).";
+    $("#varDlg").showModal();
+  };
+  $("#varForm").addEventListener("submit", async (e) => {
+    if (e.submitter?.value !== "go") return;
+    e.preventDefault();
+    if (dirty && !(await save())) return;
+    const nextRender = Object.fromEntries(RENDER.map((c) => [c.k, rvalues[c.k]]));
+    $("#varGo").disabled = true;
+    const r = await fetch(`/api/heads/${encodeURIComponent(head.name)}/variant`, { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: $("#varName").value.trim(), preview: $("#varPreview").checked, device, next_render: nextRender, player: playerAttrs() }) });
+    $("#varGo").disabled = false;
+    if (!r.ok) { $("#varMsg").textContent = await r.text(); return; }
+    const j = await r.json();
+    $("#varDlg").close();
+    window.LPJobs?.refresh();
+    await loadHeadsInfo();
+    $("#headSel").innerHTML = headOptions(head.name);
+    showInfo();
+    $("#renderState").textContent = `Variante «${$("#varName").value.trim()}» ist gemacht und rechnet. «${head.name}» bleibt, wie es ist.`;
+    poll();
+  });
+
+  $("#headRename").onclick = async () => {
+    const to = prompt(`Neuer Name für «${head.name}» (nur a–z, 0–9, -):`, head.name);
+    if (!to || to === head.name) return;
+    const r = await fetch(`/api/heads/${encodeURIComponent(head.name)}/rename`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ to }) });
+    if (!r.ok) { alert(await r.text()); return; }
+    await listHeads((await r.json()).name);
+  };
+  $("#headDelete").onclick = async () => {
+    if (!confirm(`«${head.name}» löschen? Er kommt in den Papierkorb auf dem Server (dist/.papierkorb/), von dort lässt er sich zurückholen.`)) return;
+    const r = await fetch(`/api/heads/${encodeURIComponent(head.name)}`, { method: "DELETE" });
+    if (!r.ok) { alert(await r.text()); return; }
+    head = null;
+    await listHeads();
+    if (!heads.length) { $("#stage").innerHTML = '<div class="empty"><p>Kein Kopf mehr da.</p></div>'; showInfo(); }
+  };
+  $("#headCompare").onclick = () => $("#compareTab").click();
+
+  // ---------- compare two heads (variants) side by side ----------
+  const compare = (() => {
+    let a = null, b = null;
+    const v = () => Date.now();
+    const mk = (name) => `<looking-portrait manifest="/dist/${encodeURIComponent(name)}/manifest.json?v=${v()}"></looking-portrait>
+      <div class="try" style="position:static;margin-top:8px"><button class="cta" data-look-here style="font-size:.85rem">Test-Knopf</button></div>`;
+    async function man(name) { return (await fetch(`/dist/${encodeURIComponent(name)}/manifest.json?v=${v()}`)).json(); }
+    function pickB(name) {  // another variant of the same photo, else any other head
+      const root = headsInfo.find((h) => h.name === name)?.variant_of || name;
+      const fam = headsInfo.filter((h) => h.name !== name && (h.name === root || h.variant_of === root));
+      return (fam.find((h) => !h.preview) || headsInfo.find((h) => h.name !== name && !h.preview) || headsInfo.find((h) => h.name !== name))?.name;
+    }
+    async function draw() {
+      $("#cmpA").innerHTML = headOptions(a); $("#cmpB").innerHTML = headOptions(b);
+      $("#cmpAStage").innerHTML = a ? mk(a) : ""; $("#cmpBStage").innerHTML = b ? mk(b) : "";
+      const [ma, mb] = await Promise.all([a ? man(a) : {}, b ? man(b) : {}]);
+      $("#cmpAInfo").innerHTML = renderLine(ma.render, ma); $("#cmpBInfo").innerHTML = renderLine(mb.render, mb);
+      const sa = effSettings(ma.settings), sb = effSettings(mb.settings);
+      const keys = settingKeys({ ...sa, ...sb }).filter((k) => k !== "version");
+      const rows = [], same = [];
+      const row = (l, x, y) => { (x !== y ? rows : same).push(`<tr class="${x !== y ? "d" : ""}"><td>${esc(l)}</td><td>${esc(x)}</td><td>${esc(y)}</td></tr>`); return ""; };
+      const pa = ma.player || {}, pb = mb.player || {};
+      const pk = [...new Set([...Object.keys(pa), ...Object.keys(pb)])];
+      const feelLabel = (k) => FEEL.find((c) => c.k === k)?.label || k;
+      const def = (k) => RENDER.find((c) => c.k === k)?.def;
+      row("Gerechnet", ma.render?.at ? dateTxt(ma.render.at) : "–", mb.render?.at ? dateTxt(mb.render.at) : "–");
+      row("Wo", ma.render?.where === "gpu" ? "GPU" : ma.render ? "Server" : "–", mb.render?.where === "gpu" ? "GPU" : mb.render ? "Server" : "–");
+      row("Foto", ma.render?.photo || (sa.photo || "").split("/").pop() || "–", mb.render?.photo || (sb.photo || "").split("/").pop() || "–");
+      for (const k of keys) row(labelOf(k), fmtVal(k, sa[k] ?? def(k)), fmtVal(k, sb[k] ?? def(k)));
+      for (const k of pk) row("Gefühl: " + feelLabel(k), String(pa[k] ?? "Standard"), String(pb[k] ?? "Standard"));
+      $("#cmpTable").innerHTML = `<table class="diff"><tr><th></th><th>A</th><th>B</th></tr>
+        ${rows.length ? rows.join("") : '<tr><td colspan="3">Keine Unterschiede.</td></tr>'}</table>
+        ${same.length ? `<details style="margin-top:.6rem"><summary class="hint" style="cursor:pointer">Gleiche Werte (${same.length})</summary>
+          <table class="diff">${same.join("")}</table></details>` : ""}`;
+    }
+    $("#cmpA").onchange = (e) => { a = e.target.value; draw(); };
+    $("#cmpB").onchange = (e) => { b = e.target.value; draw(); };
+    $("#cmpSwap").onclick = () => { [a, b] = [b, a]; draw(); };
+    return {
+      async open() { await loadHeadsInfo(); a = a && heads.includes(a) ? a : head?.name; b = b && heads.includes(b) && b !== a ? b : pickB(a); draw(); },
+      close() { $("#cmpAStage").innerHTML = $("#cmpBStage").innerHTML = ""; },
+    };
+  })();
+
   // ---------- loading: edit.py server, a folder, or data built into the page ----------
+  function headOptions(cur) {
+    // variants under their original: hero, hero-v2 (Variante), …
+    const by = (h) => (h.variant_of && heads.includes(h.variant_of) ? h.variant_of + "\u0000" + h.name : h.name);
+    const list = [...headsInfo].sort((a, b) => by(a).localeCompare(by(b)));
+    return list.map((h) => `<option value="${esc(h.name)}"${h.name === cur ? " selected" : ""}>${h.variant_of && h.variant_of !== h.name ? "↳ " : ""}${esc(h.name)}${h.at ? " · " + esc(dateTxt(h.at)) : ""}</option>`).join("");
+  }
+  async function loadHeadsInfo() {
+    try { headsInfo = await (await fetch("/api/heads/info")).json(); }
+    catch { headsInfo = heads.map((name) => ({ name })); }
+    heads = headsInfo.map((h) => h.name);
+  }
   async function listHeads(select) {
-    heads = await (await fetch("/api/heads")).json();
+    await loadHeadsInfo();
     const sel = $("#headSel");
-    sel.innerHTML = heads.map((h) => `<option>${h}</option>`).join("");
+    sel.innerHTML = headOptions();
     sel.classList.toggle("hidden", !heads.length);
     const pick = select && heads.includes(select) ? select : (new URLSearchParams(location.search).get("head") || heads[0]);
     if (pick && heads.includes(pick)) { sel.value = pick; await openServerHead(pick); }

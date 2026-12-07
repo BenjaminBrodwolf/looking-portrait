@@ -117,7 +117,9 @@ def main():
     cmd = [sys.executable, "-u", str(ROOT / "generate.py"), *argv, "--device", "cpu"]
     if "--work" not in argv:
         cmd += ["--work", a.work]
-    p = subprocess.Popen(cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
+    env = dict(os.environ, LP_JOB_DEVICE="gpu", LP_JOB_STARTED=os.environ.get("LP_JOB_STARTED") or str(T0))
+    env.setdefault("LP_JOB_GPU", (gpu.given_pod() or {}).get("gpu") or "")
+    p = subprocess.Popen(cmd, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1, env=env)
     for line in p.stdout:
         m = re.search(r", (\d+) to render", line)
         if m and int(m[1]):  # settings differ from the GPU's: never fall back to slow CPU rendering here

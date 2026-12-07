@@ -84,6 +84,8 @@ def setup():
     try:
         import torch
         log(f"torch {torch.__version__}, cuda {torch.cuda.is_available()}")
+        from importlib.metadata import version
+        log("setup versions: " + ", ".join(f"{p} {version(p)}" for p in ("mediapipe", "opencv-python", "numpy", "scipy", "scikit-image")))
     except Exception as e:  # noqa: BLE001
         log(f"torch: {e}")
     log(f"setup ready after {time.time() - T0:.0f} s (since the worker started)")
