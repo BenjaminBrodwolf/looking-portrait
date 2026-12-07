@@ -110,7 +110,7 @@ class Jobs:
         return any(t.state == "running" and t.device == "gpu" and t.pod is None and t.proc is None for t in self.tasks)
 
     def _run(self, t: Task):
-        env = dict(os.environ)
+        env = dict(os.environ, LP_JOB_STARTED=str(t.started), LP_JOB_DEVICE=t.device)
         if t.device == "gpu":
             try:
                 t.pod = self.pool.acquire(t.add_log)
@@ -118,6 +118,7 @@ class Jobs:
                 t.add_log(f"GPU: {e}")
                 return self._end(t, 1)
             env["LP_GPU_POD"] = json.dumps({k: t.pod[k] for k in ("id", "token", "url", "gpu")})
+            env["LP_JOB_GPU"] = t.pod.get("gpu") or ""
             self.pump()  # another GPU job may start on another free GPU now
         cmd = [sys.executable, "-u", str(ROOT / t.script), *t.args, "--work", t.work]
         with self.lock:

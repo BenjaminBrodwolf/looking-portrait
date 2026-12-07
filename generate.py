@@ -87,6 +87,41 @@ def from_manifest(p, a):
     return b
 
 
+T_START = time.time()
+
+
+def render_info(a, settings, out_dir, t0):
+    """
+    What this render was: when, where (server or GPU), how long, which values. The editor shows it («Gerechnet mit»).
+    The editor's job queue gives the start time and the place in env (LP_JOB_*); the last 20 renders stay in "history".
+    """
+    import os
+    where = os.environ.get("LP_JOB_DEVICE") or ("gpu" if "cuda" in str(a.device) else "server")
+    started = float(os.environ.get("LP_JOB_STARTED") or t0)
+    info = {"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "where": "gpu" if where == "gpu" else "server",
+            "gpu": os.environ.get("LP_JOB_GPU") or None, "seconds": round(time.time() - started),
+            "preview": bool(a.preview), "settings": {k: v for k, v in settings.items() if k != "photo"},
+            "photo": Path(settings.get("photo", "")).name}
+    hist = []
+    try:
+        old = json.loads((out_dir / "manifest.json").read_text(encoding="utf-8"))
+        hist = list(old.get("history") or [])
+        if old.get("render"):
+            hist.insert(0, old["render"])
+        elif old.get("settings"):  # made before renders were noted: keep at least its values
+            hist.insert(0, {"at": None, "settings": {k: v for k, v in old["settings"].items() if k != "photo"}})
+    except (OSError, ValueError):
+        pass
+    out = {"render": info, "history": hist[:20]}
+    try:  # a quick test of a variant belongs to the same photo family in the editor's list
+        src = json.loads(Path(a.from_).read_text(encoding="utf-8")) if getattr(a, "from_", None) else {}
+        if src.get("variant_of"):
+            out["variant_of"] = src["variant_of"]
+    except (OSError, ValueError):
+        pass
+    return out
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("photo", type=Path, nargs="?", help="portrait photo (jpg/png/webp), face looking at the camera")
@@ -243,7 +278,8 @@ def main():
             (a.out / name / mask_name).write_bytes(a.mask.read_bytes())
         layout["mask"] = mask_name
     settings["size"], settings["quality"] = a.size, a.quality
-    m = export(frames, a.out / name, name, n, a.size, a.quality, a.alt, layout, {"settings": settings})
+    m = export(frames, a.out / name, name, n, a.size, a.quality, a.alt, layout,
+               {"settings": settings, **render_info(a, settings, a.out / name, T_START)})
     print(f"\nDone: {a.out / name}/  ({m['bytes'] / 1e6:.1f} MB sprite)")
     print(f"  open {a.out / name}/standalone.html to test")
 

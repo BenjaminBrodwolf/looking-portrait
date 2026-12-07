@@ -24,6 +24,7 @@ import mimetypes
 import os
 import re
 import secrets
+import shutil
 import subprocess
 import sys
 import threading
@@ -189,6 +190,18 @@ class OwnerJobs:
 
 
 STARTED = time.time()
+
+
+def versions() -> dict:
+    """Package versions of this server (to compare with a GPU pod: both should render the same)."""
+    from importlib.metadata import PackageNotFoundError, version
+    out = {}
+    for p in ("mediapipe", "opencv-python", "opencv-python-headless", "numpy", "scipy", "scikit-image", "torch"):
+        try:
+            out[p] = version(p)
+        except PackageNotFoundError:
+            pass
+    return out
 
 
 def machine() -> dict:
@@ -421,8 +434,11 @@ def make_handler(data: Path, auth: Auth):
             elif path == "/api/heads":
                 names = sorted(p.parent.name for p in self.dist.glob("*/manifest.json") if NAME.match(p.parent.name))
                 self.json(names)
+            elif path == "/api/heads/info":  # every head with what the editor lists: variant of, last render
+                self.json([self.head_info(p.parent) for p in sorted(self.dist.glob("*/manifest.json")) if NAME.match(p.parent.name)])
             elif path == "/api/info":
-                self.json({"auth": auth.on, "cpus": os.cpu_count(), **(machine() if self.admin else {})})
+                self.json({"auth": auth.on, "cpus": os.cpu_count(), **(machine() if self.admin else {}),
+                           **({"versions": versions()} if self.admin else {})})
             elif path == "/api/render":
                 page = parse_qs(urlparse(self.path).query).get("page", [None])[0]
                 self.json(self.jobs.legacy(page))
@@ -490,7 +506,7 @@ def make_handler(data: Path, auth: Auth):
             self.send(404, "nicht gefunden")
 
         def route(self):
-            m = re.match(r"^/api/heads/([^/]+)/(manifest|mask|render)$", unquote(urlparse(self.path).path))
+            m = re.match(r"^/api/heads/([^/]+)/(manifest|mask|render|variant|rename)$", unquote(urlparse(self.path).path))
             if not m:
                 return None, None, None
             return m[1], m[2], self.head_dir(m[1])
@@ -573,6 +589,14 @@ def make_handler(data: Path, auth: Auth):
                     man["alt"] = data["alt"][:300]
                 write_pages(d, man)
                 return self.json(man)
+            if what == "rename":
+                return self.rename_head(name, d, man, data)
+            if what == "variant":
+                made = self.make_variant(name, d, man, data)
+                if not made:
+                    return
+                name, d, man_path, man = made
+                what = "render"
             if what == "render":
                 st = man.get("settings") or {}
                 photo = Path(st.get("photo", ""))
@@ -587,10 +611,101 @@ def make_handler(data: Path, auth: Auth):
                     return
                 if device is None:
                     return self.send(409, "GPU ist nicht eingerichtet (RUNPOD_API_KEY fehlt auf dem Server).")
-                label = f"{name}: {'Schnelltest 3×3' if preview else 'ganz neu rechnen'}"
+                label = f"{name}: {'Schnelltest 3×3' if preview else 'ganz neu rechnen'}" + (" (neue Variante)" if data.get("_new") else "")
                 self.jobs.add(job, args, self.work, script=SCRIPTS[device], device=device, page="editor", head=job, label=label)
                 return self.json(self.jobs.legacy("editor"))
             self.send(405, "")
+
+        def head_info(self, d: Path) -> dict:
+            try:
+                m = json.loads((d / "manifest.json").read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                m = {}
+            r = m.get("render") or {}
+            return {"name": d.name, "variant_of": m.get("variant_of"), "at": r.get("at"), "where": r.get("where"),
+                    "preview": d.name.endswith("-preview")}
+
+        def free_name(self, root: str) -> str:
+            k = 2
+            while (self.dist / f"{root}-v{k}").exists():
+                k += 1
+            return f"{root}-v{k}"
+
+        def make_variant(self, name, d, man, data):
+            """
+            A copy of this head that is then rendered with new values: the old result stays as it is.
+            Starts with the old images (shown until the new render is done), the mask and the tuned player values.
+            Answers the request itself on an error and returns None.
+            """
+            root = man.get("variant_of") or re.sub(r"-v\d+$", "", name.removesuffix("-preview"))
+            new = re.sub(r"[^a-z0-9-]+", "-", str(data.get("name") or "").lower()).strip("-")[:60] or self.free_name(root)
+            if not NAME.match(new) or new.endswith("-preview"):
+                return self.send(400, "Name: nur a–z, 0–9 und -, nicht auf -preview enden.")
+            if (self.dist / new).exists():
+                return self.send(409, f"«{new}» gibt es schon. Bitte einen anderen Namen.")
+            nd = self.dist / new
+            nd.mkdir(parents=True)
+            for f in d.iterdir():
+                if f.is_file() and not f.name.startswith(".") and f.name != "manifest.json":
+                    shutil.copy2(f, nd / (f"{new}-mask.png" if f.name == man.get("mask") else f.name))
+            m = dict(man, name=new, variant_of=root, created_at=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
+            if man.get("mask"):
+                m["mask"] = f"{new}-mask.png"
+            nxt = {k: v for k, v in (data.get("next_render") or {}).items() if k in RENDER_KEYS}
+            if nxt:
+                m["next_render"] = nxt
+            player = {k: v for k, v in (data.get("player") or {}).items() if k in PLAYER_KEYS}
+            if player:
+                m["player"] = player
+            write_pages(nd, m)
+            data["_new"] = True
+            return new, nd, nd / "manifest.json", m
+
+        def busy(self, name) -> bool:
+            return any(j["state"] in ("queued", "running") and j.get("head") in (name, name + "-preview")
+                       for j in JOBS.list(None if self.admin else self.owner)["jobs"])
+
+        def rename_head(self, name, d, man, data):
+            new = re.sub(r"[^a-z0-9-]+", "-", str(data.get("to") or "").lower()).strip("-")[:60]
+            if not NAME.match(new):
+                return self.send(400, "Name: nur a–z, 0–9 und -.")
+            if (self.dist / new).exists():
+                return self.send(409, f"«{new}» gibt es schon.")
+            if self.busy(name):
+                return self.send(409, "Dieser Kopf rechnet gerade. Bitte warten.")
+            tok = shares.token(d)
+            d.rename(self.dist / new)
+            nd = self.dist / new
+            man["name"] = new
+            if man.get("variant_of") == new:
+                man.pop("variant_of")
+            write_pages(nd, man)
+            if tok:  # the public link keeps working
+                shares.remove(d)
+                with shares.lock:
+                    s = shares._read()
+                    s[tok] = {"dir": shares._rel(nd, shares.data), "created": int(time.time())}
+                    shares._write(s)
+            for o in self.dist.glob("*/manifest.json"):  # variants of the old name follow
+                try:
+                    om = json.loads(o.read_text(encoding="utf-8"))
+                except (OSError, ValueError):
+                    continue
+                if om.get("variant_of") == name:
+                    om["variant_of"] = new
+                    write_pages(o.parent, om)
+            return self.json({"name": new})
+
+        def delete_head(self, name, d):
+            """Not really gone: moved to dist/.papierkorb/ (can be brought back by hand)."""
+            if self.busy(name):
+                return self.send(409, "Dieser Kopf rechnet gerade. Bitte warten.")
+            if shares.token(d):
+                shares.remove(d)
+            trash = self.dist / ".papierkorb"
+            trash.mkdir(exist_ok=True)
+            d.rename(trash / f"{name}-{time.strftime('%Y%m%d-%H%M%S')}")
+            return self.json({"deleted": name})
 
         def new_head(self):
             """A new photo: body = the image, query = name, alt, full=1, preview=1."""
@@ -753,6 +868,8 @@ def make_handler(data: Path, auth: Auth):
                 return self.driver.mask(self, "DELETE")
             if (m := re.match(r"^/api/heads/([^/]+)/share$", urlparse(self.path).path)) and (d := self.head_dir(m[1])):
                 return self.json({"removed": shares.remove(d)})
+            if (m := re.match(r"^/api/heads/([^/]+)$", unquote(urlparse(self.path).path))) and (d := self.head_dir(m[1])):
+                return self.delete_head(m[1], d)
             name, what, d = self.route()
             if not d or what != "mask":
                 return self.send(404, "")

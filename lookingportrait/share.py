@@ -141,7 +141,31 @@ def zip_export(d: Path, name: str, hosted: str | None = None) -> bytes:
             if f.is_file() and not f.name.startswith("."):
                 z.write(f, f"{name}/{f.name}")
         z.writestr(f"{name}/ANLEITUNG.html", guide(name, man, hosted))
+        z.writestr(f"{name}/GERECHNET-MIT.txt", render_note(man))
     return buf.getvalue()
+
+
+def render_note(man: dict) -> str:
+    """What the frames were made with, as plain text (also in manifest.json under "render" and "settings")."""
+    r = man.get("render") or {}
+    lines = [f"Kopf: {man.get('name')}"]
+    if man.get("variant_of") and man["variant_of"] != man.get("name"):
+        lines.append(f"Variante von: {man['variant_of']}")
+    if r.get("at"):
+        where = "GPU" + (f" ({r['gpu']})" if r.get("gpu") else "") if r.get("where") == "gpu" else "Server"
+        lines.append(f"Gerechnet: {r['at']} (UTC), {where}, {r.get('seconds', '?')} s" + (", Schnelltest" if r.get("preview") else ""))
+    if r.get("photo"):
+        lines.append(f"Foto: {r['photo']}")
+    lines.append("")
+    lines.append("Werte:")
+    for k, v in (r.get("settings") or {k: v for k, v in (man.get("settings") or {}).items() if k != "photo"}).items():
+        lines.append(f"  {k}: {v}")
+    if man.get("player"):
+        lines.append("")
+        lines.append("Gefühl (player):")
+        for k, v in man["player"].items():
+            lines.append(f"  {k}: {v}")
+    return "\n".join(lines) + "\n"
 
 
 # ---------------------------------------------------------------- pages
