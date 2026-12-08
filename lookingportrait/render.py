@@ -394,7 +394,9 @@ class Renderer:
             e = 2 * max(1, int(round(0.03 * iod))) + 1  # keep lid line and lashes out of the white
             white = cv2.erode(opening, np.ones((e, e), np.uint8)) * (1 - hole)
             moved_by = float(np.linalg.norm(c_new - c_mov)) / max(r_mov, 1e-3)
-            amount = float(np.clip((moved_by - 0.04) / 0.1, 0, 1))
+            # all or nothing: a half-way mix lays the moved eye and the photo's eye on top of each
+            # other (two irises, two light reflexes, blurry). Even a small move is better done fully.
+            amount = 1.0 if moved_by >= 0.04 else 0.0
             if amount <= 0:
                 continue  # the iris hardly moved against the photo: the moved photo is already right
             sx = max(2.0, 1.2 * r_mov)
@@ -452,7 +454,18 @@ class Renderer:
             if zone.sum() > 10:
                 lum_z = np.clip(inside.mean(2), 0, 255)
                 med = float(np.median(lum_z[zone]))
-                spot = (zone & (lum_z > max(160.0, med + 0.35 * (255 - med)))).astype(np.uint8)
+                spot = zone & (lum_z > max(160.0, med + 0.35 * (255 - med)))
+                # where the photo's own reflex went with the head motion, a softer (greyer) rest
+                # of it counts too
+                disk = (((gx - c_old[0]) ** 2 + (gy - c_old[1]) ** 2) <= (1.1 * r_old) ** 2) & (gy < c_old[1])
+                lum_s = S.mean(2)
+                if disk.any():
+                    ref = (disk & (lum_s > max(170.0, float(np.median(lum_s[disk])) + 0.5 * (255 - float(np.median(lum_s[disk])))))).astype(np.uint8)
+                    d = c_mov - c_old
+                    ref = cv2.warpAffine(ref, np.float32([[1, 0, d[0]], [0, 1, d[1]]]), (w, h), flags=cv2.INTER_NEAREST)
+                    ref = cv2.dilate(ref, np.ones((5, 5), np.uint8)) > 0
+                    spot |= zone & ref & (lum_z > med + 0.12 * (255 - med))
+                spot = spot.astype(np.uint8)
                 if spot.any():
                     spot = cv2.dilate(spot, np.ones((5, 5), np.uint8)) * (ball[..., 0] < 0.9)
                     fixed = cv2.inpaint(np.clip(inside, 0, 255).astype(np.uint8), spot.astype(np.uint8), 3,
