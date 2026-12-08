@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3D-Modell – Looking Portrait</title>
+<!--
+  The 3D variant: one photo becomes a 3D model, the head turns to the pointer.
+  Needs  python edit.py  (API /api/3d, see lookingportrait/api3d.py). The normal editor is not changed.
+-->
+<style>
+:root{
+  --bg:#f3f2ee;--panel:#ffffff;--ink:#1c1f1d;--muted:#646b67;--line:#dedcd5;--accent:#5b3fd1;--accent-ink:#fff;
+  --warn-bg:#fff4d6;--warn-ink:#6b4b00;--ok:#1f7a4a;--stage:#e6e4de;--shadow:0 1px 2px rgba(0,0,0,.06),0 8px 24px -12px rgba(0,0,0,.18);
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#141615;--panel:#1d201e;--ink:#eceeeb;--muted:#9ba29e;--line:#2f3431;--accent:#9d86ff;--accent-ink:#140d33;
+  --warn-bg:#3a2f12;--warn-ink:#ffdf8a;--ok:#5fd39a;--stage:#0f1110;color-scheme:dark}}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+button,select,input,textarea{font:inherit;color:inherit}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem 1rem;padding:.7rem 16px;border-bottom:1px solid var(--line);background:var(--panel);position:sticky;top:0;z-index:5}
+header .grow{flex:1}
+nav.pages{display:flex;gap:2px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:3px}
+nav.pages a{text-decoration:none;color:var(--muted);font-weight:650;font-size:.92rem;padding:.3rem .75rem;border-radius:7px}
+nav.pages a:hover{color:var(--ink)}
+nav.pages a[aria-current="page"]{background:var(--panel);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.status{color:var(--muted);font-size:.9rem}
+.status.ok{color:var(--ok)} .status.err{color:#c0392b}
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:.45rem .8rem;cursor:pointer;text-decoration:none;display:inline-block}
+.btn:hover{border-color:var(--muted)}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:transparent;font-weight:600}
+.btn:disabled{opacity:.5;cursor:default}
+.btn[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:transparent}
+.hidden{display:none!important}
+main{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:16px;padding:16px;max-width:1700px;margin:0 auto}
+@media (max-width:960px){main{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow)}
+.card h2{font-size:1rem;margin:0;padding:12px 16px;border-bottom:1px solid var(--line)}
+.card .in{padding:14px 16px;display:grid;gap:14px}
+.stage{background:var(--stage);border-radius:0 0 12px 12px;padding:16px;min-height:320px;display:grid;place-items:center}
+.stage looking-portrait-3d{width:100%;max-width:calc(78vh * var(--r,1.5));border-radius:8px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 16px;border-bottom:1px solid var(--line);font-size:.9rem}
+.empty{text-align:center;color:var(--muted);padding:40px 24px;max-width:520px}
+.hint{color:var(--muted);font-size:.88rem;margin:0}
+label.row{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:center;font-size:.92rem}
+label.row input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--accent)}
+label.row output{font-variant-numeric:tabular-nums;color:var(--muted)}
+label.row small{grid-column:1/-1;color:var(--muted)}
+textarea{width:100%;min-height:92px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:.5rem;font:12.5px/1.4 ui-monospace,Menlo,monospace;resize:vertical}
+dialog{border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink);padding:20px;max-width:440px;width:calc(100% - 32px)}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+dialog form{display:grid;gap:12px}
+dialog label{display:grid;gap:4px;font-size:.92rem}
+dialog input[type=text],dialog input[type=file],dialog select{padding:.5rem;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+dialog h2{margin:0;font-size:1.05rem}
+.busy{display:flex;gap:10px;align-items:center}
+.spin{width:18px;height:18px;border:3px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:sp 1s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spin{animation:none}}
+</style>
+</head>
+<body>
+<header>
+  <nav class="pages" aria-label="Seiten"><a href="editor.html">Portrait-Editor</a><a href="driver.html">Referenzvideo</a><a href="3d.html" aria-current="page">3D-Modell</a></nav>
+  <select id="headSel" class="btn hidden" aria-label="3D-Kopf wählen"></select>
+  <button id="newBtn" class="btn primary">＋ Neues 3D-Modell</button>
+  <a id="zipBtn" class="btn hidden" href="#" download>ZIP</a>
+  <button id="delBtn" class="btn hidden" title="Dieses 3D-Modell löschen">Löschen</button>
+  <span class="grow"></span>
+  <span id="status" class="status" role="status"></span>
+</header>
+
+<main>
+  <section class="card">
+    <div class="bar">
+      <span>Maus:</span>
+      <button class="btn" data-mode="follow" aria-pressed="true">Kopf folgt der Maus</button>
+      <button class="btn" data-mode="orbit" aria-pressed="false">Frei drehen (ziehen)</button>
+      <span class="grow" style="flex:1"></span>
+      <span id="info" class="status"></span>
+    </div>
+    <div class="stage" id="stage">
+      <div class="empty" id="empty">
+        <p><b>Aus einem Foto wird ein 3D-Modell.</b></p>
+        <p>Die KI misst, wie weit jeder Punkt vom Foto weg ist. Daraus baut sie ein Modell. Die Farbe ist das echte Foto. Das dauert ca. 15 Sekunden.</p>
+        <p><button class="btn primary" id="newBtn2">＋ Neues 3D-Modell</button></p>
+      </div>
+    </div>
+  </section>
+
+  <aside class="card" id="side">
+    <h2>Gefühl einstellen</h2>
+    <div class="in">
+      <label class="row">Drehung links/rechts <output id="o-yaw"></output>
+        <input type="range" id="yaw" min="0" max="40" step="1">
+        <small>Mehr als 25° zeigt Ränder, die das Foto nicht kennt.</small></label>
+      <label class="row">Drehung oben/unten <output id="o-pitch"></output>
+        <input type="range" id="pitch" min="0" max="30" step="1"></label>
+      <label class="row">Tempo <output id="o-ease"></output>
+        <input type="range" id="ease" min="0.02" max="0.3" step="0.01">
+        <small>Klein = ruhig und weich.</small></label>
+      <label class="row">Tiefe <output id="o-depth"></output>
+        <input type="range" id="depth" min="0" max="1.6" step="0.05">
+        <small>1 = gemessen. 0 = flach.</small></label>
+      <label class="row">Schultern gehen mit <output id="o-parallax"></output>
+        <input type="range" id="parallax" min="0" max="1" step="0.05"></label>
+      <label class="row">Licht ändert sich beim Drehen <output id="o-light"></output>
+        <input type="range" id="light" min="0" max="1.5" step="0.05"></label>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn primary" id="saveBtn" disabled>Speichern</button>
+        <button class="btn" id="resetBtn" disabled>Zurück auf Standard</button>
+      </div>
+      <div>
+        <p class="hint" style="margin-bottom:6px"><b>Einbauen:</b> ZIP laden, Ordner auf den Server, dann diese zwei Zeilen in die Seite.</p>
+        <textarea id="code" readonly aria-label="Code zum Einbauen"></textarea>
+      </div>
+      <p class="hint">Werkzeuge: Depth Anything V2 Small, MediaPipe, MODNet, OpenCV. Alle gratis und für Verkauf erlaubt (Apache-2.0).</p>
+    </div>
+  </aside>
+</main>
+
+<dialog id="dlg">
+  <form method="dialog" id="form">
+    <h2>Neues 3D-Modell</h2>
+    <label>Foto (JPG, PNG, WebP). Am besten: Gesicht von vorne, gut hell.
+      <input type="file" id="file" accept="image/jpeg,image/png,image/webp"></label>
+    <label id="oldWrap" class="hidden">Oder ein Foto, das schon da ist
+      <select id="old"><option value="">– wählen –</option></select></label>
+    <label>Name (klein, ohne Leerzeichen)
+      <input type="text" id="name" maxlength="60" pattern="[a-z0-9][a-z0-9-]*" placeholder="anna-3d"></label>
+    <p id="dlgMsg" class="status err"></p>
+    <div class="busy hidden" id="busy"><span class="spin"></span><span>Die KI baut das Modell … ca. 15 Sekunden.</span></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end">
+      <button class="btn" type="button" id="cancel">Abbrechen</button>
+      <button class="btn primary" type="submit" id="go">Modell bauen</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="looking-portrait-3d.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const KEYS = ["yaw", "pitch", "ease", "depth", "parallax", "light"];
+const STD = { yaw: 20, pitch: 12, ease: 0.06, depth: 1, parallax: 0.25, light: 0.5 };
+let heads = [], cur = null, el = null, saved = {};
+const status = (t, cls = "") => { $("status").textContent = t; $("status").className = "status " + cls; };
+
+async function api(path, opt) {
+  const r = await fetch(path, opt);
+  if (r.status === 401) { location.href = "/login"; throw new Error("Bitte neu anmelden."); }
+  if (!r.ok) throw new Error((await r.text()) || "Fehler " + r.status);
+  return r.json();
+}
+
+async function refresh(pick) {
+  const d = await api("/api/3d");
+  heads = d.heads;
+  const sel = $("headSel");
+  sel.innerHTML = heads.map((h) => `<option>${h.name}</option>`).join("");
+  sel.classList.toggle("hidden", !heads.length);
+  $("old").innerHTML = '<option value="">– wählen –</option>' + d.photos.map((p) => `<option>${p}</option>`).join("");
+  $("oldWrap").classList.toggle("hidden", !d.photos.length);
+  const want = pick || new URLSearchParams(location.search).get("head") || (cur && cur.name);
+  show(heads.find((h) => h.name === want) || heads[0] || null);
+}
+
+function show(h) {
+  cur = h;
+  for (const id of ["zipBtn", "delBtn"]) $(id).classList.toggle("hidden", !h);
+  $("saveBtn").disabled = $("resetBtn").disabled = !h;
+  $("empty").classList.toggle("hidden", !!h);
+  if (el) { el.remove(); el = null; }
+  if (!h) { $("code").value = ""; $("info").textContent = ""; return; }
+  $("headSel").value = h.name;
+  history.replaceState(null, "", "?head=" + h.name);
+  $("zipBtn").href = `/api/3d/${h.name}/zip`;
+  saved = { ...STD, ...h.player };
+  el = document.createElement("looking-portrait-3d");
+  el.setAttribute("manifest", `/dist3d/${h.name}/head3d.json?t=${Date.now()}`);
+  el.style.setProperty("--r", h.width / h.height);
+  $("stage").style.setProperty("--r", h.width / h.height);
+  $("stage").append(el);
+  for (const k of KEYS) set(k, saved[k]);
+  mode("follow");
+  $("info").textContent = `${h.width} × ${h.height} px · gebaut in ${h.made?.seconds ?? "?"} s`;
+  $("code").value = `<script src="/${h.name}/looking-portrait-3d.js" defer><\/script>\n<looking-portrait-3d manifest="/${h.name}/head3d.json" alt="Porträt"></looking-portrait-3d>`;
+  status("");
+}
+
+function set(k, v) {
+  $(k).value = v; $("o-" + k).textContent = k === "yaw" || k === "pitch" ? v + "°" : (+v).toFixed(2);
+  if (el) el.setAttribute(k, v);
+}
+function mode(m) {
+  for (const b of document.querySelectorAll("[data-mode]")) b.setAttribute("aria-pressed", b.dataset.mode === m);
+  if (el) el.setAttribute("mode", m);
+}
+const values = () => Object.fromEntries(KEYS.map((k) => [k, +$(k).value]));
+const dirty = () => KEYS.some((k) => +$(k).value !== +saved[k]);
+
+for (const k of KEYS) $(k).addEventListener("input", () => { set(k, $(k).value); status(dirty() ? "Nicht gespeichert" : ""); });
+for (const b of document.querySelectorAll("[data-mode]")) b.addEventListener("click", () => mode(b.dataset.mode));
+$("headSel").addEventListener("change", () => show(heads.find((h) => h.name === $("headSel").value)));
+$("resetBtn").addEventListener("click", () => { for (const k of KEYS) set(k, STD[k]); status(dirty() ? "Nicht gespeichert" : ""); });
+$("saveBtn").addEventListener("click", async () => {
+  try {
+    const m = await api(`/api/3d/${cur.name}/player`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(values()) });
+    Object.assign(cur, m); saved = { ...STD, ...m.player }; status("Gespeichert ✓", "ok");
+  } catch (e) { status(e.message, "err"); }
+});
+$("delBtn").addEventListener("click", async () => {
+  if (!cur || !confirm(`3D-Modell «${cur.name}» löschen?`)) return;
+  try { await api(`/api/3d/${cur.name}`, { method: "DELETE" }); cur = null; await refresh(); status("Gelöscht", "ok"); }
+  catch (e) { status(e.message, "err"); }
+});
+
+const open = () => { $("dlgMsg").textContent = ""; $("busy").classList.add("hidden"); $("go").disabled = false; $("dlg").showModal(); };
+$("newBtn").addEventListener("click", open); $("newBtn2").addEventListener("click", open);
+$("cancel").addEventListener("click", () => $("dlg").close());
+const slug = (s) => s.toLowerCase().replace(/\.[a-z0-9]+$/, "").replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 50);
+$("file").addEventListener("change", () => { const f = $("file").files[0]; if (f && !$("name").value) $("name").value = slug(f.name) + "-3d"; if (f) $("old").value = ""; });
+$("old").addEventListener("change", () => { if ($("old").value) { $("file").value = ""; if (!$("name").value) $("name").value = $("old").value + "-3d"; } });
+$("form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = $("file").files[0], old = $("old").value, name = slug($("name").value);
+  if (!f && !old) return ($("dlgMsg").textContent = "Bitte ein Foto wählen.");
+  if (!name) return ($("dlgMsg").textContent = "Bitte einen Namen geben.");
+  if (heads.some((h) => h.name === name) && !confirm(`«${name}» gibt es schon. Ersetzen?`)) return;
+  $("dlgMsg").textContent = ""; $("busy").classList.remove("hidden"); $("go").disabled = true;
+  try {
+    const q = `?name=${encodeURIComponent(name)}` + (f ? "" : `&photo=${encodeURIComponent(old)}`);
+    await api("/api/3d" + q, { method: "POST", body: f || null });
+    $("dlg").close(); $("file").value = ""; $("name").value = ""; $("old").value = "";
+    await refresh(name); status("3D-Modell fertig ✓", "ok");
+  } catch (err) { $("dlgMsg").textContent = err.message; }
+  finally { $("busy").classList.add("hidden"); $("go").disabled = false; }
+});
+addEventListener("beforeunload", (e) => { if (cur && dirty()) e.preventDefault(); });
+refresh().catch((e) => status(e.message, "err"));
+</script>
+</body>
+</html>

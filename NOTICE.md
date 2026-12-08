@@ -23,3 +23,18 @@ The video mode (`driver7x7/animate.py`, `video_job.py`) uses the same two parts.
 is written with the `ffmpeg` program when it is installed (the editor's Docker image installs the
 Debian package; ffmpeg is called as a separate program and is not part of this repository), else
 with OpenCV as WebM (VP9).
+
+## 3D variant (generate3d.py, lookingportrait/head3d.py)
+
+Does not use LivePortrait. It downloads and uses:
+
+| Part | Used for | License |
+|---|---|---|
+| [Depth Anything V2 **Small**](https://huggingface.co/depth-anything/Depth-Anything-V2-Small-hf) | depth of every pixel | Apache-2.0 |
+| [MODNet](https://github.com/ZHKKKe/MODNet) (ONNX file from `Xenova/modnet`) | cutting the person out, with fine hair | Apache-2.0 |
+| [MediaPipe Face Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker) | face position and true face depth scale | Apache-2.0 |
+| OpenCV, transformers, onnxruntime | image maths, running the models | Apache-2.0 / Apache-2.0 / MIT |
+
+**Do not swap in** Depth Anything V2 *Base* or *Large* (CC-BY-NC-4.0), Apple Depth Pro (research licence),
+RMBG (non-commercial) or FLAME-based face models such as DECA/EMOCA (non-commercial). They are not used here.
+The browser part (`web/looking-portrait-3d.js`) is plain WebGL with no library.

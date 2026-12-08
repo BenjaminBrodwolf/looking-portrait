@@ -37,6 +37,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 from driver7x7.editor_api import DriverAPI
 from driver7x7 import gpu
 from lookingportrait.accounts import ADMIN, Accounts
+from lookingportrait.api3d import Api3D
 from lookingportrait.export import write_pages
 from lookingportrait.jobs import Jobs
 from lookingportrait.paths import ROOT, WEB
@@ -312,6 +313,7 @@ def make_handler(data: Path, auth: Auth):
             self.dist, self.work, self.fotos = space / "dist", space / "work", space / "fotos"
             self.dist.mkdir(parents=True, exist_ok=True)
             self.driver = driver_for(space)
+            self.api3d = Api3D(space)  # 3D variant (web/3d.html), own folder dist3d/
             self.jobs = OwnerJobs(JOBS, owner, self.admin)
             return True
 
@@ -426,6 +428,8 @@ def make_handler(data: Path, auth: Auth):
                 head = parse_qs(urlparse(self.path).query).get("head", [""])[0]
                 self.redirect("/web/editor.html" + ("?head=" + head if NAME.match(head) else ""))
             elif self.driver.get(self, path):
+                pass
+            elif self.api3d.get(self, path):
                 pass
             elif path.startswith("/web/"):
                 self.file(WEB, path[5:])
@@ -566,6 +570,8 @@ def make_handler(data: Path, auth: Auth):
                 except (ValueError, TypeError):
                     return self.send(400, "ungültige Einstellung")
             if self.driver.post(self, path, self.jobs):
+                return
+            if self.api3d.post(self, path):
                 return
             if (m := re.match(r"^/api/heads/([^/]+)/share$", path)) and (d := self.head_dir(m[1])):
                 return self.json({"url": self.share_url(shares.create(d))})
@@ -866,6 +872,8 @@ def make_handler(data: Path, auth: Auth):
                 return self.accounts_list()
             if urlparse(self.path).path == "/api/driver/mask":
                 return self.driver.mask(self, "DELETE")
+            if self.api3d.delete(self, unquote(urlparse(self.path).path)):
+                return
             if (m := re.match(r"^/api/heads/([^/]+)/share$", urlparse(self.path).path)) and (d := self.head_dir(m[1])):
                 return self.json({"removed": shares.remove(d)})
             if (m := re.match(r"^/api/heads/([^/]+)$", unquote(urlparse(self.path).path))) and (d := self.head_dir(m[1])):
