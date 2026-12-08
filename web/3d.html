@@ -95,7 +95,7 @@ dialog h2{margin:0;font-size:1.05rem}
     <div class="in">
       <label class="row">Drehung links/rechts <output id="o-yaw"></output>
         <input type="range" id="yaw" min="0" max="40" step="1">
-        <small>Mehr als 25° zeigt Ränder, die das Foto nicht kennt.</small></label>
+        <small id="yawHint">Mehr als 25° zeigt Ränder, die das Foto nicht kennt.</small></label>
       <label class="row">Drehung oben/unten <output id="o-pitch"></output>
         <input type="range" id="pitch" min="0" max="30" step="1"></label>
       <label class="row">Tempo <output id="o-ease"></output>
@@ -108,6 +108,15 @@ dialog h2{margin:0;font-size:1.05rem}
         <input type="range" id="parallax" min="0" max="1" step="0.05"></label>
       <label class="row">Licht ändert sich beim Drehen <output id="o-light"></output>
         <input type="range" id="light" min="0" max="1.5" step="0.05"></label>
+      <label class="row">Augen schauen zuerst zur Maus <output id="o-eyes"></output>
+        <input type="range" id="eyes" min="0" max="1.5" step="0.05">
+        <small>Erst die Augen, dann folgt der Kopf. 0 = aus.</small></label>
+      <label class="row">Kamera wandert mit <output id="o-camera"></output>
+        <input type="range" id="camera" min="0" max="3" step="0.1">
+        <small>Der Hintergrund schiebt sich leicht gegen den Kopf.</small></label>
+      <label class="row">Kamera nah <output id="o-perspective"></output>
+        <input type="range" id="perspective" min="0.5" max="3" step="0.1">
+        <small>Gross = Kamera nah: die Nase wächst beim Drehen. 1 = weit weg.</small></label>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <button class="btn primary" id="saveBtn" disabled>Speichern</button>
         <button class="btn" id="resetBtn" disabled>Zurück auf Standard</button>
@@ -128,10 +137,12 @@ dialog h2{margin:0;font-size:1.05rem}
       <input type="file" id="file" accept="image/jpeg,image/png,image/webp"></label>
     <label id="oldWrap" class="hidden">Oder ein Foto, das schon da ist
       <select id="old"><option value="">– wählen –</option></select></label>
+    <label>Oder Variante A: 1 bis 4 kurze Videos, in denen der Kopf dreht (z. B. von Wan 2.2). Jedes Video startet wie das Foto.
+      <input type="file" id="clips" accept="video/mp4,video/quicktime,video/webm" multiple></label>
     <label>Name (klein, ohne Leerzeichen)
       <input type="text" id="name" maxlength="60" pattern="[a-z0-9][a-z0-9-]*" placeholder="anna-3d"></label>
     <p id="dlgMsg" class="status err"></p>
-    <div class="busy hidden" id="busy"><span class="spin"></span><span>Die KI baut das Modell … ca. 15 Sekunden.</span></div>
+    <div class="busy hidden" id="busy"><span class="spin"></span><span id="busyText">Die KI baut das Modell … ca. 15 Sekunden.</span></div>
     <div style="display:flex;gap:8px;justify-content:flex-end">
       <button class="btn" type="button" id="cancel">Abbrechen</button>
       <button class="btn primary" type="submit" id="go">Modell bauen</button>
@@ -142,8 +153,8 @@ dialog h2{margin:0;font-size:1.05rem}
 <script src="looking-portrait-3d.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
-const KEYS = ["yaw", "pitch", "ease", "depth", "parallax", "light"];
-const STD = { yaw: 20, pitch: 12, ease: 0.06, depth: 1, parallax: 0.25, light: 0.5 };
+const KEYS = ["yaw", "pitch", "ease", "depth", "parallax", "light", "eyes", "camera", "perspective"];
+const STD = { yaw: 20, pitch: 12, ease: 0.06, depth: 1, parallax: 0.25, light: 0.5, eyes: 1, camera: 1, perspective: 1.6 };
 let heads = [], cur = null, el = null, saved = {};
 const status = (t, cls = "") => { $("status").textContent = t; $("status").className = "status " + cls; };
 
@@ -177,6 +188,8 @@ function show(h) {
   history.replaceState(null, "", "?head=" + h.name);
   $("zipBtn").href = `/api/3d/${h.name}/zip`;
   saved = { ...STD, ...h.player };
+  $("yaw").max = h.keys ? Math.max(40, Math.ceil(saved.yaw)) : 40;
+  $("yawHint").textContent = h.keys ? "Die Seiten kommen aus dem Video. Mehr als das Video zeigt, geht nicht." : "Mehr als 25° zeigt Ränder, die das Foto nicht kennt.";
   el = document.createElement("looking-portrait-3d");
   el.setAttribute("manifest", `/dist3d/${h.name}/head3d.json?t=${Date.now()}`);
   el.style.setProperty("--r", h.width / h.height);
@@ -184,7 +197,7 @@ function show(h) {
   $("stage").append(el);
   for (const k of KEYS) set(k, saved[k]);
   mode("follow");
-  $("info").textContent = `${h.width} × ${h.height} px · gebaut in ${h.made?.seconds ?? "?"} s`;
+  $("info").textContent = `${h.width} × ${h.height} px · gebaut in ${h.made?.seconds ?? "?"} s` + (h.keys ? ` · ${h.keys.length} Stütz-Modelle aus Video` : "");
   $("code").value = `<script src="/${h.name}/looking-portrait-3d.js" defer><\/script>\n<looking-portrait-3d manifest="/${h.name}/head3d.json" alt="Porträt"></looking-portrait-3d>`;
   status("");
 }
@@ -224,15 +237,31 @@ $("file").addEventListener("change", () => { const f = $("file").files[0]; if (f
 $("old").addEventListener("change", () => { if ($("old").value) { $("file").value = ""; if (!$("name").value) $("name").value = $("old").value + "-3d"; } });
 $("form").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const f = $("file").files[0], old = $("old").value, name = slug($("name").value);
-  if (!f && !old) return ($("dlgMsg").textContent = "Bitte ein Foto wählen.");
+  const f = $("file").files[0], old = $("old").value, name = slug($("name").value), clips = [...$("clips").files].slice(0, 4);
+  if (!f && !old && !clips.length) return ($("dlgMsg").textContent = "Bitte ein Foto oder Videos wählen.");
   if (!name) return ($("dlgMsg").textContent = "Bitte einen Namen geben.");
   if (heads.some((h) => h.name === name) && !confirm(`«${name}» gibt es schon. Ersetzen?`)) return;
   $("dlgMsg").textContent = ""; $("busy").classList.remove("hidden"); $("go").disabled = true;
   try {
-    const q = `?name=${encodeURIComponent(name)}` + (f ? "" : `&photo=${encodeURIComponent(old)}`);
-    await api("/api/3d" + q, { method: "POST", body: f || null });
-    $("dlg").close(); $("file").value = ""; $("name").value = ""; $("old").value = "";
+    if (clips.length) {   // variant A: upload the clips one by one, then build in the background and wait
+      for (let i = 0; i < clips.length; i++) {
+        $("busyText").textContent = `Video ${i + 1} von ${clips.length} wird hochgeladen …`;
+        await api(`/api/3d/clip?name=${encodeURIComponent(name)}&part=${i}`, { method: "POST", body: clips[i] });
+      }
+      await api(`/api/3d?name=${encodeURIComponent(name)}&video=1`, { method: "POST" });
+      for (;;) {
+        await new Promise((r) => setTimeout(r, 2000));
+        const j = (await api("/api/3d")).jobs[name];
+        if (!j) break;
+        if (j.state === "error") throw new Error(j.msg);
+        $("busyText").textContent = "Die KI baut die Stütz-Modelle (ca. 1 Minute) … " + j.msg;
+      }
+    } else {
+      $("busyText").textContent = "Die KI baut das Modell … ca. 15 Sekunden.";
+      const q = `?name=${encodeURIComponent(name)}` + (f ? "" : `&photo=${encodeURIComponent(old)}`);
+      await api("/api/3d" + q, { method: "POST", body: f || null });
+    }
+    $("dlg").close(); $("file").value = ""; $("name").value = ""; $("old").value = ""; $("clips").value = "";
     await refresh(name); status("3D-Modell fertig ✓", "ok");
   } catch (err) { $("dlgMsg").textContent = err.message; }
   finally { $("busy").classList.add("hidden"); $("go").disabled = false; }

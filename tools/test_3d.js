@@ -5,7 +5,7 @@
  * smooth (no jump, no overshoot), it stops drawing when nothing moves, orbit mode, single-file page.
  *
  *   python tools/fake_export3d.py --out dist-test
- *   (cd dist-test/fake3d && python -m http.server 8000) & node tools/test_3d.js http://localhost:8000
+ *   (cd dist-test && python -m http.server 8000) & node tools/test_3d.js http://localhost:8000/fake3d http://localhost:8000/fake3d-keys
  */
 const { chromium } = require("playwright");
 const base = (process.argv[2] || "http://localhost:8000").replace(/\/$/, "");
@@ -78,6 +78,22 @@ const DOT = () => {
   await page.waitForTimeout(2500);
   const o2 = await page.evaluate(DOT);
   check("Frei drehen: Ziehen nach rechts dreht nach rechts und bleibt", o2.x > o0.x + 8, `dx=${(o2.x - o0.x).toFixed(1)}`);
+
+  // key models (variant A): the same ball three times, at −10°, 0°, +10°. Turning through them must be one even motion.
+  if (process.argv[3]) {
+    await page.goto(process.argv[3].replace(/\/$/, "") + "/index.html");
+    await page.waitForSelector("looking-portrait-3d[data-ready]", { timeout: 15000 });
+    const xs = [];
+    for (let i = 0; i <= 24; i++) {
+      xs.push(await page.evaluate((x) => { const el = document.querySelector("looking-portrait-3d"); el.setAttribute("light", 0); el.aim = () => ({ x, y: 0 }); el.rot.x = el.eye.x = x; el.rot.y = el.eye.y = 0; return [el.plan().length, 0]; }, -1 + i / 12)
+        .then(async ([n]) => [n, (await page.evaluate(DOT)).x]));
+    }
+    const pos = xs.map((v) => v[1]), d = pos.slice(1).map((v, i) => v - pos[i]), mean = (pos[24] - pos[0]) / 24;
+    check("Stütz-Modelle: an manchen Stellen werden zwei gemischt", xs.some((v) => v[0] === 2) && xs.some((v) => v[0] === 1));
+    check("Stütz-Modelle: Nase wandert gleichmässig von links nach rechts", mean > 1 && Math.min(...d) > 0.3 * mean && Math.max(...d) < 2 * mean,
+      `Schritt ${Math.min(...d).toFixed(1)} … ${Math.max(...d).toFixed(1)} px, Mittel ${mean.toFixed(1)}`);
+    check("Stütz-Modelle: Ruhe = Foto", Math.abs(pos[12] - 500.2) < 2, `x=${pos[12].toFixed(1)}`);
+  }
 
   check("keine Fehler in der Seite", errors.length === 0, errors.join(" | "));
   await browser.close();
