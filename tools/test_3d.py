@@ -8,6 +8,7 @@ import io
 import json
 import sys
 import tempfile
+import time
 import urllib.parse
 import threading
 import zipfile
@@ -45,7 +46,7 @@ def main():
     ben = Client(base)
     check(ben.req("POST", "/login", form={"password": PW})[0] == 303, "Admin-Login")
     code, d = ben.json("GET", "/api/3d")
-    check(code == 200 and d == {"heads": [], "photos": []}, "am Anfang leer")
+    check(code == 200 and d == {"heads": [], "photos": [], "jobs": {}}, "am Anfang leer")
     check(ben.req("GET", "/web/3d.html")[0] == 200, "Seite 3d.html kommt")
     check('href="3d.html"' in ben.req("GET", "/web/editor.html")[1], "Editor hat den Link «3D-Modell»")
 
@@ -82,6 +83,24 @@ def main():
     code, m = anna.json("POST", "/api/3d?name=mein", PNG)
     check(code == 200 and [h["name"] for h in anna.json("GET", "/api/3d")[1]["heads"]] == ["mein"], "Freundin baut ihr eigenes 3D-Modell")
     check([h["name"] for h in ben.json("GET", "/api/3d")[1]["heads"]] == ["kopf-eins"], "Admin sieht nur seine")
+
+    # variant A: key models from uploaded video clips, built in the background
+    MP4 = b"\x00\x00\x00\x18ftypmp42" + b"0" * 32
+    check(ben.req("POST", "/api/3d/clip?name=keys&part=0", body=b"kein video")[0] == 400, "Clip: kein Video abgelehnt")
+    check(ben.req("POST", "/api/3d?name=keys&video=1")[0] == 400, "Variante A ohne Clip: abgelehnt")
+    check(ben.req("POST", "/api/3d/clip?name=keys&part=0", body=MP4)[0] == 200 and ben.req("POST", "/api/3d/clip?name=keys&part=1", body=MP4)[0] == 200, "2 Clips hochgeladen")
+    check(ben.req("POST", "/api/3d/clip?name=keys&part=9", body=MP4)[0] == 400, "zu viele Clips: abgelehnt")
+    check(ben.json("POST", "/api/3d?name=keys&video=1")[1] == {"building": True}, "Variante A startet im Hintergrund")
+    for _ in range(50):
+        time.sleep(0.1)
+        code, d = ben.json("GET", "/api/3d")
+        if not d["jobs"]:
+            break
+    k = next((h for h in d["heads"] if h["name"] == "keys"), None)
+    check(k and len(k["keys"]) == 3 and k["rest"] == 1 and not (data / "dist3d" / ".clips" / "keys").exists(), "Variante A fertig: 3 Stütz-Modelle, Clips aufgeräumt")
+    check(ben.req("DELETE", "/api/3d/keys")[0] == 200, "Variante A löschen")
+    code, m = ben.json("POST", "/api/3d/kopf-eins/player", {"eyes": 5, "camera": 2, "perspective": 0.1})
+    check(m["player"]["eyes"] == 2 and m["player"]["camera"] == 2 and m["player"]["perspective"] == 0.5, "neue Regler: Augen, Kamera, Kamera nah")
 
     check(ben.req("DELETE", "/api/3d/kopf-eins")[0] == 200 and not d3.exists(), "löschen")
     check(ben.json("GET", "/api/3d")[1]["heads"] == [], "Liste wieder leer")

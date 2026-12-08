@@ -15,8 +15,12 @@ from .paths import WEB
 
 NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,59}$")
 PHOTO_TYPES = {b"\xff\xd8\xff": ".jpg", b"\x89PNG": ".png", b"RIFF": ".webp"}
-PLAYER_KEYS = {"yaw": (0, 45), "pitch": (0, 35), "ease": (0.01, 1), "depth": (0, 2), "parallax": (0, 1), "light": (0, 2)}
+PLAYER_KEYS = {"yaw": (0, 45), "pitch": (0, 35), "ease": (0.01, 1), "depth": (0, 2), "parallax": (0, 1), "light": (0, 2),
+               "camera": (0, 3), "perspective": (0.5, 3), "eyes": (0, 2)}
 BUILD = threading.Lock()   # one photo at a time: the depth AI uses all CPU cores
+VIDEO_SIGS = (b"ftyp", b"\x1aE\xdf\xa3")   # mp4/mov (at byte 4), webm (at byte 0)
+MAX_CLIPS = 4
+JOBS: dict = {}            # (folder, name) -> {"state": "building" | "error", "msg": …}: key models from video take about a minute
 
 PAGE = """<!doctype html>
 <html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -55,9 +59,13 @@ def standalone(d: Path, meta: dict) -> str:
     import base64
     mime = {".webp": "image/webp", ".png": "image/png", ".jpg": "image/jpeg"}
     m = dict(meta)
+    uri = lambda name: f"data:{mime[(d / name).suffix]};base64," + base64.b64encode((d / name).read_bytes()).decode()
     for k in ("person", "background", "maps", "poster"):
-        f = d / meta[k]
-        m[k] = f"data:{mime[f.suffix]};base64," + base64.b64encode(f.read_bytes()).decode()
+        m[k] = uri(meta[k])
+    if meta.get("keys"):     # several key models: the rest pose is one of them, do not pack it twice
+        m["keys"] = [{**k, **{f: uri(k[f]) for f in ("person", "background", "maps")}} for k in meta["keys"]]
+        for f in ("person", "background", "maps"):
+            m[f] = ""
     js = (WEB / "looking-portrait-3d.js").read_text(encoding="utf-8")
     esc = lambda s: str(s).replace("&", "&amp;").replace('"', "&quot;").replace("<", "&lt;")
     return f"""<!doctype html>
@@ -133,7 +141,8 @@ class Api3D:
     # ---- routes (h = the request handler of edit.py)
     def get(self, h, path) -> bool:
         if path == "/api/3d":
-            h.json({"heads": self.list(), "photos": self.photos()})
+            jobs = {k[1]: v for k, v in JOBS.items() if k[0] == str(self.root)}
+            h.json({"heads": self.list(), "photos": self.photos(), "jobs": jobs})
         elif path.startswith("/dist3d/"):
             h.file(self.root, path[8:]) if self.root.is_dir() else h.send(404, "nicht gefunden")
         elif (m := re.match(r"^/api/3d/([^/]+)/zip$", path)) and (d := self.dir(m[1])):
@@ -145,6 +154,8 @@ class Api3D:
     def post(self, h, path) -> bool:
         if path == "/api/3d":
             self.new(h)
+        elif path == "/api/3d/clip":
+            self.clip(h)
         elif (m := re.match(r"^/api/3d/([^/]+)/player$", path)) and (d := self.dir(m[1])):
             try:
                 data = json.loads(h.body() or b"{}")
@@ -174,6 +185,9 @@ class Api3D:
         name = re.sub(r"[^a-z0-9-]+", "-", (q.get("name", [""])[0]).lower()).strip("-")[:60]
         if not NAME.match(name):
             return h.send(400, "Name fehlt: nur Buchstaben, Zahlen und - erlaubt.")
+        if q.get("video", [""])[0] == "1":
+            return self.new_keys(h, name, q.get("alt", [""])[0][:300])
+        JOBS.pop((str(self.root), name), None)
         try:
             img = h.body()
         except ValueError:
@@ -211,6 +225,59 @@ class Api3D:
                 shutil.rmtree(d, ignore_errors=True)
             return h.send(422, str(e) or "Das hat nicht geklappt.")
         h.json(meta)
+
+    def clip(self, h):
+        """Upload one video clip for key models. ?name=<head> &part=0…3. Body = mp4/mov/webm."""
+        q = parse_qs(urlparse(h.path).query)
+        name = q.get("name", [""])[0]
+        part = q.get("part", ["0"])[0]
+        if not NAME.match(name) or part not in [str(i) for i in range(MAX_CLIPS)]:
+            return h.send(400, "Name oder Teil fehlt.")
+        try:
+            data = h.body()
+        except ValueError:
+            return h.send(413, "Video zu gross (max. 60 MB).")
+        if not (data[4:8] == VIDEO_SIGS[0] or data.startswith(VIDEO_SIGS[1])):
+            return h.send(400, "Bitte ein MP4, MOV oder WebM hochladen.")
+        d = self.root / ".clips" / name
+        d.mkdir(parents=True, exist_ok=True)
+        if part == "0":
+            for old in d.iterdir():
+                old.unlink()
+        (d / f"{part}.mp4").write_bytes(data)
+        h.json({"ok": True})
+
+    def new_keys(self, h, name: str, alt: str):
+        """Key models from the uploaded clips. Takes about a minute, so it runs in the background; /api/3d shows the state."""
+        clips = sorted((self.root / ".clips" / name).glob("*.mp4")) if (self.root / ".clips" / name).is_dir() else []
+        if not clips:
+            return h.send(400, "Video fehlt.")
+        key, d = (str(self.root), name), self.root / name
+        if JOBS.get(key, {}).get("state") == "building":
+            return h.send(409, "Dieses Modell wird schon gebaut.")
+        JOBS[key] = {"state": "building", "msg": "Wartet …"}
+
+        def run():
+            try:
+                with BUILD:
+                    say = lambda *a: JOBS[key].update(msg=" ".join(str(x) for x in a))
+                    if self.builder:
+                        meta = self.builder(clips, d, name, log=say)
+                    else:
+                        from . import head3d
+                        meta = head3d.build_keys(clips, d, name, log=say)
+                if alt:
+                    meta["alt"] = alt
+                    (d / "head3d.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
+                write_pages(d, meta)
+                JOBS.pop(key, None)
+            except Exception as e:
+                JOBS[key] = {"state": "error", "msg": str(e) or "Das hat nicht geklappt."}
+            finally:
+                shutil.rmtree(self.root / ".clips" / name, ignore_errors=True)
+
+        threading.Thread(target=run, daemon=True).start()
+        h.json({"building": True})
 
     def zip(self, d: Path, name: str) -> bytes:
         write_pages(d, self.meta(d))    # older exports get the newest script

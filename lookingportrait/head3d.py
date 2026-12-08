@@ -24,7 +24,8 @@ MATTE_MODEL = VENDOR / "modnet.onnx"       # MODNet portrait matting, Apache-2.0
 MATTE_URL = "https://huggingface.co/Xenova/modnet/resolve/main/onnx/model.onnx"
 HF_CACHE = VENDOR / "hf"                   # the depth model is kept here (so a Docker image can hold it)
 DEPTH_MODEL = "depth-anything/Depth-Anything-V2-Small-hf"  # Apache-2.0. NOT -Base / -Large (non-commercial).
-VERSION = 1
+VERSION = 2
+DEPTH_GAIN = 1.4
 
 
 def fetch_models(log=print):
@@ -212,7 +213,8 @@ def build(photo: Path, out: Path, name: str, max_side: int = 1600, depth_px: int
     k, o = np.linalg.lstsq(A, zv, rcond=None)[0]
     if not np.isfinite(k) or k <= 0:
         k = 0.35 * fw / (np.ptp(dv) + 1e-6)
-    z = disp * k                              # nearness in photo pixels (offset does not matter)
+    # MediaPipe's own depth is a bit flat. Checked by turning the model and measuring the angle again: x 1.4 fits.
+    z = disp * k * DEPTH_GAIN                 # nearness in photo pixels (offset does not matter)
 
     # Under the jaw the depth drops fast (jaw in front, neck behind). A turning head would pull that step
     # apart like a rubber skin. So the neck is brought forward to the jaw; lower down the head turn fades
@@ -275,21 +277,112 @@ def build(photo: Path, out: Path, name: str, max_side: int = 1600, depth_px: int
     img.save(out / f"{name}-poster.webp", quality=84, method=5)
 
     eye = (P[468, :2] + P[473, :2]) / 2
+    # the two eye openings, so the browser can slide the iris a little (eyes look to the pointer before the head does)
+    eyes = []
+    for iris, ring, c0, c1, top, bot in ((468, (469, 470, 471, 472), 33, 133, 159, 145), (473, (474, 475, 476, 477), 362, 263, 386, 374)):
+        mid = (P[c0, :2] + P[c1, :2]) / 2
+        v = P[c1, :2] - P[c0, :2]
+        eyes.append({"x": round(float(mid[0]) / W, 5), "y": round(float(mid[1]) / H, 5),
+                     "hw": round(float(np.linalg.norm(v)) / 2 / W, 5),
+                     "hh": round(float(np.linalg.norm(P[top, :2] - P[bot, :2])) / 2 / W, 5),
+                     "angle": round(float(np.arctan2(v[1], v[0])), 4),
+                     "r": round(float(np.mean([np.linalg.norm(P[i, :2] - P[iris, :2]) for i in ring])) / W, 5)})
     meta = {
         "kind": "3d", "version": VERSION, "name": name, "width": W, "height": H,
         "person": f"{name}-person.webp", "background": f"{name}-bg.webp", "maps": f"{name}-maps.png", "poster": f"{name}-poster.webp",
         "depth_range": round((z_hi - z_lo) / W, 5),            # depth 0..1 = this many photo widths
         "nose_depth": round((z_nose - z_lo) / (z_hi - z_lo + 1e-6), 4),
+        "eyes": eyes,
+        "nose": {"x": round(float(P[1, 0]) / W, 4), "y": round(float(P[1, 1]) / H, 4)},
         "face": {"x": round(cx / W, 4), "y": round(float(eye[1]) / H, 4), "width": round(float(fw) / W, 4),
                  "chin": round(chin_y / H, 4), "top": round(float(fy0) / H, 4)},
         # the head turns around a point inside the neck: under the ears, behind the face
         "pivot": {"x": round(cx / W, 4), "y": round((chin_y - 0.12 * fh) / H, 4), "back": round(0.55 * float(fw) / W, 4)},
-        "player": {"yaw": 20, "pitch": 12, "ease": 0.06, "parallax": 0.25, "depth": 1.0, "light": 0.5},
+        "player": {"yaw": 20, "pitch": 12, "ease": 0.06, "parallax": 0.25, "depth": 1.0, "light": 0.5, "camera": 1.0, "perspective": 1.6, "eyes": 1.0},
         "made": {"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "seconds": round(time.time() - t0, 1),
                  "tools": ["Depth Anything V2 Small (Apache-2.0)", "MediaPipe Face Landmarker (Apache-2.0)",
                            "MODNet (Apache-2.0)", "OpenCV (Apache-2.0)"]},
     }
     meta = json.loads(json.dumps(meta, default=float))      # plain numbers only
+    (out / "head3d.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
+    log(f"Fertig in {meta['made']['seconds']} s.")
+    return meta
+
+
+def head_pose(rgb: np.ndarray):
+    """(yaw, pitch) of the head in degrees, in the player's sense: yaw + = nose to the right of the picture, pitch + = nose up. None = no face."""
+    import math
+    import mediapipe as mp
+    from mediapipe.tasks.python import BaseOptions
+    from mediapipe.tasks.python.vision import FaceLandmarker, FaceLandmarkerOptions, RunningMode
+    opts = FaceLandmarkerOptions(base_options=BaseOptions(model_asset_path=str(FACE_MODEL)), running_mode=RunningMode.IMAGE,
+                                 num_faces=1, output_facial_transformation_matrixes=True)
+    with FaceLandmarker.create_from_options(opts) as det:
+        res = det.detect(mp.Image(image_format=mp.ImageFormat.SRGB, data=np.ascontiguousarray(rgb)))
+    if not res.face_landmarks:
+        return None
+    R = np.array(res.facial_transformation_matrixes[0])[:3, :3]
+    return (math.degrees(math.atan2(-R[2, 0], math.hypot(R[2, 1], R[2, 2]))), -math.degrees(math.atan2(R[2, 1], R[2, 2])))
+
+
+KEY_FIELDS = ("person", "background", "maps", "depth_range", "nose_depth", "face", "pivot", "nose", "eyes")
+
+
+def build_keys(videos, out: Path, name: str, step: float = 4.0, limit: float = 28.0, max_side: int = 1600, log=print) -> dict:
+    """
+    Variant with AI video frames as "keys": a short clip where the head turns (e.g. from Wan 2.2) gives real
+    side views. Frames about every `step` degrees become their own small 3D models; the browser turns each
+    only the few degrees to the next one and blends. So the sides are real, not stretched.
+    videos: one or more clips that all start at the rest pose (the photo). The first frame of the first clip is the rest pose.
+    """
+    t0 = time.time()
+    frames = []                                    # (yaw, pitch, clip, index, rgb)
+    for ci, v in enumerate(videos):
+        cap = cv2.VideoCapture(str(v))
+        i = 0
+        while True:
+            ok, bgr = cap.read()
+            if not ok:
+                break
+            rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
+            pose = head_pose(rgb)
+            if pose:
+                frames.append((pose[0], pose[1], ci, i, rgb))
+            i += 1
+        cap.release()
+        log(f"Clip {ci + 1}: {i} Bilder gelesen")
+    if not frames:
+        from .face import NoFaceError
+        raise NoFaceError("Kein Gesicht im Video gefunden.")
+    rest = frames[0]
+    lo, hi = max(min(f[0] for f in frames), rest[0] - limit), min(max(f[0] for f in frames), rest[0] + limit)
+    targets = [rest[0] + k * step for k in range(-int((rest[0] - lo) // step), int((hi - rest[0]) // step) + 1)]
+    picked = {}
+    for t in targets:
+        f = rest if abs(t - rest[0]) < 1e-6 else min(frames, key=lambda f: (abs(f[0] - t), f[3]))
+        if abs(f[0] - t) <= step * 0.45:
+            picked[(f[2], f[3])] = f
+    keys_f = sorted(picked.values(), key=lambda f: f[0])
+    log(f"{len(keys_f)} Stütz-Bilder: " + ", ".join(f"{f[0]:+.0f}°" for f in keys_f))
+    tmp = out / ".frames"
+    tmp.mkdir(parents=True, exist_ok=True)
+    keys, rest_i, rest_meta = [], 0, None
+    for n, f in enumerate(keys_f):
+        fp = tmp / f"{n:02d}.png"
+        Image.fromarray(f[4]).save(fp)
+        m = build(fp, out, f"{name}-k{n:02d}", max_side=max_side, log=lambda *_: None)
+        (out / m["poster"]).unlink()
+        keys.append({**{k: m[k] for k in KEY_FIELDS}, "yaw": round(f[0], 2), "pitch": round(f[1], 2)})
+        if f is rest:
+            rest_i, rest_meta = n, m
+            Image.fromarray(f[4]).save(out / f"{name}-poster.webp", quality=84, method=5)
+        log(f"  Stütz-Bild {n + 1}/{len(keys_f)} fertig")
+    import shutil
+    shutil.rmtree(tmp, ignore_errors=True)
+    meta = {**rest_meta, "name": name, "poster": f"{name}-poster.webp", "keys": keys, "rest": rest_i}
+    meta["player"] = {**meta["player"], "yaw": round(min(limit, max(rest[0] - lo, hi - rest[0])), 1), "pitch": 8}
+    meta["made"] = {**meta["made"], "seconds": round(time.time() - t0, 1), "keys": len(keys),
+                    "tools": meta["made"]["tools"] + ["Video frames as keys (e.g. Wan 2.2, Apache-2.0)"]}
     (out / "head3d.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
     log(f"Fertig in {meta['made']['seconds']} s.")
     return meta
