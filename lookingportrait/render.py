@@ -86,6 +86,8 @@ class Renderer:
         # what the model makes of the unchanged photo: reference for the optical flow
         self.base = self._raw(0, 0, 0, 0, 0, 0)
         self.base_sq = self._square(self._crop_out)
+        self._p0 = None  # face mesh of the model's unchanged pose (set by _gaze_bias)
+        self._smile_now = 0.0
         self._iris_bias = self._gaze_bias()
 
     def _gaze_bias(self):
@@ -98,11 +100,14 @@ class Renderer:
         """
         from .face import landmarks, NoFaceError
         z = np.zeros((2, 2), np.float32)
-        if not (self.detail and self.clean_eyes and self.eye_mode != "model"):
+        if not self.detail:
             return z
         try:
             p0 = landmarks(self.base)
         except NoFaceError:
+            return z
+        self._p0 = p0  # also used for the mouth of smile frames
+        if not (self.clean_eyes and self.eye_mode != "model"):
             return z
         b = np.stack([p0[i] - self.lmk[i] for i in (468, 473)]).astype(np.float32)
         r = np.array([self._iris(self.lmk, i)[1] for i in (468, 473)], np.float32)
@@ -301,6 +306,8 @@ class Renderer:
                 inside = self._model_eyes(out, inside, P, (x, y, w, h))
             else:
                 inside = self._clean_eyes(out, inside, P, (x, y, w, h), moved)
+        if self._smile_now and self.clean_eyes:
+            inside = self._clean_mouth(out, inside, (x, y, w, h), flow)
         if self.region_motion:  # outside the region the motion fades to zero: one continuous picture
             rr = self.region[sl]
             flow = flow * rr[..., None]
@@ -473,10 +480,74 @@ class Renderer:
                     inside = amount * fixed + (1 - amount) * inside
         return inside
 
+    LIPS_OUT = (61, 185, 40, 39, 37, 0, 267, 269, 270, 409, 291, 375, 321, 405, 314, 17, 84, 181, 91, 146)
+    LIPS_IN = (78, 191, 80, 81, 82, 13, 312, 311, 310, 415, 308, 324, 318, 402, 317, 14, 87, 178, 88, 95)
+
+    def _clean_mouth(self, out, inside, area, flow):
+        """
+        Smile frames: the model changes the shape of the lips, so the moved photo does not fit
+        there and the frame mixed the soft model mouth with the photo's lip lines at the old
+        place (a second, blurry lip line). Instead the photo's own sharp lips are bent into the
+        model's smiling lip shape (lip points of the face mesh), and around the mouth the bend
+        fades into the normal head motion.
+        """
+        from scipy.interpolate import RBFInterpolator
+        from .face import landmarks, NoFaceError
+        if self._p0 is None:
+            return inside
+        try:
+            p = landmarks(out)
+        except NoFaceError:
+            return inside
+        x, y, w, h = area
+        off = np.array([x, y], np.float32)
+        idx = list(self.LIPS_OUT) + list(self.LIPS_IN)
+        bias = self._p0[idx] - self.lmk[idx]       # the mesh's own offset on the model face
+        tgt = p[idx] - bias - off                   # where the lip points go in this frame
+        src = self.lmk[idx] - off                   # where they are in the photo
+        # the inner lip line: the model's position, but the photo's opening. A smile with closed
+        # lips must not stretch the thin dark line between the lips into a dark band.
+        up = [idx.index(i) for i in (191, 80, 81, 82, 13, 312, 311, 310, 415)]
+        lo = [idx.index(i) for i in (95, 88, 178, 87, 14, 317, 402, 318, 324)]
+        mid = (tgt[up] + tgt[lo]) / 2
+        gap = src[lo] - src[up]
+        tgt[up] = mid - gap / 2
+        tgt[lo] = mid + gap / 2
+        mw = float(np.linalg.norm(tgt[0] - tgt[10]))
+        if mw < 10:
+            return inside
+        # anchors around the mouth: there the normal head motion (the flow) holds
+        c = tgt[:20].mean(0)
+        ang = np.linspace(0, 2 * np.pi, 24, endpoint=False)
+        anc = np.stack([c[0] + 0.95 * mw * np.cos(ang), c[1] + 0.65 * mw * np.sin(ang)], 1)
+        anc = np.clip(anc, 0, [w - 1, h - 1]).astype(np.float32)
+        fa = flow[anc[:, 1].astype(int), anc[:, 0].astype(int)]
+        pts = np.concatenate([tgt, anc])
+        vals = np.concatenate([src - tgt, fa])
+        x0, y0 = np.floor(np.maximum(c - 1.1 * mw, 0)).astype(int)
+        x1, y1 = np.ceil(np.minimum(c + 1.1 * mw, [w, h])).astype(int)
+        gx, gy = np.meshgrid(np.arange(x0, x1, dtype=np.float32), np.arange(y0, y1, dtype=np.float32))
+        q = np.stack([gx.ravel(), gy.ravel()], 1)
+        d = RBFInterpolator(pts, vals, kernel="thin_plate_spline", smoothing=1.0)(q).reshape(gy.shape + (2,)).astype(np.float32)
+        S = self.img[y:y + h, x:x + w].astype(np.float32)
+        lips = cv2.remap(S, gx + d[..., 0], gy + d[..., 1], cv2.INTER_CUBIC, borderMode=cv2.BORDER_REFLECT)
+        m = np.zeros((h, w), np.float32)
+        cv2.fillPoly(m, [np.round(tgt[:20]).astype(np.int32)], 1.0)
+        k = max(3, int(0.25 * mw)) | 1
+        m = cv2.dilate(m, np.ones((k, k), np.uint8))
+        m = cv2.GaussianBlur(m, (0, 0), 0.07 * mw)[y0:y1, x0:x1, None]
+        res = inside.copy()
+        res[y0:y1, x0:x1] = m * lips + (1 - m) * inside[y0:y1, x0:x1]
+        return res
+
     def render(self, look_x, look_y, yaw, pitch, eye_x, eye_y, smile=0.0) -> np.ndarray:
         """look_x/look_y in -1..1 from the viewer's side: +x = right, +y = down."""
         out = self._raw(look_x, look_y, yaw, pitch, eye_x, eye_y, smile)
-        return self._limit(self._add_detail(out) if self.detail else out)
+        self._smile_now = smile
+        try:
+            return self._limit(self._add_detail(out) if self.detail else out)
+        finally:
+            self._smile_now = 0.0
 
     def _eye_area(self, img):
         """1 around both eyes and brows of this frame, 0 elsewhere (soft edge)."""
