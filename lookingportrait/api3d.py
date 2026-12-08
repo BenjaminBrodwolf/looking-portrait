@@ -62,8 +62,11 @@ def standalone(d: Path, meta: dict) -> str:
     uri = lambda name: f"data:{mime[(d / name).suffix]};base64," + base64.b64encode((d / name).read_bytes()).decode()
     for k in ("person", "background", "maps", "poster"):
         m[k] = uri(meta[k])
+    if meta.get("eye_tex"):
+        m["eye_tex"] = {**meta["eye_tex"], "file": uri(meta["eye_tex"]["file"])}
     if meta.get("keys"):     # several key models: the rest pose is one of them, do not pack it twice
-        m["keys"] = [{**k, **{f: uri(k[f]) for f in ("person", "background", "maps")}} for k in meta["keys"]]
+        m["keys"] = [{**k, **{f: uri(k[f]) for f in ("person", "background", "maps")},
+                      **({"eye_tex": {**k["eye_tex"], "file": uri(k["eye_tex"]["file"])}} if k.get("eye_tex") else {})} for k in meta["keys"]]
         for f in ("person", "background", "maps"):
             m[f] = ""
     js = (WEB / "looking-portrait-3d.js").read_text(encoding="utf-8")

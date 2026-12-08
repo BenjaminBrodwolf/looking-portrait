@@ -48,6 +48,31 @@ const DOT = () => {
     check(`${file}: links und rechts gleich weit`, Math.abs((r.x - mid.x) + (l.x - mid.x)) < 3);
   }
 
+  // eyes: only the iris (bright green) moves; the lid line (dark green) and the white stay where they are
+  {
+    const EYE = ([ex, ey]) => {
+      const el = document.querySelector("looking-portrait-3d"); el.setAttribute("light", 0);
+      el.aim = () => ({ x: 0, y: 0 }); el.rot.x = el.rot.y = 0; el.eye.x = ex; el.eye.y = ey; el.draw();
+      const gl = el.gl, w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, px = new Uint8Array(w * h * 4);
+      gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      const sum = { iris: [0, 0, 0], lid: [0, 0, 0] };
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const i = (y * w + x) * 4, r = px[i], g = px[i + 1], b = px[i + 2];
+        const k = r < 60 && b < 60 && g > 200 ? "iris" : r < 40 && b < 40 && g > 90 && g < 150 ? "lid" : null;
+        if (k) { sum[k][0] += x; sum[k][1] += h - 1 - y; sum[k][2]++; }
+      }
+      const c = (s) => ({ x: s[0] / s[2], y: s[1] / s[2], n: s[2] });
+      return { iris: c(sum.iris), lid: c(sum.lid) };
+    };
+    const e0 = await page.evaluate(EYE, [0, 0]), eR = await page.evaluate(EYE, [1, 0]), eL = await page.evaluate(EYE, [-1, 0]), eU = await page.evaluate(EYE, [0, 1]);
+    const same = (a, b) => Math.abs(a.lid.x - b.lid.x) < 0.05 && Math.abs(a.lid.y - b.lid.y) < 0.05 && a.lid.n === b.lid.n;
+    check("Augen: Pupille geht nach rechts und links", eR.iris.x > e0.iris.x + 1.5 && eL.iris.x < e0.iris.x - 1.5, `dx=${(eR.iris.x - e0.iris.x).toFixed(1)} / ${(eL.iris.x - e0.iris.x).toFixed(1)}`);
+    check("Augen: Pupille geht nach oben", eU.iris.y < e0.iris.y - 0.5, `dy=${(eU.iris.y - e0.iris.y).toFixed(1)}`);
+    check("Augen: Lider bleiben genau stehen", e0.lid.n > 100 && same(e0, eR) && same(e0, eL) && same(e0, eU), `Lid-Punkte ${e0.lid.n}`);
+    check("Augen: Pupille bleibt ganz (wird nicht verzerrt)", Math.abs(eR.iris.n - e0.iris.n) < 0.12 * e0.iris.n, `${e0.iris.n} → ${eR.iris.n}`);
+    await page.evaluate(() => { const el = document.querySelector("looking-portrait-3d"); delete el.aim; el.setAttribute("light", 0.5); });
+  }
+
   // smooth: the mouse jumps from far left to far right; record the turn every frame
   const box = await page.locator("looking-portrait-3d").boundingBox();
   await page.mouse.move(box.x + 5, box.y + 100); await page.waitForTimeout(3000);

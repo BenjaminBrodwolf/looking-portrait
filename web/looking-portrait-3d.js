@@ -64,20 +64,23 @@
     }`;
   const FS = `
     precision mediump float;
-    uniform sampler2D uTex; varying vec2 vUV; varying float vShade;
-    uniform vec4 uEyeA, uEyeB;      // centre x, y (photo 0…1), half width, half height (in photo widths)
-    uniform vec4 uEyeRot;           // cos, sin of eye A, cos, sin of eye B
-    uniform vec2 uGaze; uniform float uAsp;
-    float inEye(vec4 e, vec2 cs) {
-      vec2 d = (vUV - e.xy) * vec2(1.0, uAsp);
-      d = vec2(d.x * cs.x + d.y * cs.y, -d.x * cs.y + d.y * cs.x) / max(e.zw, vec2(1e-5));
-      return 1.0 - smoothstep(0.45, 1.0, dot(d, d));
-    }
+    uniform sampler2D uTex, uEyes; varying vec2 vUV; varying float vShade;
+    uniform vec4 uEyeBox;           // where the small eye picture sits in the photo: x, y, width, height (0…1)
+    uniform vec2 uGaze;             // how far the iris is moved, in photo units
+    uniform float uEyeOn;           // 0 = eyes as in the photo
+    vec4 part(float i, vec2 t) { return texture2D(uEyes, vec2((i + clamp(t.x, 0.004, 0.996)) / 3.0, clamp(t.y, 0.0, 1.0))); }
     void main() {
-      // inside the eye opening the picture slides a little: the iris moves, the lids stay
-      float m = max(inEye(uEyeA, uEyeRot.xy), inEye(uEyeB, uEyeRot.zw));
-      vec4 c = texture2D(uTex, vUV - uGaze * m);
+      vec4 c = texture2D(uTex, vUV);
       if (c.a < 0.02) discard;
+      vec2 t = (vUV - uEyeBox.xy) / uEyeBox.zw;
+      if (uEyeOn > 0.0 && t.x > 0.0 && t.x < 1.0 && t.y > 0.0 && t.y < 1.0) {
+        // Only inside the eye opening (cut along the lids, the lids never move):
+        // the white of the eye without iris, and on it the round iris, moved.
+        float open = part(2.0, t).r;
+        vec2 ts = t - uGaze / uEyeBox.zw;
+        vec3 ball = mix(part(0.0, t).rgb, part(1.0, ts).rgb, part(2.0, ts).g);
+        c.rgb = mix(c.rgb, ball, open * uEyeOn);
+      }
       gl_FragColor = vec4(c.rgb * vShade * c.a, c.a);
     }`;
   const BVS = `attribute vec2 aUV; varying vec2 vUV; void main(){ vUV = aUV; gl_Position = vec4(aUV.x*2.0-1.0, 1.0-aUV.y*2.0, 0.999, 1.0); }`;
@@ -223,10 +226,11 @@
         this.canvas.setAttribute("aria-label", this.getAttribute("alt") || meta.alt || "");
         // one model, or several "key" models at known head angles (made from AI video frames)
         const metas = (meta.keys || [meta]).map((k) => ({ ...k, width: meta.width, height: meta.height }));
-        const imgs = await Promise.all(metas.map((k) => Promise.all([loadImg(at(k.person)), loadImg(at(k.background)), loadImg(at(k.maps))])));
+        const imgs = await Promise.all(metas.map((k) => Promise.all([loadImg(at(k.person)), loadImg(at(k.background)), loadImg(at(k.maps)),
+          k.eye_tex ? loadImg(at(k.eye_tex.file)).catch(() => null) : null])));
         if (token !== this.token) return;
         this.meta = meta;
-        this.layers = metas.map((m, i) => ({ m, img: { person: imgs[i][0], bg: imgs[i][1], maps: imgs[i][2] } }));
+        this.layers = metas.map((m, i) => ({ m, img: { person: imgs[i][0], bg: imgs[i][1], maps: imgs[i][2], eyes: imgs[i][3] } }));
         this.setup();
         this.setAttribute("data-ready", "");
         this.dispatchEvent(new CustomEvent("lp3d-ready", { detail: meta }));
@@ -251,6 +255,7 @@
       };
       for (const L of this.layers) {
         L.tPerson = tex(L.img.person, true); L.tBg = tex(L.img.bg, false);
+        L.tEyes = L.img.eyes ? tex(L.img.eyes, false) : null;
         L.vbo = gl.createBuffer(); L.ibo = gl.createBuffer();
       }
       this.quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, this.quad);
@@ -415,18 +420,19 @@
       gl.uniform1f(U("uRange"), range); gl.uniform1f(U("uNose"), m.nose_depth);
       gl.uniform1f(U("uRigid"), orbit ? 1 : 0);
       gl.uniform1f(U("uLight"), Math.max(0, this.num("light")));
-      const E = m.eyes, amt = orbit || !E ? 0 : Math.max(0, this.num("eyes"));
-      if (E) {
-        gl.uniform4f(U("uEyeA"), E[0].x, E[0].y, E[0].hw * 0.95, E[0].hh * 1.1);
-        gl.uniform4f(U("uEyeB"), E[1].x, E[1].y, E[1].hw * 0.95, E[1].hh * 1.1);
-        gl.uniform4f(U("uEyeRot"), Math.cos(E[0].angle), Math.sin(E[0].angle), Math.cos(E[1].angle), Math.sin(E[1].angle));
-      } else { gl.uniform4f(U("uEyeA"), -9, -9, 1e-4, 1e-4); gl.uniform4f(U("uEyeB"), -9, -9, 1e-4, 1e-4); gl.uniform4f(U("uEyeRot"), 1, 0, 1, 0); }
       // eyes run ahead of the head, and stay a little further out when both have arrived
+      const E = m.eyes, amt = orbit || !E || !L.tEyes ? 0 : Math.max(0, this.num("eyes"));
       const lim = (v) => Math.max(-1, Math.min(1, v));
       const gx = lim((this.eye.x - this.rot.x) * 1.2 + this.rot.x * 0.3), gy = lim((this.eye.y - this.rot.y) * 1.2 + this.rot.y * 0.3);
       const ir = E ? (E[0].r + E[1].r) / 2 : 0;
-      gl.uniform2f(U("uGaze"), gx * ir * 0.42 * amt, -gy * ir * 0.22 * amt / asp);
-      gl.uniform1f(U("uAsp"), asp);
+      const sx = gx * ir * 0.5 * amt, sy = -gy * ir * 0.22 * amt / asp;
+      gl.uniform2f(U("uGaze"), sx, sy);
+      // fade the eye layer in with the first bit of movement: at rest the picture is exactly the photo
+      gl.uniform1f(U("uEyeOn"), ir > 0 ? Math.min(1, Math.hypot(sx, sy * asp) / (ir * 0.04)) : 0);
+      const box = m.eye_tex ? m.eye_tex.box : [0, 0, 1, 1];
+      gl.uniform4f(U("uEyeBox"), box[0], box[1], box[2], box[3]);
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, L.tEyes || L.tPerson);
+      gl.uniform1i(U("uEyes"), 1); gl.activeTexture(gl.TEXTURE0);
       gl.drawElements(gl.TRIANGLES, L.count, gl.UNSIGNED_SHORT, 0);
       gl.disableVertexAttribArray(b);
     }
