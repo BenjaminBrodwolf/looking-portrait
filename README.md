@@ -14,6 +14,10 @@ immer das Bild, das zur Maus schaut.
 Das Gesicht findet [MediaPipe](https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker) (Apache-2.0),
 nicht InsightFace. So ist alles auch für Kundenprojekte nutzbar. Details: [NOTICE.md](NOTICE.md).
 
+> **Neu: 3D-Variante.** Aus einem Foto wird ein echtes 3D-Modell (kein Raster von Bildern).
+> `python generate3d.py foto.jpg` → `dist3d/<name>/`. Dauert ca. 10 s auf einem normalen Prozessor.
+> Im Editor: Seite «3D-Modell». Mehr dazu: [docs/3d-variante.md](docs/3d-variante.md).
+
 ---
 
 ## 1. Einrichten (einmal)

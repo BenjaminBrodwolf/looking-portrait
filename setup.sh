@@ -34,4 +34,17 @@ if [ ! -f vendor/face_landmarker.task ]; then
     https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task
 fi
 
+echo "→ 3D variant: depth model + matting model (~125 MB, Apache-2.0)"
+if [ ! -f vendor/modnet.onnx ]; then
+  curl -fsSL -o vendor/modnet.onnx.part https://huggingface.co/Xenova/modnet/resolve/main/onnx/model.onnx
+  mv vendor/modnet.onnx.part vendor/modnet.onnx
+fi
+# only the Small model is Apache-2.0 (Base and Large are non-commercial): keep this name
+$PY - <<'PY'
+from transformers import AutoImageProcessor, AutoModelForDepthEstimation
+name = "depth-anything/Depth-Anything-V2-Small-hf"
+AutoImageProcessor.from_pretrained(name, cache_dir="vendor/hf")
+AutoModelForDepthEstimation.from_pretrained(name, cache_dir="vendor/hf")
+PY
+
 echo "✓ Ready. Next: python generate.py your-photo.jpg --preview"
