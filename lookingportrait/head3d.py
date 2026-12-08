@@ -24,7 +24,7 @@ MATTE_MODEL = VENDOR / "modnet.onnx"       # MODNet portrait matting, Apache-2.0
 MATTE_URL = "https://huggingface.co/Xenova/modnet/resolve/main/onnx/model.onnx"
 HF_CACHE = VENDOR / "hf"                   # the depth model is kept here (so a Docker image can hold it)
 DEPTH_MODEL = "depth-anything/Depth-Anything-V2-Small-hf"  # Apache-2.0. NOT -Base / -Large (non-commercial).
-VERSION = 2
+VERSION = 3
 DEPTH_GAIN = 1.4
 
 
@@ -162,6 +162,62 @@ def _fill(rgb: np.ndarray, valid: np.ndarray) -> np.ndarray:
     return np.clip(out, 0, 255)
 
 
+# MediaPipe face mesh: the edge of each eye opening (along the lids), in order around the eye
+EYE_RING = ((33, 7, 163, 144, 145, 153, 154, 155, 133, 173, 157, 158, 159, 160, 161, 246),
+            (362, 382, 381, 380, 374, 373, 390, 249, 263, 466, 388, 387, 386, 385, 384, 398))
+IRIS = ((468, (469, 470, 471, 472)), (473, (474, 475, 476, 477)))
+
+
+def _eye_sprites(rgb: np.ndarray, P: np.ndarray, path: Path) -> list:
+    """
+    What the browser needs to move ONLY the iris: the lids and the white of the eye stay where they are.
+    One small PNG around both eyes, three pictures side by side:
+      1. the eyes with the iris taken out (white of the eye filled in from the white around it)
+      2. the whole round iris (the part hidden under the lid is filled in from the iris itself)
+      3. masks: red = eye opening (cut along the lids), green = iris disc
+    The browser draws, only inside the opening: picture 1, and on it the iris of picture 2 moved a little.
+    Returns the place of the box in the photo: [x, y, width, height] as shares of the photo.
+    """
+    H, W = rgb.shape[:2]
+    pts = np.concatenate([P[list(r), :2] for r in EYE_RING])
+    pad = 0.35 * float(np.ptp(P[list(EYE_RING[0]), 0]))
+    x0, y0 = np.floor(pts.min(0) - pad).astype(int); x1, y1 = np.ceil(pts.max(0) + pad).astype(int)
+    x0, y0, x1, y1 = max(0, x0), max(0, y0), min(W, x1), min(H, y1)
+    crop = rgb[y0:y1, x0:x1].copy()
+    h, w = crop.shape[:2]
+    S = 4                                             # draw the masks 4 x bigger, then shrink: smooth edges
+    opening = np.zeros((h * S, w * S), np.uint8)
+    disc = np.zeros((h * S, w * S), np.uint8)
+    wide = np.zeros((h * S, w * S), np.uint8)
+    for ring, (c, rim) in zip(EYE_RING, IRIS):
+        poly = ((P[list(ring), :2] - (x0, y0)) * S).astype(np.int32)
+        cv2.fillPoly(opening, [poly], 255, lineType=cv2.LINE_AA)
+        r = float(np.mean([np.linalg.norm(P[i, :2] - P[c, :2]) for i in rim]))
+        ctr = tuple(int(round(v)) for v in (P[c, :2] - (x0, y0)) * S)
+        cv2.circle(disc, ctr, int(round(r * 1.08 * S)), 255, -1, lineType=cv2.LINE_AA)
+        cv2.circle(wide, ctr, int(round(r * 1.25 * S)), 255, -1, lineType=cv2.LINE_AA)
+    eye_w = float(np.ptp(P[list(EYE_RING[0]), 0]))
+    k = max(1, int(round(eye_w * S * 0.025)))         # pull the edge a little inside the lids: no lashes, no lid skin
+    opening = cv2.erode(opening, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * k + 1, 2 * k + 1)))
+    small = lambda m, blur: cv2.GaussianBlur(cv2.resize(m, (w, h), interpolation=cv2.INTER_AREA).astype(np.float32) / 255, (0, 0), blur)
+    soft = max(0.6, eye_w * 0.02)
+    m_open, m_disc, m_wide = small(opening, soft), small(disc, soft), small(wide, 0.01)
+    hard_open = cv2.resize(opening, (w, h), interpolation=cv2.INTER_AREA) > 200
+    # 1. white of the eye without iris: fill from the white only (inside the opening, away from the iris)
+    white = _fill(crop, hard_open & (m_wide < 0.02))
+    white = cv2.GaussianBlur(white, (0, 0), max(0.8, eye_w * 0.02))
+    keep = (hard_open & (m_wide < 0.02)).astype(np.float32)[..., None]
+    white = crop * keep + white * (1 - keep)
+    # 2. the full iris: what the lid hides is continued from the visible iris
+    iris = _fill(crop, hard_open & (m_disc > 0.6))
+    vis = (hard_open & (m_disc > 0.6)).astype(np.float32)[..., None]
+    iris = crop * vis + iris * (1 - vis)
+    q = lambda x: np.clip(x * 255 + 0.5, 0, 255).astype(np.uint8)
+    masks = np.dstack([q(m_open), q(m_disc), np.zeros((h, w), np.uint8)])
+    Image.fromarray(np.hstack([np.clip(white, 0, 255).astype(np.uint8), np.clip(iris, 0, 255).astype(np.uint8), masks])).save(path, optimize=True)
+    return [round(x0 / W, 6), round(y0 / H, 6), round(w / W, 6), round(h / H, 6)]
+
+
 def build(photo: Path, out: Path, name: str, max_side: int = 1600, depth_px: int = 512, log=print, rim_back: float = 0.06) -> dict:
     """Make the 3D export for one photo. Returns the meta dict that is also saved as head3d.json."""
     t0 = time.time()
@@ -287,12 +343,14 @@ def build(photo: Path, out: Path, name: str, max_side: int = 1600, depth_px: int
                      "hh": round(float(np.linalg.norm(P[top, :2] - P[bot, :2])) / 2 / W, 5),
                      "angle": round(float(np.arctan2(v[1], v[0])), 4),
                      "r": round(float(np.mean([np.linalg.norm(P[i, :2] - P[iris, :2]) for i in ring])) / W, 5)})
+    eye_box = _eye_sprites(rgb, P, out / f"{name}-eyes.png")
     meta = {
         "kind": "3d", "version": VERSION, "name": name, "width": W, "height": H,
         "person": f"{name}-person.webp", "background": f"{name}-bg.webp", "maps": f"{name}-maps.png", "poster": f"{name}-poster.webp",
         "depth_range": round((z_hi - z_lo) / W, 5),            # depth 0..1 = this many photo widths
         "nose_depth": round((z_nose - z_lo) / (z_hi - z_lo + 1e-6), 4),
         "eyes": eyes,
+        "eye_tex": {"file": f"{name}-eyes.png", "box": eye_box},
         "nose": {"x": round(float(P[1, 0]) / W, 4), "y": round(float(P[1, 1]) / H, 4)},
         "face": {"x": round(cx / W, 4), "y": round(float(eye[1]) / H, 4), "width": round(float(fw) / W, 4),
                  "chin": round(chin_y / H, 4), "top": round(float(fy0) / H, 4)},
@@ -325,7 +383,7 @@ def head_pose(rgb: np.ndarray):
     return (math.degrees(math.atan2(-R[2, 0], math.hypot(R[2, 1], R[2, 2]))), -math.degrees(math.atan2(R[2, 1], R[2, 2])))
 
 
-KEY_FIELDS = ("person", "background", "maps", "depth_range", "nose_depth", "face", "pivot", "nose", "eyes")
+KEY_FIELDS = ("person", "background", "maps", "depth_range", "nose_depth", "face", "pivot", "nose", "eyes", "eye_tex")
 
 
 def build_keys(videos, out: Path, name: str, step: float = 4.0, limit: float = 28.0, max_side: int = 1600, log=print) -> dict:

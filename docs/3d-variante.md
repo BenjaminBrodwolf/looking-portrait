@@ -88,6 +88,8 @@ Im Editor: «＋ Neues 3D-Modell» → bei «Variante A» 1 bis 4 Videos wählen
 | Frei drehen | `mode="orbit"` | mit der Maus ziehen, das ganze Modell dreht sich |
 | Schau zu einem Knopf | `look-at="#kaufen"` | bei Ruhe schaut der Kopf dorthin |
 
+So gehen die Augen: `head3d.py` schneidet die Augenöffnung genau entlang der Lider aus (MediaPipe-Punkte) und speichert `<name>-eyes.png` mit drei Bildern: das Weisse ohne Iris, die ganze runde Iris, die Masken. Der Browser verschiebt nur die Iris auf dem Weissen. Lider und Wimpern bleiben stehen.
+
 ![Frei drehen im Editor](3d-variante/editor-frei-drehen.jpg)
 
 ## Grenzen
