@@ -35,6 +35,8 @@
  *   reach    how far the mouse must go for the full turn (share of the screen)      default 0.6
  *   range    share of the rendered turn that is used, 0.2 … 1                        default 0.85
  *   idle     seconds without mouse movement, then back to the middle (or look-at)    default 4
+ *   breathe  a very small, slow movement of the head while nothing else happens,       default 0
+ *            so the face does not freeze: 0 = off … 1 = clear
  *   look-at  CSS selector: where to look when the mouse is idle or away              optional
  *   flow     motion sprite (made by the generator): with it, every in-between pose  optional
  *            is computed live in WebGL by moving the 4 nearest frames along their
@@ -49,7 +51,7 @@
  *   blink-ms whole blink: close, hold, open (soft)                                   default 280
  *   blink-double share of blinks that come twice, 0 … 1                              default 0.1
  *   smile-on when to smile: "hover" (a data-look-here element is hovered or focused),
- *            "near" (mouse close to the face), "always", "never"                     default hover
+ *            "near" (mouse close to the face), "both" (hover or near), "always", "never"  default hover
  *   smile-max how strong the smile is shown, 0 … 1                                   default 1
  *   smile-in / smile-out  milliseconds to start / stop smiling                       default 450 / 640
  *   lids     eye outlines of the middle frame (made by the generator): the lids close live,
@@ -68,7 +70,7 @@
 
   // calm defaults; every value can be changed per portrait with an attribute or in manifest.json ("player")
   const DEFAULTS = {
-    ease: 0.05, damping: 1, smooth: 0.6, reach: 0.6, range: 0.85, idle: 4, morph: "fade", "fade-ms": 220,
+    ease: 0.05, damping: 1, smooth: 0.6, reach: 0.6, range: 0.85, idle: 4, breathe: 0, morph: "fade", "fade-ms": 220,
     "blink-every": "3.5 8", "blink-ms": 280, "blink-double": 0.1,
     "smile-on": "hover", "smile-max": 1, "smile-in": 450, "smile-out": 640,
   };
@@ -80,6 +82,36 @@
     return t < 0 || t >= ms ? 0 : t < c ? eased(t / c) : t < c + h ? 1 : 1 - eased((t - c - h) / o);
   };
   const all = new Set();
+
+  /**
+   * Load an image. From another server (e.g. a CDN of Wix, Squarespace, Shopify) it is asked for
+   * with CORS, because WebGL may only use such images with it (else: no smooth flow, only cross-fade).
+   * If that server refuses CORS, it loads the image again without.
+   */
+  const images = new Map();  // src -> { img, wait }: the same file is loaded and decoded once per page
+  function loadImage(src, low, ok, fail) {
+    let e = images.get(src);
+    if (e && e.img) { queueMicrotask(() => ok(e.img)); return; }
+    if (e) { e.wait.push([ok, fail]); return; }
+    e = { img: null, wait: [[ok, fail]] };
+    images.set(src, e);
+    const img = new Image();
+    img.decoding = "async";
+    if (low && "fetchPriority" in img) img.fetchPriority = "low";
+    let cors = false;
+    try {
+      const u = new URL(src, document.baseURI);
+      cors = /^https?:$/.test(u.protocol) && u.origin !== location.origin;
+    } catch (e) { /* keep plain */ }
+    img.onload = () => { e.img = img; const w = e.wait; e.wait = []; for (const [o] of w) o(img); };
+    img.onerror = () => {
+      if (cors) { cors = false; img.removeAttribute("crossorigin"); img.src = src; return; }
+      images.delete(src);
+      for (const [, f] of e.wait) f();
+    };
+    if (cors) img.crossOrigin = "anonymous";
+    img.src = src;
+  }
 
   /**
    * Catmull-Rom taps along one grid axis for the position c + f (0 <= f <= 1): 4 frame indices and
@@ -160,14 +192,30 @@
    * At a grid point this is exactly that frame; in between, the frames are moved onto each
    * other before they are mixed, so there are no double eyes and no jumps.
    */
-  class FlowView {
-    constructor(canvas, img, flowImg, n, flowMax, cw, ch) {
-      const gl = canvas.getContext("webgl", { premultipliedAlpha: false, antialias: false, preserveDrawingBuffer: true });
-      if (!gl) throw new Error("WebGL not available");
-      if (!(flowMax > 0)) throw new Error("flow-max missing");
-      this.gl = gl; this.n = n;
-      canvas.width = cw; canvas.height = ch;
-      gl.viewport(0, 0, cw, ch);
+  /**
+   * ONE WebGL context for all portraits on the page. Browsers allow only about 8 (Safari) to 16
+   * (Chrome) WebGL contexts per page; with more, the oldest one is lost and its portrait freezes.
+   * So every portrait renders here, one after the other, and copies the result into its own 2D canvas.
+   */
+  const GL = { gl: null, canvas: null, prog: null, u: null, max: 0, views: new Set(), texs: new Map() };
+  function sharedGL() {
+    if (GL.gl && !GL.gl.isContextLost()) return GL;
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 1;
+    const gl = canvas.getContext("webgl", { premultipliedAlpha: false, antialias: false, preserveDrawingBuffer: true });
+    if (!gl) throw new Error("WebGL not available");
+    // context lost (GPU reset, too much memory): every portrait falls back to the 2D cross-fade,
+    // and comes back to the smooth flow when the browser gives the context back
+    canvas.addEventListener("webglcontextlost", (e) => {
+      e.preventDefault();
+      if (GL.canvas !== canvas) return;
+      GL.gl = null;
+      for (const v of [...GL.views]) v.owner?.stopFlow();
+    });
+    canvas.addEventListener("webglcontextrestored", () => {
+      if (GL.canvas === canvas) for (const p of all) if (p.extra.flow && !p.view) p.startFlow();
+    });
+    {
       const vs = `attribute vec2 a; varying vec2 p;
         void main(){ p = vec2(a.x * .5 + .5, .5 - a.y * .5); gl_Position = vec4(a, 0., 1.); }`;
       const fs = `precision highp float;
@@ -269,7 +317,7 @@
         if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o));
         return o;
       };
-      const pr = this.prog = gl.createProgram();
+      const pr = gl.createProgram();
       gl.attachShader(pr, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, fs));
       gl.linkProgram(pr);
       if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(pr));
@@ -279,28 +327,60 @@
       gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
       const loc = gl.getAttribLocation(pr, "a");
       gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-      this.u = {};
+      const u = {};
       for (const k of ["uImg", "uFlow", "uSmile", "uBlink", "uSFlow", "n", "fx", "fy", "smileA", "shut", "lidShut", "hasSF", "c0", "fScale", "sScale", "uHalf", "box", "kx", "ky", "wx", "wy", "uLids"])
-        this.u[k] = gl.getUniformLocation(pr, k);
-      this.max = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+        u[k] = gl.getUniformLocation(pr, k);
+      ["uImg", "uFlow", "uSmile", "uBlink", "uSFlow", "uLids"].forEach((k, i) => gl.uniform1i(u[k], i));
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      Object.assign(GL, { gl, canvas, prog: pr, u, max: gl.getParameter(gl.MAX_TEXTURE_SIZE), texs: new Map() });
+    }
+    return GL;
+  }
+
+  const SLOTS = ["img", "flow", "smile", "blink", "smile-flow", "lids"];  // texture unit = index
+
+  class FlowView {
+    constructor(owner, img, flowImg, n, flowMax, cw, ch) {
+      if (!(flowMax > 0)) throw new Error("flow-max missing");
+      const s = sharedGL();
+      this.owner = owner; this.gl = s.gl; this.u = s.u; this.max = s.max; this.n = n;
       this.tex = {};
-      this.setLayer("img", img, 0, "uImg");
-      this.setLayer("flow", flowImg, 1, "uFlow", true);
-      this.setLayer("smile", null, 2, "uSmile");
-      this.setLayer("blink", null, 3, "uBlink");
-      this.setLayer("smile-flow", null, 4, "uSFlow");
-      this.setLayer("lids", null, 5, "uLids");
-      gl.uniform1f(this.u.n, n);
-      gl.uniform2f(this.u.fScale, flowMax / cw, flowMax / ch);
-      gl.uniform2f(this.u.uHalf, 0.5 / cw, 0.5 / ch);
+      try {
+        for (const k of SLOTS) this.setLayer(k, k === "img" ? img : k === "flow" ? flowImg : null);
+      } catch (e) {  // e.g. an image from another server without CORS: WebGL may not read it
+        this.dispose();
+        throw e;
+      }
+      this.flowMax = flowMax; this.sfMax = 0; this.hasSF = 0;
       this.cw = cw; this.ch = ch;
+      s.views.add(this);
     }
 
     /** Upload an image as a texture. Too big for this GPU: scaled down first. Flow is never filtered between cells. */
-    setLayer(kind, img, unit, uname, nearest) {
+    /** Let go of a layer's texture. Textures of images are shared by all portraits that show the same file. */
+    release(kind) {
+      const t = this.tex[kind], gl = this.gl;
+      if (!t) return;
+      delete this.tex[kind];
+      const sh = this.shared[kind];
+      delete this.shared[kind];
+      if (gl.isContextLost()) return;
+      if (sh) { const e = GL.texs.get(sh); if (e && --e.refs > 0) return; GL.texs.delete(sh); }
+      gl.deleteTexture(t);
+    }
+
+    setLayer(kind, img) {
       const gl = this.gl;
-      const slots = { img: [0, "uImg"], flow: [1, "uFlow"], smile: [2, "uSmile"], blink: [3, "uBlink"], "smile-flow": [4, "uSFlow"], lids: [5, "uLids"] };
-      [unit, uname] = slots[kind];
+      if (gl.isContextLost()) return;
+      const unit = SLOTS.indexOf(kind);
+      this.shared = this.shared || {};
+      this.release(kind);
+      if (img && !img.data && GL.texs.has(img)) {  // this file is already on the GPU
+        const e = GL.texs.get(img); e.refs++;
+        this.tex[kind] = e.t; this.shared[kind] = img;
+        this.flags(kind, img);
+        return;
+      }
       let src = img || new ImageData(1, 1);
       if (img && img.data) src = img;  // raw pixels (eye outlines)
       else if (img && (img.naturalWidth > this.max || img.naturalHeight > this.max)) {
@@ -310,7 +390,8 @@
         c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
         src = c;
       }
-      const t = this.tex[kind] || (this.tex[kind] = gl.createTexture());
+      const t = this.tex[kind] = gl.createTexture();
+      if (img && !img.data) { GL.texs.set(img, { t, refs: 1 }); this.shared[kind] = img; }
       gl.activeTexture(gl.TEXTURE0 + unit);
       gl.bindTexture(gl.TEXTURE_2D, t);
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
@@ -320,15 +401,18 @@
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, f);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      gl.uniform1i(this.u[uname], unit);
+      this.flags(kind, img);
+    }
+
+    flags(kind, img) {
       if (kind === "smile") this.hasSmile = !!img;
       if (kind === "blink") this.hasBlink = !!img;
-      if (kind === "smile-flow") gl.uniform1f(this.u.hasSF, img ? 1 : 0);
+      if (kind === "smile-flow") this.hasSF = img ? 1 : 0;
     }
 
     /** Smile motion strength (smile-flow-max) and eye outlines (lids: 40 numbers per frame, frame pixels). */
     setShape(smileFlowMax, lids) {
-      this.gl.uniform2f(this.u.sScale, smileFlowMax / this.cw, smileFlowMax / this.ch);
+      this.sfMax = smileFlowMax;
       const cells = this.n * this.n;
       this.hasLids = !!(lids && lids.length === 40 * cells && lids.every(Number.isFinite));
       if (!this.hasLids) return;
@@ -337,9 +421,24 @@
       this.setLayer("lids", new ImageData(px, 40, cells));
     }
 
-    /** x, y: position in the grid (0 … n-1, fractions allowed). box: blink strip [x y w h] in frame pixels. */
-    draw(x, y, smileA, shut, box) {
-      const gl = this.gl, max = this.n - 1;
+    /**
+     * Render one pose in the shared context and copy it into ctx (the portrait's own canvas).
+     * x, y: position in the grid (0 … n-1, fractions allowed). box: blink strip [x y w h] in frame pixels.
+     * The size of ctx's canvas is the output size: a small portrait is rendered small (much less GPU work).
+     */
+    draw(ctx, x, y, smileA, shut, box) {
+      const gl = this.gl, max = this.n - 1, { cw, ch } = this;
+      if (gl.isContextLost()) return;
+      const cv = GL.canvas, ow = ctx.canvas.width, oh = ctx.canvas.height;
+      if (cv.width < ow || cv.height < oh) { cv.width = Math.max(cv.width, ow); cv.height = Math.max(cv.height, oh); }
+      gl.useProgram(GL.prog);
+      gl.viewport(0, 0, ow, oh);  // bottom-left corner of the shared canvas
+      SLOTS.forEach((k, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, this.tex[k]); });
+      gl.uniform1f(this.u.n, this.n);
+      gl.uniform2f(this.u.fScale, this.flowMax / cw, this.flowMax / ch);
+      gl.uniform2f(this.u.uHalf, 0.5 / cw, 0.5 / ch);
+      gl.uniform2f(this.u.sScale, this.sfMax / cw, this.sfMax / ch);
+      gl.uniform1f(this.u.hasSF, this.hasSF);
       const c = Math.max(0, Math.min(max - 1, Math.floor(x))), r = Math.max(0, Math.min(max - 1, Math.floor(y)));
       gl.uniform2f(this.u.c0, c, r);
       const fx = Math.max(0, Math.min(1, x - c)), fy = Math.max(0, Math.min(1, y - r));
@@ -353,17 +452,18 @@
       gl.uniform1f(this.u.shut, !this.hasLids && this.hasBlink && box && smileA < 0.01 ? shut : 0);
       if (box) gl.uniform4f(this.u.box, box[0] / this.cw, box[1] / this.ch, box[2] / this.cw, box[3] / this.ch);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      ctx.globalAlpha = 1;
+      ctx.drawImage(cv, 0, cv.height - oh, ow, oh, 0, 0, ow, oh);
     }
 
     dispose() {
-      const gl = this.gl;
-      for (const t of Object.values(this.tex)) gl.deleteTexture(t);
-      gl.deleteProgram(this.prog);
+      GL.views.delete(this);
+      for (const k of Object.keys(this.tex)) this.release(k);
     }
   }
 
   class LookingPortrait extends HTMLElement {
-    static observedAttributes = ["manifest", "src", "grid", "alt", "poster", "ratio", "patch", "blink", "smile", "flow", "smile-flow", "lids", "morph", "blink-every"];
+    static observedAttributes = ["manifest", "src", "grid", "alt", "poster", "ratio", "patch", "blink", "smile", "flow", "smile-flow", "lids", "morph", "blink-every", "breathe"];
 
     constructor() {
       super();
@@ -376,8 +476,8 @@
                -webkit-mask-image:var(--lp-mask,none);mask-image:var(--lp-mask,none);
                -webkit-mask-composite:source-in;mask-composite:intersect}
         :host([data-ready]) canvas{opacity:1}
-      </style><canvas role="img"></canvas><canvas aria-hidden="true" style="display:none"></canvas>`;
-      [this.canvas, this.glCanvas] = root.querySelectorAll("canvas");
+      </style><canvas role="img"></canvas>`;
+      this.canvas = root.querySelector("canvas");
       this.ctx = this.canvas.getContext("2d");
       this.off = document.createElement("canvas");
       this.octx = this.off.getContext("2d");
@@ -413,9 +513,10 @@
         if (e.isIntersecting) { this.near = true; this.nearIo.disconnect(); this.load(); }
       }, { rootMargin: "100% 0px" });
       this.nearIo.observe(this);
-      this.ro = new ResizeObserver(() => { this.rectStamp = -1; wake(); });
+      this.ro = new ResizeObserver(() => { this.rectStamp = -1; this.sized = false; this.drawn.x = NaN; wake(); });
       this.ro.observe(this);
       if (this.hasAttribute("manifest")) this.loadManifest(); else this.layout();
+      if (this.img && this.extra.flow && !this.view) this.startFlow();  // moved in the page
     }
 
     /** An attribute, or else the value from manifest.json, or else null. */
@@ -455,6 +556,7 @@
     disconnectedCallback() {
       all.delete(this); this.io?.disconnect(); this.nearIo?.disconnect(); this.ro?.disconnect();
       clearTimeout(this.blinkTimer);
+      this.stopFlow();  // frees its textures in the shared WebGL context
     }
 
     attributeChangedCallback(name) {
@@ -464,6 +566,7 @@
       else if (name === "ratio" || name === "patch" || name === "poster") this.layout();
       else if (name === "blink" || name === "smile" || name === "flow" || name === "smile-flow") { if (this.img) this.loadExtra(name); }
       else if (name === "lids") { if (this.view) this.shapeView(); this.planBlink(); }
+      else if (name === "breathe") wake();
       else if (name === "morph") { if (this.extra.flow) this.startFlow(); this.drawn.x = NaN; wake(); }
       else if (this.isConnected) this.load();
     }
@@ -504,9 +607,7 @@
         this.style.backgroundSize = `${n * 100}% ${n * 100}%`;
         this.style.backgroundPosition = `${(mid / (n - 1)) * 100}% ${(mid / (n - 1)) * 100}%`;
       }
-      const img = new Image();
-      img.decoding = "async";
-      img.onload = () => {
+      loadImage(src, false, (img) => {
         if (this.loaded !== src) return;
         this.img = img; this.n = n;
         this.cw = Math.floor(img.naturalWidth / n);
@@ -518,9 +619,7 @@
         this.setAttribute("data-ready", "");
         this.loadExtra("flow"); this.loadExtra("blink"); this.loadExtra("smile"); this.loadExtra("smile-flow");
         wake();
-      };
-      img.onerror = () => console.warn("<looking-portrait> could not load", src);
-      img.src = src;
+      }, () => console.warn("<looking-portrait> could not load", src));
     }
 
     /** Extra sprites (blink strip, smile frames) load after the main sprite, with low priority. */
@@ -530,19 +629,16 @@
       if (kind === "blink") clearTimeout(this.blinkTimer);
       if (kind === "flow") this.stopFlow();
       if (!src) return;
-      const img = new Image();
-      img.decoding = "async";
-      if ("fetchPriority" in img) img.fetchPriority = "low";
-      img.onload = () => {
+      loadImage(src, true, (img) => {
         if (this.opt(kind) !== src) return;
         this.extra[kind] = img;
         if (kind === "flow") this.startFlow();
-        else if (this.view) this.view.setLayer(kind, img);
+        else if (this.view) {
+          try { this.view.setLayer(kind, img); } catch (e) { console.warn("<looking-portrait> WebGL may not read", src, e); this.stopFlow(); }
+        }
         this.drawn.x = NaN; wake();
         if (kind === "blink") this.planBlink();
-      };
-      img.onerror = () => console.warn("<looking-portrait> could not load", src);
-      img.src = src;
+      }, () => console.warn("<looking-portrait> could not load", src));
     }
 
     /** Next blink after a random wait (blink-every "min max" seconds); sometimes two close together, like people do. */
@@ -599,7 +695,7 @@
       this.stopFlow();
       if (this.mode() !== "flow" || !this.extra.flow || !this.img) return;
       try {
-        this.view = new FlowView(this.glCanvas, this.img, this.extra.flow, this.n,
+        this.view = new FlowView(this, this.img, this.extra.flow, this.n,
                                  num(this, "flow-max", 0), this.cw, this.ch);
       } catch (e) {
         console.warn("<looking-portrait> no WebGL, using cross-fade", e);
@@ -609,11 +705,19 @@
       for (const k of ["smile", "blink", "smile-flow"]) if (this.extra[k]) this.view.setLayer(k, this.extra[k]);
       this.shapeView();
       if (this.view.hasLids) this.planBlink();
-      this.glCanvas.style.display = "";
-      this.canvas.style.display = "none";
-      this.glCanvas.setAttribute("role", "img");
-      this.glCanvas.setAttribute("aria-label", this.opt("alt") || "");
-      this.canvas.removeAttribute("role");
+      this.sized = false; this.drawn.x = NaN; wake();
+    }
+
+    /**
+     * Flow mode renders only as many pixels as the screen shows (×1.5 so it stays crisp when shrunk):
+     * a 120 px card does not compute a 720 px frame. Never bigger than one frame of the sprite.
+     */
+    fitCanvas() {
+      this.sized = true;
+      const { cw, ch } = this, w = this.canvas.getBoundingClientRect().width;
+      const f = w > 0 ? Math.min(1, (w * (devicePixelRatio || 1) * 1.5) / cw) : 1;
+      const ow = Math.max(1, Math.round(cw * f)), oh = Math.max(1, Math.round(ch * f));
+      if (this.canvas.width !== ow || this.canvas.height !== oh) { this.canvas.width = ow; this.canvas.height = oh; }
     }
 
     shapeView() {
@@ -625,9 +729,8 @@
       if (!this.view) return;
       this.view.dispose();
       this.view = null;
-      this.glCanvas.style.display = "none";
-      this.canvas.style.display = "";
-      this.canvas.setAttribute("role", "img");
+      this.canvas.width = this.cw; this.canvas.height = this.ch;
+      this.drawn.x = NaN; wake();
     }
 
     draw(gx, gy, now) {
@@ -635,8 +738,9 @@
       const x = (gx + 1) / 2 * max, y = (gy + 1) / 2 * max;
       if (this.view) {
         this.drawn.x = gx; this.drawn.y = gy;
+        if (!this.sized) this.fitCanvas();
         const box = (this.opt("blink-box") || "").trim().split(/[\s,]+/).map(Number);
-        return this.view.draw(x, y, this.smileA, blinkAt(now - this.blinkT0, num(this, "blink-ms")),
+        return this.view.draw(this.ctx, x, y, this.smileA, blinkAt(now - this.blinkT0, num(this, "blink-ms")),
                               box.length === 4 && box.every(Number.isFinite) ? box : null);
       }
       let mode = this.mode();
@@ -730,12 +834,25 @@
         cur.x = clamp(cur.x); cur.y = clamp(cur.y);
       }
 
-      // smile: on hover of a data-look-here element (default), near the face, always or never
+      // breathe: two slow waves with different lengths, so the path never looks like a loop.
+      // It is added to the shown pose only, and fades out while the head is turning.
+      const br = reduced.matches ? 0 : Math.min(1, Math.max(0, num(this, "breathe")));
+      let show = cur;
+      if (br > 0) {
+        const calm = 1 - Math.min(1, Math.hypot(v.x, v.y) / 0.6);
+        this.calm = (this.calm ?? 0) + (calm - (this.calm ?? 0)) * Math.min(1, dt / 600);
+        const s = now / 1000, amp = 0.05 * br * this.calm;
+        show = { x: clamp(cur.x + amp * Math.sin(s * 2 * Math.PI / 6.1)),
+                 y: clamp(cur.y + amp * 0.7 * Math.sin(s * 2 * Math.PI / 4.3 + 1.3)) };
+      }
+
+      // smile: on hover of a data-look-here element (default), near the face, both, always or never
       const on = this.opt("smile-on") || DEFAULTS["smile-on"];
       let want = false;
       if (on === "always") want = true;
       else if (on === "hover") want = !!lookHere;
-      else if (on === "near" && pointer.inside && !idle) {
+      else if (on === "both" && lookHere) want = true;
+      else if ((on === "near" || on === "both") && pointer.inside && !idle) {
         const e = this.eyes(); want = Math.hypot(pointer.x - e.x, pointer.y - e.y) < this.rect.width * 0.25;
       }
       const smileGoal = this.extra.smile && want ? Math.min(1, Math.max(0, num(this, "smile-max"))) : 0;
@@ -747,12 +864,12 @@
       const blinkMs = num(this, "blink-ms");
       const blinking = now - this.blinkT0 < blinkMs + 40;
       const fading = now - this.fadeT0 < num(this, "fade-ms") + 20;
-      const moved = !(Math.abs(cur.x - this.drawn.x) < 5e-4 && Math.abs(cur.y - this.drawn.y) < 5e-4);
+      const moved = !(Math.abs(show.x - this.drawn.x) < 5e-4 && Math.abs(show.y - this.drawn.y) < 5e-4);
       const anim = fading || blinking || this.smileA !== smileOld || this.blinkDrawn !== blinking;
-      if (moved || anim) this.draw(cur.x, cur.y, now);
+      if (moved || anim) this.draw(show.x, show.y, now);
       this.blinkDrawn = now - this.blinkT0 < blinkMs;
       const settling = Math.hypot(t.x - cur.x, t.y - cur.y) > 1e-3 || Math.hypot(v.x, v.y) > 1e-3;
-      return moved || anim || settling || (idle && !spot && Math.hypot(t.x, t.y) > 1e-3);
+      return moved || anim || settling || br > 0 || (idle && !spot && Math.hypot(t.x, t.y) > 1e-3);
     }
   }
 

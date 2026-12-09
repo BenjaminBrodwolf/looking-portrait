@@ -116,6 +116,59 @@
   .piece figcaption{margin-top:12px;font-size:13px;font-weight:650}
   .piece figcaption small{display:block;font-weight:400;color:var(--muted);font-style:italic;font-family:var(--display);font-size:14px}
 
+  /* room 1: the old masters (real portraits that follow the pointer) */
+  .room{position:relative;background:radial-gradient(120% 90% at 50% 0%,#7a2431,#4a121d 60%,#2d0a13);color:#f7f0e4;padding:96px 0 110px;margin-top:40px;overflow:hidden;isolation:isolate;
+    --mx:50%;--my:40%}
+  .room::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:.16;
+    background-image:repeating-linear-gradient(90deg,transparent 0 58px,rgba(0,0,0,.5) 58px 60px),repeating-linear-gradient(90deg,transparent 0 28px,rgba(255,220,160,.18) 28px 29px)}
+  .room::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:3;opacity:0;transition:opacity .6s;
+    background:radial-gradient(circle 400px at var(--mx) var(--my),transparent 0,rgba(6,3,10,.5) 55%,rgba(6,3,10,.9) 100%)}
+  .room.night::after{opacity:1}
+  .room .wrap{position:relative}
+  .room h2{color:#fff8ea} .room h2 em{color:var(--butter)}
+  .room .sub{color:#e6cfc6}
+  .room .kicker b{background:var(--butter);color:#17131c}
+  .room-head{display:flex;gap:24px;align-items:flex-end;justify-content:space-between;flex-wrap:wrap}
+  .room-head>div{flex:1 1 420px;max-width:760px}
+  .switch{position:relative;z-index:4;display:inline-flex;align-items:center;gap:12px;font:inherit;font-weight:700;font-size:14px;color:#17131c;background:#fffdf7;border:2px solid #17131c;border-radius:12px;padding:10px 14px;cursor:pointer;box-shadow:4px 4px 0 #17131c;margin-bottom:52px;flex:none}
+  .switch i{display:block;width:22px;height:36px;border-radius:5px;border:2px solid #17131c;background:linear-gradient(#ddd 0 50%,#fff 50%);position:relative}
+  .switch i::after{content:"";position:absolute;left:3px;right:3px;top:3px;height:12px;border-radius:2px;background:#17131c;transition:transform .15s}
+  .switch[aria-pressed="true"] i::after{transform:translateY(14px)}
+  .switch:focus-visible{outline:3px solid var(--butter);outline-offset:3px}
+  .salon{display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-start;gap:44px 40px;padding:10px 0 0}
+  .art{margin:var(--mt,0) 0 0;width:min(var(--w,260px),42vw);transform:rotate(var(--r,0deg));transition:transform .35s}
+  .art:hover{transform:rotate(0) scale(1.03)}
+  .art-frame{position:relative;padding:calc(var(--w,260px)*.075);border-radius:4px;
+    background:linear-gradient(135deg,var(--gold-1),var(--gold-2) 30%,var(--gold-1) 50%,var(--gold-3) 75%,var(--gold-1));
+    box-shadow:0 2px 0 var(--gold-3),0 34px 50px -22px rgba(0,0,0,.75),inset 0 0 0 2px rgba(255,255,255,.35),inset 0 0 0 7px rgba(0,0,0,.12)}
+  .art-frame::before{content:"";position:absolute;inset:calc(var(--w,260px)*.04);border:2px double rgba(90,60,20,.6);border-radius:2px;pointer-events:none}
+  .art.wood .art-frame{background:linear-gradient(135deg,#5a3a22,#2e1b0e 35%,#6b4526 55%,#24140a 80%,#4a2e19);box-shadow:0 2px 0 #1a0e06,0 34px 50px -22px rgba(0,0,0,.75),inset 0 0 0 2px rgba(255,220,170,.18),inset 0 0 0 7px rgba(0,0,0,.25)}
+  .art.wood .art-frame::before{border-color:rgba(246,213,138,.55)}
+  .art.black .art-frame{background:linear-gradient(135deg,#2b2730,#0c0a0f 40%,#35303b 60%,#0c0a0f);box-shadow:0 2px 0 #000,0 34px 50px -22px rgba(0,0,0,.75),inset 0 0 0 2px rgba(255,255,255,.14)}
+  .art.black .art-frame::before{border-color:rgba(246,213,138,.7)}
+  .art.oval .art-frame,.art.oval .art-pic{border-radius:50%}
+  .art.oval .art-frame::before{border-radius:50%}
+  .art-pic{position:relative;aspect-ratio:var(--ar,1/1);overflow:hidden;background:#1a1216;box-shadow:inset 0 0 0 2px rgba(0,0,0,.5)}
+  .art-pic img,.art-pic looking-portrait{position:absolute;left:50%;top:0;height:100%;width:auto;aspect-ratio:1/1;transform:translateX(-50%);max-width:none}
+  .art-pic img{object-fit:cover}
+  .plaque{margin:16px auto 0;width:max-content;max-width:100%;background:linear-gradient(#f3e3b5,#d9bd7a);color:#2a1c08;padding:7px 12px 8px;border-radius:2px;font-size:12px;line-height:1.35;text-align:center;box-shadow:0 6px 12px -6px rgba(0,0,0,.7),inset 0 0 0 1px rgba(90,60,20,.5)}
+  .plaque strong{display:block;font-family:var(--display);font-size:15px;font-weight:700}
+  .plaque em{display:block;font-size:13.5px;margin-top:2px;color:#6a2a18}
+  .room-cta{text-align:center;margin-top:64px}
+  .room-cta .btn{background:var(--butter);color:#17131c;font-size:1.1rem}
+  .room-cta p{color:#d7b9b0;font-size:14px;margin:18px auto 0;max-width:38em}
+  .room-cta p a{color:inherit}
+  @media (max-width:760px){ .salon{gap:30px 16px} .art{--mt:0px!important;--w:calc(50vw - 30px)!important;width:var(--w)} .art.big{--w:min(80vw,330px)!important;order:-1} .plaque{font-size:11px;padding:5px 8px} .plaque strong{font-size:13px} .plaque em{font-size:12px} .switch{margin-bottom:32px} }
+
+  /* room 2: mimic clips */
+  .clips{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:34px;align-items:start}
+  .clip{margin:0}
+  .clip .f{display:block;padding:10px;background:#fffdf7;border:2px solid var(--ink);box-shadow:6px 6px 0 var(--ink);transform:rotate(var(--r,0deg));transition:transform .25s}
+  .clip:hover .f{transform:rotate(0)}
+  .clip video{display:block;width:100%;height:auto;aspect-ratio:var(--ar,4/5);object-fit:cover;background:#17131c}
+  .clip figcaption{margin-top:14px;font-weight:650;font-size:15px}
+  .clip figcaption small{display:block;font-weight:400;color:var(--muted);font-style:italic;font-family:var(--display);font-size:15px}
+
   /* steps */
   .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:28px}
   @media (max-width:860px){ .steps{grid-template-columns:1fr} }
@@ -176,6 +229,7 @@
     <a class="logo" href="#top" aria-label="Looking Portrait"><span class="eyes" aria-hidden="true"><span class="eye"><i></i></span><span class="eye"><i></i></span></span>Looking Portrait</a>
     <nav>
       <a href="#galerie"><span lang="de">Galerie</span><span lang="en">Gallery</span></a>
+      <a href="#mimik"><span lang="de">Mimik</span><span lang="en">Expressions</span></a>
       <a href="#so-gehts"><span lang="de">So geht's</span><span lang="en">How it works</span></a>
       <a href="#preise"><span lang="de">Preise</span><span lang="en">Pricing</span></a>
       <a href="#faq">FAQ</a>
@@ -224,7 +278,76 @@
     <span lang="de">Er schaut.</span><span lang="en">He looks.</span> <span>✺</span> <span lang="de">Sie schaut.</span><span lang="en">She looks.</span> <span>✺</span> <span lang="de">Das ganze Team schaut.</span><span lang="en">The whole team looks.</span> <span>✺</span> <span lang="de">Sogar der Bürohund.</span><span lang="en">Even the office dog.</span> <span>✺</span>
   </div></div></div>
 
-  <section id="galerie">
+  <section id="galerie" class="room">
+    <div class="wrap">
+      <div class="room-head">
+        <div>
+          <div class="kicker"><b><span lang="de">Saal 1</span><span lang="en">Room 1</span></b><span lang="de">Alte Meister</span><span lang="en">Old masters</span></div>
+          <h2><span lang="de">500 Jahre stillgehalten. <em>Bis jetzt.</em></span><span lang="en">Held still for 500 years. <em>Until now.</em></span></h2>
+          <p class="sub"><span lang="de">Bewegen Sie die Maus. Die Meisterwerke schauen Ihnen nach, blinzeln und lächeln, wenn Sie näher kommen. Genau das machen wir mit Ihrem Foto.</span><span lang="en">Move your mouse. The masterpieces follow you, blink, and smile when you come closer. We do exactly this with your photo.</span></p>
+        </div>
+        <button class="switch" type="button" id="night" aria-pressed="false"><i aria-hidden="true"></i><span lang="de">Licht aus. Taschenlampe an.</span><span lang="en">Lights off. Torch on.</span></button>
+      </div>
+      <div class="salon" id="salon">
+        <figure class="art wood" style="--w:230px;--r:-2deg;--mt:26px;--ar:1/1">
+          <div class="art-frame"><div class="art-pic" data-portrait="galerie/vangogh" data-alt-de="Selbstbildnis von Vincent van Gogh" data-alt-en="Self-portrait by Vincent van Gogh"><img src="galerie/vangogh/poster.jpg" alt="Selbstbildnis von Vincent van Gogh" loading="lazy" width="480" height="480"></div></div>
+          <figcaption class="plaque"><strong><span lang="de">Selbstbildnis</span><span lang="en">Self-Portrait</span></strong>Vincent van Gogh, 1887<em><span lang="de">Behält Sie im Auge.</span><span lang="en">Keeps an eye on you.</span></em></figcaption>
+        </figure>
+        <figure class="art big" style="--w:330px;--r:1deg;--mt:0px;--ar:4/5">
+          <div class="art-frame"><div class="art-pic" data-portrait="galerie/monalisa" data-alt-de="Mona Lisa von Leonardo da Vinci" data-alt-en="Mona Lisa by Leonardo da Vinci"><img src="galerie/monalisa/poster.jpg" alt="Mona Lisa von Leonardo da Vinci" loading="lazy" width="480" height="480"></div></div>
+          <figcaption class="plaque"><strong>Mona Lisa</strong><span lang="de">Leonardo da Vinci, um 1503</span><span lang="en">Leonardo da Vinci, c. 1503</span><em><span lang="de">Lächelt, wenn Sie näher kommen.</span><span lang="en">Smiles when you come closer.</span></em></figcaption>
+        </figure>
+        <figure class="art black" style="--w:250px;--r:2.5deg;--mt:40px;--ar:1/1">
+          <div class="art-frame"><div class="art-pic" data-portrait="galerie/leblanc" data-alt-de="Madame Leblanc, gemalt von Ingres" data-alt-en="Madame Leblanc, painted by Ingres"><img src="galerie/leblanc/poster.jpg" alt="Madame Leblanc, gemalt von Ingres" loading="lazy" width="480" height="480"></div></div>
+          <figcaption class="plaque"><strong>Madame Leblanc</strong>J. A. D. Ingres, 1823<em><span lang="de">Hat Sie längst bemerkt.</span><span lang="en">Noticed you long ago.</span></em></figcaption>
+        </figure>
+        <figure class="art wood" style="--w:240px;--r:-1.5deg;--mt:10px;--ar:4/5">
+          <div class="art-frame"><div class="art-pic" data-portrait="galerie/pareja" data-alt-de="Juan de Pareja, gemalt von Diego Velázquez" data-alt-en="Juan de Pareja, painted by Diego Velázquez"><img src="galerie/pareja/poster.jpg" alt="Juan de Pareja, gemalt von Diego Velázquez" loading="lazy" width="480" height="480"></div></div>
+          <figcaption class="plaque"><strong>Juan de Pareja</strong>Diego Velázquez, 1650<em><span lang="de">Ihm entgeht nichts.</span><span lang="en">Misses nothing.</span></em></figcaption>
+        </figure>
+        <figure class="art " style="--w:220px;--r:2deg;--mt:34px;--ar:4/5">
+          <div class="art-frame"><div class="art-pic" data-portrait="galerie/frau_rot" data-alt-de="Mumienporträt einer jungen Frau in Rot" data-alt-en="Mummy portrait of a young woman in red"><img src="galerie/frau_rot/poster.jpg" alt="Mumienporträt einer jungen Frau in Rot" loading="lazy" width="480" height="480"></div></div>
+          <figcaption class="plaque"><strong><span lang="de">Junge Frau in Rot</span><span lang="en">Young Woman in Red</span></strong><span lang="de">Ägypten, um 100 n. Chr.</span><span lang="en">Egypt, c. 100 CE</span><em><span lang="de">1900 Jahre alt. Blinzelt wie neu.</span><span lang="en">1,900 years old. Blinks like new.</span></em></figcaption>
+        </figure>
+        <figure class="art " style="--w:280px;--r:-1deg;--mt:0px;--ar:1/1">
+          <div class="art-frame"><div class="art-pic" data-portrait="galerie/rembrandt" data-alt-de="Selbstbildnis von Rembrandt" data-alt-en="Self-portrait by Rembrandt"><img src="galerie/rembrandt/poster.jpg" alt="Selbstbildnis von Rembrandt" loading="lazy" width="480" height="480"></div></div>
+          <figcaption class="plaque"><strong><span lang="de">Selbstbildnis</span><span lang="en">Self-Portrait</span></strong>Rembrandt, 1660<em><span lang="de">Mustert Ihre Maus.</span><span lang="en">Sizes up your mouse.</span></em></figcaption>
+        </figure>
+        <figure class="art oval" style="--w:240px;--r:1.5deg;--mt:22px;--ar:4/5">
+          <div class="art-frame"><div class="art-pic" data-portrait="galerie/broglie" data-alt-de="Princesse de Broglie, gemalt von Ingres" data-alt-en="Princesse de Broglie, painted by Ingres"><img src="galerie/broglie/poster.jpg" alt="Princesse de Broglie, gemalt von Ingres" loading="lazy" width="480" height="480"></div></div>
+          <figcaption class="plaque"><strong>Princesse de Broglie</strong>J. A. D. Ingres, 1853<em><span lang="de">Folgt Ihnen. Ganz diskret.</span><span lang="en">Follows you. Very discreetly.</span></em></figcaption>
+        </figure>
+      </div>
+      <div class="room-cta">
+        <a class="btn" id="galerie-cta" href="#hello" data-look-here><span lang="de">Das will ich mit meinem Foto</span><span lang="en">I want this with my photo</span></a>
+        <p><span lang="de">Zeigen Sie auf den Knopf: alle schauen hin. Die Gemälde sind gemeinfrei. <a href="galerie/QUELLEN.html">Quellen</a></span><span lang="en">Point at the button: everyone looks. The paintings are in the public domain. <a href="galerie/QUELLEN.html">Sources</a></span></p>
+      </div>
+    </div>
+  </section>
+
+  <section id="mimik">
+    <div class="wrap">
+      <div class="kicker"><b><span lang="de">Saal 2</span><span lang="en">Room 2</span></b><span lang="de">Mimik</span><span lang="en">Expressions</span></div>
+      <h2><span lang="de">Und jetzt mit <em>Mimik</em>.</span><span lang="en">And now with <em>expression</em>.</span></h2>
+      <p class="sub"><span lang="de">Ein kurzes Video gibt den Takt vor. Das Porträt macht alles nach: zwinkern, staunen, sprechen. Unten rechts sehen Sie das Vorbild.</span><span lang="en">A short video sets the pace. The portrait copies it all: winking, marvelling, talking. The model is in the bottom right corner.</span></p>
+      <div class="clips" id="clips">
+        <figure class="clip" style="--r:-1.5deg">
+          <span class="f"><video src="galerie/mimik/monalisa-zwinkert.mp4" poster="galerie/mimik/monalisa-zwinkert.jpg" muted loop playsinline preload="none" width="640" height="800" aria-label="Mona Lisa zwinkert"></video></span>
+          <figcaption><span lang="de">Mona Lisa zwinkert</span><span lang="en">Mona Lisa winks</span><small><span lang="de">Das Lächeln kannten Sie. Das hier nicht.</span><span lang="en">You knew the smile. Not this.</span></small></figcaption>
+        </figure>
+        <figure class="clip" style="--r:1.2deg">
+          <span class="f"><video src="galerie/mimik/vangogh-staunt.mp4" poster="galerie/mimik/vangogh-staunt.jpg" muted loop playsinline preload="none" width="640" height="800" aria-label="Van Gogh staunt"></video></span>
+          <figcaption><span lang="de">Van Gogh staunt</span><span lang="en">Van Gogh marvels</span><small><span lang="de">Grosse Augen, offener Mund.</span><span lang="en">Wide eyes, open mouth.</span></small></figcaption>
+        </figure>
+        <figure class="clip" style="--r:-0.8deg">
+          <span class="f"><video src="galerie/mimik/pareja-spricht.mp4" poster="galerie/mimik/pareja-spricht.jpg" muted loop playsinline preload="none" width="640" height="800" aria-label="Juan de Pareja spricht"></video></span>
+          <figcaption><span lang="de">Juan de Pareja spricht</span><span lang="en">Juan de Pareja speaks</span><small><span lang="de">Nach 375 Jahren hat er etwas zu sagen.</span><span lang="en">After 375 years he has something to say.</span></small></figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <section id="team">
     <div class="wrap">
       <h2><span lang="de">Ihre Team-Seite, <em>aber wach</em>.</span><span lang="en">Your team page, <em>but awake</em>.</span></h2>
       <p class="sub"><span lang="de">Stellen Sie sich diese Wand mit Ihren Leuten vor. Mit echten Fotos, die jedem Besucher nachschauen. Das vergisst niemand so schnell.</span><span lang="en">Picture this wall with your people. Real photos that follow every visitor. Nobody forgets that quickly.</span></p>
@@ -386,6 +509,50 @@
       <span class="f" style="--c:${p.shape ? p.bg : "#fffdf7"}">${face(p)}</span>
       <figcaption><span lang="de">${p.de}</span><span lang="en">${p.en}</span><small><span lang="de">${p.dde}</span><span lang="en">${p.den}</span></small></figcaption>
     </figure>`).join("");
+
+  /* room 1: real portraits. A still picture first; the live portrait is added when it comes near the screen
+     and taken away again when it is far (keeps memory low on phones). */
+  const small = matchMedia("(max-width: 760px)").matches || (navigator.deviceMemory || 8) <= 4;
+  const pics = [...document.querySelectorAll(".art-pic[data-portrait]")];
+  const mount = (box) => {
+    if (box.lp) return;
+    const lp = document.createElement("looking-portrait");
+    lp.setAttribute("manifest", `${box.dataset.portrait}/${small ? "s/" : ""}manifest.json`);
+    lp.setAttribute("smile-on", "both");
+    lp.setAttribute("look-at", "#galerie-cta");
+    lp.setAttribute("alt", box.dataset[root.dataset.lang === "en" ? "altEn" : "altDe"] || "");
+    box.appendChild(lp); box.lp = lp;
+  };
+  const unmount = (box) => { if (box.lp) { box.lp.remove(); box.lp = null; } };
+  if ("IntersectionObserver" in window && window.customElements) {
+    const io = new IntersectionObserver((es) => { for (const e of es) (e.isIntersecting ? mount : unmount)(e.target); },
+      { rootMargin: small ? "40% 0px" : "120% 0px" });
+    pics.forEach((b) => io.observe(b));
+  }
+
+  /* lights off: the pointer is a torch */
+  const room = document.getElementById("galerie"), night = document.getElementById("night");
+  night.addEventListener("click", () => {
+    const on = night.getAttribute("aria-pressed") !== "true";
+    night.setAttribute("aria-pressed", String(on));
+    room.classList.toggle("night", on);
+  });
+  const torch = (e) => {
+    if (!room.classList.contains("night")) return;
+    const r = room.getBoundingClientRect();
+    room.style.setProperty("--mx", `${e.clientX - r.left}px`);
+    room.style.setProperty("--my", `${e.clientY - r.top}px`);
+  };
+  addEventListener("pointermove", torch, { passive: true });
+  addEventListener("pointerdown", torch, { passive: true });
+
+  /* room 2: clips play only while they are on screen */
+  const vids = [...document.querySelectorAll(".clip video")];
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) vids.forEach((v) => { v.controls = true; });
+  else if ("IntersectionObserver" in window) {
+    const vio = new IntersectionObserver((es) => { for (const e of es) { if (e.isIntersecting) e.target.play().catch(() => {}); else e.target.pause(); } }, { threshold: 0.35 });
+    vids.forEach((v) => vio.observe(v));
+  }
 
   /* every eye on the page follows the pointer */
   const target = { x: innerWidth / 2, y: innerHeight / 3 };

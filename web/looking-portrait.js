@@ -51,7 +51,7 @@
  *   blink-ms whole blink: close, hold, open (soft)                                   default 280
  *   blink-double share of blinks that come twice, 0 … 1                              default 0.1
  *   smile-on when to smile: "hover" (a data-look-here element is hovered or focused),
- *            "near" (mouse close to the face), "always", "never"                     default hover
+ *            "near" (mouse close to the face), "both" (hover or near), "always", "never"  default hover
  *   smile-max how strong the smile is shown, 0 … 1                                   default 1
  *   smile-in / smile-out  milliseconds to start / stop smiling                       default 450 / 640
  *   lids     eye outlines of the middle frame (made by the generator): the lids close live,
@@ -846,12 +846,13 @@
                  y: clamp(cur.y + amp * 0.7 * Math.sin(s * 2 * Math.PI / 4.3 + 1.3)) };
       }
 
-      // smile: on hover of a data-look-here element (default), near the face, always or never
+      // smile: on hover of a data-look-here element (default), near the face, both, always or never
       const on = this.opt("smile-on") || DEFAULTS["smile-on"];
       let want = false;
       if (on === "always") want = true;
       else if (on === "hover") want = !!lookHere;
-      else if (on === "near" && pointer.inside && !idle) {
+      else if (on === "both" && lookHere) want = true;
+      else if ((on === "near" || on === "both") && pointer.inside && !idle) {
         const e = this.eyes(); want = Math.hypot(pointer.x - e.x, pointer.y - e.y) < this.rect.width * 0.25;
       }
       const smileGoal = this.extra.smile && want ? Math.min(1, Math.max(0, num(this, "smile-max"))) : 0;

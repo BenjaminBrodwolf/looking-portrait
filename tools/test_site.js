@@ -1,0 +1,85 @@
+#!/usr/bin/env node
+/*
+ * Browser test for the landing page gallery (site/index.html, rooms «Alte Meister» and «Mimik»).
+ *   (cd site && python -m http.server 8011) & node tools/test_site.js http://localhost:8011/
+ */
+const { chromium, devices } = require("playwright");
+const url = process.argv[2] || "http://localhost:8011/";
+let fails = 0;
+const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"}  ${name}  ${info}`); if (!ok) fails++; };
+
+async function run(browser, label, ctxOpts, small) {
+  const ctx = await browser.newContext(ctxOpts);
+  const page = await ctx.newPage();
+  const errors = [], missing = [], asked = [];
+  page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+  page.on("pageerror", (e) => errors.push(String(e)));
+  page.on("response", (r) => { asked.push(r.url()); if (r.status() >= 400) missing.push(`${r.status()} ${r.url()}`); });
+  await page.goto(url);
+  const want = await page.locator(".art-pic[data-portrait]").count();
+  check(`${label}: paintings on the wall`, want >= 6, String(want));
+  // walk down the wall, so every painting comes near the screen once
+  const tops = await page.evaluate(() => [...document.querySelectorAll(".art-pic")].map((b) => b.getBoundingClientRect().top + scrollY));
+  let ready = 0, flow = 0;
+  for (const top of [...new Set(tops.map((t) => Math.round(t / 200) * 200))]) {
+    await page.evaluate((y) => scrollTo(0, y - innerHeight / 2), top);
+    await page.waitForTimeout(400);
+  }
+  await page.locator("#galerie-cta").scrollIntoViewIfNeeded();
+  await page.waitForFunction(() => { const l = [...document.querySelectorAll(".art-pic looking-portrait")]; return l.length && l.every((p) => p.hasAttribute("data-ready") && p.view); }, null, { timeout: 60000 }).catch(() => {});
+  const st = await page.evaluate(() => [...document.querySelectorAll(".art-pic looking-portrait")].map((p) => ({ ready: p.hasAttribute("data-ready"), flow: !!p.view, lids: !!(p.view && p.view.hasLids), m: p.getAttribute("manifest") })));
+  ready = st.filter((s) => s.ready).length; flow = st.filter((s) => s.flow && s.lids).length;
+  check(`${label}: live portraits near the screen are ready`, st.length > 0 && ready === st.length, `${ready}/${st.length}`);
+  check(`${label}: smooth in-between frames + live lids (WebGL)`, flow === st.length, `${flow}/${st.length}`);
+  check(`${label}: ${small ? "small" : "big"} files are used`, st.every((s) => s.m.includes("/s/") === small), st[0] && st[0].m);
+  if (!small) {
+    check(`${label}: all paintings are live at once`, st.length === want, `${st.length}/${want}`);
+    // pointer on the button: everyone looks there and smiles
+    await page.locator("#galerie-cta").hover();
+    await page.waitForTimeout(2500);
+    // only portraits on the screen animate (the others sleep)
+    const sm = await page.evaluate(() => [...document.querySelectorAll(".art-pic looking-portrait")].filter((p) => p.visible).map((p) => p.smileA));
+    check(`${label}: hover on the button -> all on screen smile`, sm.length >= 3 && sm.every((v) => v > 0.9), sm.map((v) => v.toFixed(2)).join(" "));
+    const b = await page.locator("#galerie-cta").boundingBox();
+    const dir = await page.evaluate(([bx, by]) => [...document.querySelectorAll(".art-pic looking-portrait")].map((p) => { const r = p.getBoundingClientRect(); return Math.sign(bx - (r.left + r.width / 2)) * p.cur.x >= -0.05 && p.cur.y > 0; }), [b.x + b.width / 2, b.y]);
+    check(`${label}: all look towards the button`, dir.every(Boolean), dir.join(" "));
+    // pointer on one face: that one smiles, the others stop
+    await page.mouse.move(5, 5);
+    const first = page.locator(".art-pic looking-portrait").first();
+    await first.scrollIntoViewIfNeeded();
+    const fb = await first.boundingBox();
+    await page.mouse.move(fb.x + fb.width / 2, fb.y + fb.height * 0.45, { steps: 8 });
+    await page.waitForTimeout(2500);
+    const near = await page.evaluate(() => [...document.querySelectorAll(".art-pic looking-portrait")].map((p) => p.smileA));
+    check(`${label}: pointer on a face -> it smiles`, near[0] > 0.9, near.map((v) => v.toFixed(2)).join(" "));
+    await page.locator("#night").click();
+    check(`${label}: light switch -> torch mode`, await page.evaluate(() => document.getElementById("galerie").classList.contains("night")));
+    await page.locator("#night").click();
+  }
+  // clips
+  const nv = await page.locator(".clip video").count();
+  check(`${label}: mimic clips`, nv >= 2, String(nv));
+  await page.locator("#clips").scrollIntoViewIfNeeded();
+  await page.waitForTimeout(1500);
+  // a clip loads and plays when it is on the screen (on a phone: one at a time)
+  const vs = await page.evaluate(() => [...document.querySelectorAll(".clip video")].map((v) => ({ ok: v.readyState >= 2, w: v.videoWidth, playing: !v.paused, err: !!v.error })));
+  check(`${label}: clips load and play on screen`, vs.every((v) => !v.err && v.playing === (v.ok && v.w > 0)) && vs.some((v) => v.playing), JSON.stringify(vs));
+  // the hero portrait still works with the new script
+  await page.evaluate(() => scrollTo(0, 0));
+  await page.waitForSelector("#demo looking-portrait[data-ready]", { timeout: 30000 }).catch(() => {});
+  check(`${label}: hero portrait ready`, await page.evaluate(() => { const p = document.querySelector("#demo looking-portrait"); return p.hasAttribute("data-ready") && !!p.view; }));
+  const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  check(`${label}: no sideways scrolling`, wide <= 1, `${wide}px`);
+  check(`${label}: no missing files`, missing.length === 0, missing.join(", "));
+  check(`${label}: no console errors`, errors.length === 0, errors.join(" | "));
+  await ctx.close();
+}
+
+(async () => {
+  const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--autoplay-policy=no-user-gesture-required"] });
+  await run(browser, "desktop", { viewport: { width: 1440, height: 900 } }, false);
+  await run(browser, "phone", { ...devices["iPhone 13"] }, true);
+  await browser.close();
+  console.log(fails ? `\n${fails} FAILED` : "\nall ok");
+  process.exit(fails ? 1 : 0);
+})();
