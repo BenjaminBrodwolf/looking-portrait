@@ -61,6 +61,9 @@ async function run(browser, label, ctxOpts, small) {
     const b = await page.locator("#galerie-cta").boundingBox();
     const dir = await page.evaluate(([bx, by]) => [...document.querySelectorAll(".art-pic looking-portrait")].map((p) => { const r = p.getBoundingClientRect(); return Math.sign(bx - (r.left + r.width / 2)) * p.cur.x >= -0.05 && p.cur.y > 0; }), [b.x + b.width / 2, b.y]);
     check(`${label}: all look towards the button`, dir.every(Boolean), dir.join(" "));
+    // sharp="2" freezes the gaze (eyes come from the middle frame only): the gallery must use 1
+    const sh = await page.evaluate(() => [...document.querySelectorAll(".art-pic looking-portrait")].map((p) => p.getAttribute("sharp")));
+    check(`${label}: eyes follow the pointer (sharp mode 1)`, sh.length > 0 && sh.every((v) => v === "1"), sh.join(" "));
     // pointer on one face: that one smiles, the others stop
     await page.mouse.move(5, 5);
     const first = page.locator(".art-pic looking-portrait").first();
