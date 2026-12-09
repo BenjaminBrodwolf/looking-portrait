@@ -313,6 +313,12 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
     <!-- feel controls -->
     <div id="feelPanel">
       <details class="card" open>
+        <summary>Körper &amp; Blick <span style="color:var(--muted);font-weight:400;font-size:.85rem">(neu, zum Ausprobieren)</span></summary>
+        <div class="body" data-group="body">
+          <p class="hint" id="bodyHint" style="margin-top:0"></p>
+        </div>
+      </details>
+      <details class="card" open>
         <summary>Folgen</summary>
         <div class="body" data-group="follow"></div>
       </details>
@@ -435,6 +441,12 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
       hint: "Bewegt sich die Maus so lange nicht (oder ist sie weg), schaut das Gesicht wieder nach vorne. Ist auf der Webseite «look-at» gesetzt, schaut es dorthin." },
     { g: "follow", k: "breathe", label: "Leichte Bewegung in Ruhe", min: 0, max: 1, step: 0.05, def: 0, fmt: (v) => (v ? Math.round(v * 100) + " %" : "aus"),
       hint: "Neu zum Ausprobieren. Der Kopf bewegt sich ganz wenig und langsam, auch wenn die Maus still ist. So wirkt das Gesicht nicht eingefroren. 0 = aus (wie bisher)." },
+    { g: "body", k: "body", label: "Körper bewegt sich mit", min: 0, max: 1.5, step: 0.05, def: 0, fmt: (v) => (v ? Math.round(v * 100) + " %" : "aus"),
+      hint: "Mütze, lange Haare, Schultern und Wand bewegen sich ein wenig mit dem Kopf. 0 = aus (wie bisher: nur der Kopf bewegt sich). 100 % = deutlich. Braucht ein Körper-Modell: unten bei «Neu rechnen» einschalten." },
+    { g: "body", k: "gaze", label: "Blick der Augen", min: 0, max: 3, step: 0.1, def: 2, fmt: (v) => (v ? v.toFixed(1) : "aus"),
+      hint: "Wie stark die Augen der Maus folgen. Die Iris gleitet im Auge, der Kopf kommt nach. Nur wenn mit Augen = «Blick im Browser» gerechnet wurde." },
+    { g: "body", k: "gaze-limit", label: "Grenze für die Iris", min: 0.2, max: 1.2, step: 0.05, def: 0.7, fmt: (v) => Math.round(v * 100) + " %",
+      hint: "Wie weit die Iris zur Seite darf. Sie stoppt weich vor dem Augenwinkel. Kleiner = sie bleibt näher in der Mitte. Über 100 % = sie darf etwas unter den Augenwinkel." },
     { g: "blink", k: "blink-min", label: "Abstand: mindestens", min: 1, max: 20, step: 0.5, def: 3.5, fmt: (v) => v + " s",
       hint: "Kürzeste Pause zwischen zwei Blinzeln. Die echte Pause ist zufällig zwischen «mindestens» und «höchstens», wie bei Menschen." },
     { g: "blink", k: "blink-max", label: "Abstand: höchstens", min: 1, max: 30, step: 0.5, def: 8, fmt: (v) => v + " s",
@@ -482,7 +494,10 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
     { k: "eyes", label: "Augen", type: "select", def: "photo",
       options: [["photo", "Foto-Iris (empfohlen)", "Die scharfe Iris aus dem Foto wird verschoben. Die Lider bleiben wie im Foto. Am schärfsten."],
                 ["model", "KI-Auge", "Die KI malt das ganze Auge selbst. Weicher. Bei manchen Fotos sieht man ein zweites unteres Lid."],
-                ["old", "alt", "Wie ganz am Anfang: Foto-Details auch im Auge. Scharf, aber bei starkem Seitenblick eine zweite, blasse Pupille."]] },
+                ["old", "alt", "Wie ganz am Anfang: Foto-Details auch im Auge. Scharf, aber bei starkem Seitenblick eine zweite, blasse Pupille."],
+                ["browser", "Blick im Browser (neu)", "Die KI dreht nur den Kopf. Die Iris gleitet im Browser im Auge: immer das gleiche Stück vom Foto, darum kein Flackern. «Augen links/rechts» und «oben/unten» zählen dann nicht; die Stärke stellst du oben bei «Körper & Blick» ein. Rechnet das Körper-Modell mit."]] },
+    { k: "body", label: "Körper bewegt sich mit (neu): Körper-Modell rechnen", type: "check", def: false,
+      hint: "Rechnet zum Kopf ein Modell vom ganzen Bild dazu (ca. 15 Sekunden mehr, ca. 0,5 MB mehr zum Laden). Dann wirkt oben der Regler «Körper bewegt sich mit»." },
     { k: "grid", label: "Bilder pro Reihe", min: 5, max: 9, step: 2, def: 7, fmt: (v) => `${v} × ${v} = ${v * v}`,
       hint: "Mehr Bilder = genauer, aber die Dateien werden grösser und das Rechnen dauert länger (9 × 9 ca. 1,7× so lange). Mit «fliessend» reicht 7 meistens." },
   ];
@@ -526,7 +541,11 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
     });
   }
   for (const c of FEEL) buildControl(c, document.querySelector(`[data-group="${c.g}"]`), values, (c) => { applyFeel(c.k); markDirty(); });
-  for (const c of RENDER) buildControl(c, document.querySelector(`[data-group="render"]`), rvalues, () => { markDirty(); updateCmd(); });
+  for (const c of RENDER) buildControl(c, document.querySelector(`[data-group="render"]`), rvalues, (c) => {
+    if (c.k === "eyes" && rvalues.eyes === "browser") RENDER.find((x) => x.k === "body").set(true);  // the browser gaze needs the body model
+    if (c.k === "body" && !rvalues.body && rvalues.eyes === "browser") RENDER.find((x) => x.k === "eyes").set("photo");
+    markDirty(); updateCmd();
+  });
 
   // feel values -> player attributes
   function playerAttrs() {
@@ -597,6 +616,7 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
   function loadRender(m) {
     const st = Object.assign({}, m.settings || {}, m.next_render || {});
     for (const c of RENDER) {
+      if (c.type === "check") { c.set(!!st[c.k]); continue; }
       if (c.type === "select") {
         const old = c.k === "eyes" && st.old_eyes ? "old" : undefined;  // heads made with --old-eyes
         const v = String(st[c.k] ?? old ?? c.def);
@@ -617,6 +637,7 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
     if (ex.flow) { a.flow = prefix + ex.flow; a["flow-max"] = ex["flow-max"]; }
     if (ex["smile-flow"]) { a["smile-flow"] = prefix + ex["smile-flow"]; a["smile-flow-max"] = ex["smile-flow-max"]; }
     if (ex.lids) a.lids = ex.lids;
+    if (m.body) { a["body-src"] = prefix + m.body.meta; a["body-patch"] = m.body.patch.join(" "); a["body-gaze"] = m.body.gaze ? 1 : 0; }
     if (m.poster) { a.poster = prefix + m.poster; a.ratio = m.ratio.join("/"); a.patch = m.patch.join(" "); }
     a["eye-x"] = m.eye[0]; a["eye-y"] = m.eye[1];
     Object.assign(a, playerAttrs());
@@ -653,6 +674,12 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
     if (ex.flow) { at.flow = h.url(ex.flow); at["flow-max"] = ex["flow-max"]; }
     if (ex["smile-flow"]) { at["smile-flow"] = h.url(ex["smile-flow"]); at["smile-flow-max"] = ex["smile-flow-max"]; }
     if (ex.lids) at.lids = ex.lids;
+    // body mode: the model's pictures are found next to body.json, so it needs a real address (the editor's server)
+    if (m.body && h.server) { at["body-src"] = h.url(m.body.meta); at["body-patch"] = m.body.patch.join(" "); at["body-gaze"] = m.body.gaze ? 1 : 0; }
+    $("#bodyHint").textContent = !m.body ? "Dieser Kopf hat noch kein Körper-Modell. Schalte unten bei «Neu rechnen» «Körper bewegt sich mit» ein und rechne neu. Bis dann ändern diese Regler nichts."
+      : !h.server ? "Körper und Blick siehst du nur im Editor mit Server (python edit.py), nicht mit «Ordner öffnen»."
+      : m.body.gaze ? "Dieser Kopf hat ein Körper-Modell und den Blick im Browser. Alle drei Regler wirken sofort."
+      : "Dieser Kopf hat ein Körper-Modell. Der Blick ist noch von der KI gemalt: für die zwei Blick-Regler unten Augen = «Blick im Browser» wählen und neu rechnen.";
     for (const [k, v] of Object.entries(at)) el.setAttribute(k, v);
     stage.append(el);
     stage.insertAdjacentHTML("beforeend", `<div class="try"><button class="cta" data-look-here>Test-Knopf</button></div>`);

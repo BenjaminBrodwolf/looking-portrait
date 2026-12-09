@@ -66,11 +66,20 @@
  *   blink-box "x y w h" where the eye strip goes inside one frame, in frame pixels   with blink
  *   smile    smile sprite (when it shows: smile-on)                                   optional
  *
+ * Body mode (new, optional; needs an export made with "Körper bewegt sich mit", and WebGL):
+ *   body     hat, long hair, shoulders and wall move a little with the head, 0 … 1.5   default 0 = off
+ *   gaze     the iris slides in the eye toward the pointer (exports made with
+ *            "Blick im Browser"), strength 0 … 3                                      default 2
+ *   gaze-limit how far the iris may slide toward the eye corner, 0.2 … 1.2             default 0.7
+ *   body-src / body-patch / body-gaze  the body model (body.json), set from manifest.json
+ *   The extra code (looking-portrait-body.js, looking-portrait-3d.js) loads only when body is on.
+ *
  * Any element with the attribute data-look-here (e.g. a button) pulls the gaze of
  * every portrait while it is hovered or focused.
  */
 (() => {
   if (customElements.get("looking-portrait")) return;
+  const SCRIPT = document.currentScript && document.currentScript.src;   // body mode loads its code from the same folder
 
   // calm defaults; every value can be changed per portrait with an attribute or in manifest.json ("player")
   const DEFAULTS = {
@@ -488,7 +497,7 @@
   }
 
   class LookingPortrait extends HTMLElement {
-    static observedAttributes = ["manifest", "src", "grid", "alt", "poster", "ratio", "patch", "blink", "smile", "flow", "smile-flow", "lids", "morph", "blink-every", "breathe", "sharp"];
+    static observedAttributes = ["manifest", "src", "grid", "alt", "poster", "ratio", "patch", "blink", "smile", "flow", "smile-flow", "lids", "morph", "blink-every", "breathe", "sharp", "body", "body-src"];
 
     constructor() {
       super();
@@ -542,6 +551,7 @@
       this.ro.observe(this);
       if (this.hasAttribute("manifest")) this.loadManifest(); else this.layout();
       if (this.img && this.extra.flow && !this.view) this.startFlow();  // moved in the page
+      if (this.img) this.bodyCheck();
     }
 
     /** An attribute, or else the value from manifest.json, or else null. */
@@ -570,6 +580,7 @@
         if (ex.flow) { c.flow = file(ex.flow); c["flow-max"] = ex["flow-max"]; }
         if (ex["smile-flow"]) { c["smile-flow"] = file(ex["smile-flow"]); c["smile-flow-max"] = ex["smile-flow-max"]; }
         if (ex.lids) c.lids = ex.lids;
+        if (m.body && m.body.meta) { c["body-src"] = file(m.body.meta); c["body-patch"] = (m.body.patch || [0, 0, 1, 1]).join(" "); c["body-gaze"] = m.body.gaze ? 1 : 0; }
         Object.assign(c, m.player || {});
         for (const k in c) if (c[k] === null || c[k] === undefined) delete c[k]; else c[k] = String(c[k]);
         this.conf = c;
@@ -592,6 +603,7 @@
       else if (name === "blink" || name === "smile" || name === "flow" || name === "smile-flow") { if (this.img) this.loadExtra(name); }
       else if (name === "lids") { if (this.view) this.shapeView(); this.planBlink(); }
       else if (name === "breathe") wake();
+      else if (name === "body" || name === "body-src") this.bodyCheck();
       else if (name === "sharp") { this.drawn.x = NaN; wake(); }
       else if (name === "morph") { if (this.extra.flow) this.startFlow(); this.drawn.x = NaN; wake(); }
       else if (this.isConnected) this.load();
@@ -643,9 +655,25 @@
         this.drawn.x = NaN; this.cell = null;
         this.draw(this.cur.x, this.cur.y, performance.now());
         this.setAttribute("data-ready", "");
+        this.bodyCheck();
         this.loadExtra("flow"); this.loadExtra("blink"); this.loadExtra("smile"); this.loadExtra("smile-flow");
         wake();
       }, () => console.warn("<looking-portrait> could not load", src));
+    }
+
+    /**
+     * Body mode: when "body" is above 0 and the export has a body model, the extra code is loaded (once)
+     * and takes over the picture: looking-portrait-body.js. Without it nothing here changes.
+     */
+    bodyCheck() {
+      if (!(num(this, "body", 0) > 0) || !this.opt("body-src") || !this.img || !this.isConnected) return;
+      const go = () => window.LookingPortraitBody && window.LookingPortraitBody.attach(this);
+      if (window.LookingPortraitBody) return go();
+      if (!SCRIPT) return;   // inline pages bring the body code along
+      const url = new URL("looking-portrait-body.js", SCRIPT).href;
+      let s = document.querySelector(`script[data-lp-body]`);
+      if (!s) { s = document.createElement("script"); s.src = url; s.dataset.lpBody = ""; document.head.append(s); }
+      s.addEventListener("load", go);
     }
 
     /** Extra sprites (blink strip, smile frames) load after the main sprite, with low priority. */

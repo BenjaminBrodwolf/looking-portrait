@@ -187,7 +187,7 @@ def webp(im: Image.Image, quality: int) -> bytes:
 
 
 def tag(src: str, grid: int, alt: str, layout: dict, poster: str | None = None, style: str = "",
-        extras: dict | None = None, player: dict | None = None) -> str:
+        extras: dict | None = None, player: dict | None = None, body: dict | None = None) -> str:
     a = [f'src="{html.escape(src)}"', f'grid="{grid}"']
     for k, v in (extras or {}).items():
         a.append(f'{k}="{html.escape(v)}"')
@@ -197,6 +197,9 @@ def tag(src: str, grid: int, alt: str, layout: dict, poster: str | None = None, 
               'patch="' + " ".join(f"{v:g}" for v in layout["patch"]) + '"']
     ex, ey = layout["eye"]
     a += [f'eye-x="{ex:g}"', f'eye-y="{ey:g}"']
+    if body:  # body mode: src = where body.json is (the model of hair, shoulders and wall)
+        a += [f'body-src="{html.escape(body["src"])}"', 'body-patch="' + " ".join(f"{v:g}" for v in body["patch"]) + '"',
+              f'body-gaze="{1 if body.get("gaze") else 0}"']
     for k, v in (player or {}).items():  # the feel tuned in the editor
         a.append(f'{k}="{html.escape(f"{v:g}" if isinstance(v, float) else str(v))}"')
     a.append(f'alt="{html.escape(alt)}"')
@@ -299,6 +302,21 @@ def export(frames_dir: Path, out_dir: Path, name: str, grid: int, size: int, qua
     return manifest
 
 
+BODY_SCRIPTS = ("looking-portrait-3d.js", "looking-portrait-body.js")  # loaded by looking-portrait.js when body mode is on
+_MIME = {".webp": "image/webp", ".png": "image/png", ".json": "application/json"}
+
+
+def body_inline(out_dir: Path, body: dict) -> str:
+    """body.json with its pictures inside, as one data: URL (for the single-file page)."""
+    meta = json.loads((out_dir / body["meta"]).read_text(encoding="utf-8"))
+    uri = lambda f: f"data:{_MIME[Path(f).suffix]};base64," + base64.b64encode((out_dir / f).read_bytes()).decode()
+    for k in ("person", "background", "maps"):
+        meta[k] = uri(meta[k])
+    if meta.get("eye_tex"):
+        meta["eye_tex"]["file"] = uri(meta["eye_tex"]["file"])
+    return "data:application/json;base64," + base64.b64encode(json.dumps(meta).encode()).decode()
+
+
 def write_pages(out_dir: Path, manifest: dict) -> None:
     """
     manifest.json, looking-portrait.js and the three HTML files, from the manifest and the images
@@ -308,6 +326,17 @@ def write_pages(out_dir: Path, manifest: dict) -> None:
     inline_js = js.replace("</script", "<\\/script")  # safe inside an inline <script> block
     (out_dir / "looking-portrait.js").write_text(js, encoding="utf-8")
     m = manifest
+    body = m.get("body") if m.get("body") and (out_dir / m["body"].get("meta", "-")).is_file() else None
+    body_js = ""
+    for f in BODY_SCRIPTS:  # next to looking-portrait.js, which loads them only when body mode is on
+        if body:
+            code = (WEB / f).read_text(encoding="utf-8")
+            (out_dir / f).write_text(code, encoding="utf-8")
+            body_js += code.replace("</script", "<\\/script") + "\n"
+        else:
+            (out_dir / f).unlink(missing_ok=True)
+    inline_js = body_js + inline_js
+    battr = lambda src: dict(body, src=src) if body else None
     name, grid, alt, player = m["name"], m["grid"], m.get("alt", ""), m.get("player") or {}
     layout = {k: m[k] for k in ("eye", "ratio", "patch")}
     sprite_name, poster_name = m["sprite"], m.get("poster")
@@ -323,23 +352,24 @@ def write_pages(out_dir: Path, manifest: dict) -> None:
     # 1) demo page next to the files
     (out_dir / "index.html").write_text(
         PAGE.format(title=html.escape(alt or name),
-                    tag=tag(sprite_name, grid, alt, layout, poster_name, extras=extras(), player=player),
+                    tag=tag(sprite_name, grid, alt, layout, poster_name, extras=extras(), player=player,
+                            body=battr(body["meta"]) if body else None),
                     script='<script src="looking-portrait.js" defer></script>'), encoding="utf-8")
 
     # 2) one single file, everything inlined (for quick sharing / testing)
     (out_dir / "standalone.html").write_text(
         PAGE.format(title=html.escape(alt or name),
                     tag=tag(uri(sprite_name), grid, alt, layout, poster_name and uri(poster_name),
-                            extras=extras(uri), player=player),
+                            extras=extras(uri), player=player, body=battr(body_inline(out_dir, body)) if body else None),
                     script=f"<script>\n{inline_js}\n</script>"), encoding="utf-8")
 
     # 3) snippet for a CMS code block (WordPress / Bricks / Webflow …): only the images must be uploaded
-    files = ", ".join([sprite_name] + ([poster_name] if poster_name else []) + extra_files)
+    files = ", ".join([sprite_name] + ([poster_name] if poster_name else []) + extra_files + (body["files"] if body else []))
     snippet = (
         f"<!-- looking-portrait: 1) upload {files}  2) put their URLs in src/poster  3) set the size with CSS -->\n"
         + tag("IMAGE-URL/" + sprite_name, grid, alt, layout, poster_name and "IMAGE-URL/" + poster_name,
               style="width:100%" if poster_name else "width:100%;max-width:480px",
-              extras=extras(lambda f: "IMAGE-URL/" + f), player=player)
+              extras=extras(lambda f: "IMAGE-URL/" + f), player=player, body=battr("IMAGE-URL/" + body["meta"]) if body else None)
         + f"\n<script>\n{inline_js}\n</script>\n"
     )
     (out_dir / "embed.html").write_text(snippet, encoding="utf-8")
