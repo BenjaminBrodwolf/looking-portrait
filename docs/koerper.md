@@ -3,14 +3,15 @@
 Normal bewegt sich nur ein Kasten um den Kopf. Lange Haare, Mütze, Schultern und Wand stehen still.
 Mit dem **Körper-Modell** bewegt sich das ganze Bild ein wenig mit. Mit dem **Blick im Browser** flackern die Augen nicht mehr.
 
-Beides ist neu und zum Ausprobieren. Ohne die neuen Schalter bleibt alles wie bisher.
+Beides ist der Standard für jeden neuen Kopf. Köpfe von früher bleiben, wie sie sind, bis du sie neu rechnest.
 
 ## So geht es im Editor
 
-1. Karte «Neu rechnen»: Schalter **«Körper bewegt sich mit (neu): Körper-Modell rechnen»** an.
-2. Für ruhige Augen: bei **«Augen»** den Punkt **«Blick im Browser (neu)»** wählen. (Der Schalter von Punkt 1 geht dann von selbst an.)
-3. «Neu rechnen» oder «Als Variante rechnen». Das Körper-Modell braucht ca. 15 Sekunden mehr.
-4. Oben in der Karte **«Körper & Blick»** einstellen, alles wirkt sofort:
+1. Neuer Kopf: nichts zu tun. Kopf von früher: Tab «Bereich», Karte «Neu rechnen», einmal «Neu rechnen» oder «Als Variante rechnen».
+   Das Körper-Modell wird immer mit gerechnet (ca. 15 Sekunden mehr).
+2. Dort steht bei **«Augen»** **«Blick im Browser (empfohlen)»**. Ein Kopf von früher behält seine alte Art, bis du das umstellst.
+   Die alten Arten (Foto-Iris, KI-Auge, ganz alt) stehen in der gleichen Liste unter «Alte Arten». Dort malt die KI den Blick in jedes Bild.
+3. Oben in der Karte **«Körper & Blick»** einstellen, alles wirkt sofort:
 
 | Regler | Was er macht | Start |
 |---|---|---|
@@ -18,13 +19,14 @@ Beides ist neu und zum Ausprobieren. Ohne die neuen Schalter bleibt alles wie bi
 | Blick der Augen | Wie stark die Augen der Maus folgen. 0 = aus. | 2.0 |
 | Grenze für die Iris | Wie weit die Iris zur Seite darf. Sie stoppt weich vor dem Augenwinkel. | 70 % |
 
-5. «Speichern». Die Werte stehen dann auch im Export und im Teilen-Link.
+4. «Speichern». Die Werte stehen dann auch im Export und im Teilen-Link.
 
 Auf der Kommandozeile:
 
 ```bash
-python generate.py foto.jpg --body                 # Körper-Modell, Blick wie bisher von der KI
-python generate.py foto.jpg --eyes browser         # Körper-Modell + Blick im Browser
+python generate.py foto.jpg                        # Standard: Körper-Modell + Blick im Browser
+python generate.py foto.jpg --eyes photo           # alte Art: die KI malt den Blick (Körper-Modell trotzdem)
+python generate.py foto.jpg --eyes photo --no-body # ganz wie früher
 ```
 
 ## Wie es geht

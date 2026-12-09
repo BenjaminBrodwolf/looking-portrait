@@ -102,10 +102,11 @@ Der Export enthält dann zusätzlich `<name>-poster.webp` (das ganze Foto). Eine
 | `--head` | `3.6` | wie viel die KI bewegt. `3.6` = ganzer Kopf mit Haaren und Mütze. `2.3` = nur das Gesicht (gibt Nähte an Kinn und Mütze) |
 | `--smile` | `0.7` | Stärke vom Lächeln (für Hover). `0` = keine Lächel-Bilder |
 | `--smile-open` | `0` | Wie weit die Lippen beim Lächeln aufgehen. `0` = Lippen bleiben zu. `1` = altes Lächeln (Mund offen, unscharfe Zähne) |
-| `--eyes` | `photo` | Wie die Augen gemacht werden: `photo` = scharfe Foto-Iris wird verschoben, Lider wie im Foto. `model` = KI-Auge (weicher). `old` = Foto-Details auch im Auge (blasse zweite Pupille bei starkem Seitenblick). `--old-eyes` = `--eyes old` |
+| `--eyes` | `browser` | Wie die Augen gemacht werden. `browser` = die KI dreht nur den Kopf, die Iris gleitet im Browser (kein Flackern, siehe [docs/koerper.md](docs/koerper.md)). Alte Arten, die KI malt den Blick in jedes Bild: `photo` = Foto-Iris, `model` = KI-Auge (weicher), `old` = ganz alt |
+| `--no-body` | aus | kein Körper-Modell rechnen (sonst gehen Haare, Schultern und Wand ein wenig mit; ca. 15 s und 0,5 MB mehr) |
 | `--no-blink` | – | keine Bilder mit geschlossenen Augen |
 | `--no-detail` | – | Details nicht aus dem Foto zurückholen (schneller, weicher) |
-| `--eye-x` / `--eye-y` | `9` / `6` | wie weit die Augen mitgehen. Mehr = Augen rollen stark in den Ecken |
+| `--eye-x` / `--eye-y` | `9` / `6` | nur bei den alten Arten von `--eyes`: wie weit die Augen mitgehen. Mehr = Augen rollen stark in den Ecken |
 | `--zoom` | `2.6` | Ausschnitt im Verhältnis zum Gesicht. Grösser = mehr Schultern |
 | `--shift-y` | `-0.12` | Ausschnitt nach oben (−) oder unten (+) schieben |
 | `--device` | `auto` | `cpu`, `cuda` oder `mps` |

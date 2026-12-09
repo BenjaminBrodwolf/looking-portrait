@@ -59,7 +59,7 @@ def eye_point(lmk, shape):
 
 
 RENDER_KEYS = ("grid", "yaw", "pitch", "pitch_up", "eye_x", "eye_y", "zoom", "shift_y", "full", "max_side",
-               "smile", "smile_open", "no_blink", "no_detail", "head", "size", "quality", "old_eyes", "eyes", "body")
+               "smile", "smile_open", "no_blink", "no_detail", "head", "size", "quality", "old_eyes", "eyes")
 
 
 def from_manifest(p, a):
@@ -69,6 +69,8 @@ def from_manifest(p, a):
     st.update(man.get("next_render") or {})  # values the editor saved for the next render
     if "eyes" in st:
         st.pop("old_eyes", None)  # the newer setting wins
+    elif not st.get("old_eyes"):
+        st["eyes"] = "photo"  # a head from before the browser gaze keeps its kind of eyes
     defaults = {k: st[k] for k in RENDER_KEYS if k in st}
     defaults["name"] = man.get("name")
     if man.get("alt"):
@@ -154,15 +156,17 @@ def main():
     p.add_argument("--no-blink", action="store_true", help="no blink frames")
     p.add_argument("--no-detail", action="store_true",
                    help="do not add the photo's fine detail back (faster, softer)")
-    p.add_argument("--eyes", choices=("photo", "model", "old", "browser"), default="photo",
-                   help="how the eyes are made. photo = the photo's sharp iris is moved, the lids stay the "
-                        "photo's (default, sharpest). model = the AI's own eye (softer, can show a second "
-                        "lower lid). old = photo detail also inside the eyes (a faint second pupil at far turns). "
-                        "browser = the frames get NO gaze (--eye-x/--eye-y count as 0): the browser slides the "
-                        "iris itself, always the same piece of the photo, so the eyes never flicker. Turns --body on")
-    p.add_argument("--body", action="store_true",
-                   help="also make the body model: hat, long hair, shoulders and wall move a little with the head "
-                        "(player attribute body, 0 = off). ~15 s more, ~0.5 MB more to load. See docs/koerper.md")
+    p.add_argument("--eyes", choices=("browser", "photo", "model", "old"), default="browser",
+                   help="how the eyes are made. browser = the frames get NO gaze (--eye-x/--eye-y count as 0): the "
+                        "browser slides the iris itself, always the same piece of the photo, so the eyes never "
+                        "flicker (default; needs the body model). The older ways, the AI paints the gaze into every "
+                        "frame: photo = the photo's sharp iris is moved, the lids stay the photo's. model = the AI's "
+                        "own eye (softer, can show a second lower lid). old = photo detail also inside the eyes "
+                        "(a faint second pupil at far turns)")
+    p.add_argument("--no-body", action="store_true",
+                   help="do not make the body model (hat, long hair, shoulders and wall move a little with the head; "
+                        "player attribute body, 0 = off). It costs ~15 s and ~0.5 MB more to load. See docs/koerper.md")
+    p.add_argument("--body", action="store_true", help=argparse.SUPPRESS)  # the old switch: the model is always made now
     p.add_argument("--old-eyes", action="store_true",
                    help="the old eye rendering (photo detail also inside the eyes: a faint second "
                         "pupil shows when the eyes look far to a side). Default: the photo's own sharp iris "
@@ -184,8 +188,7 @@ def main():
     if a.old_eyes:
         a.eyes = "old"
     a.old_eyes = False  # kept only as a short way to say --eyes old
-    if a.eyes == "browser":  # the iris moves in the browser, which needs the body model
-        a.body = True
+    a.body = not a.no_body or a.eyes == "browser"  # the browser gaze needs the body model
     eye_x, eye_y = (0, 0) if a.eyes == "browser" else (a.eye_x, a.eye_y)
     if a.photo is None:
         p.error("photo is missing (or use --from dist/<name>/manifest.json)")
