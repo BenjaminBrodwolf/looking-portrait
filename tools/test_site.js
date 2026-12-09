@@ -91,6 +91,9 @@ async function run(browser, label, ctxOpts, small) {
   await page.evaluate(() => scrollTo(0, 0));
   await page.waitForSelector("#demo looking-portrait[data-ready]", { timeout: 30000 }).catch(() => {});
   check(`${label}: hero portrait ready`, await page.evaluate(() => { const p = document.querySelector("#demo looking-portrait"); return p.hasAttribute("data-ready") && !!p.view; }));
+  // the hero uses body mode: the body model sits in the portrait and is shown
+  await page.waitForFunction(() => { const p = document.querySelector("#demo looking-portrait"), d = p.shadowRoot && p.shadowRoot.querySelector("looking-portrait-3d"); return d && +getComputedStyle(d).opacity > 0.9; }, null, { timeout: 30000 }).catch(() => {});
+  check(`${label}: hero body mode on`, await page.evaluate(() => { const p = document.querySelector("#demo looking-portrait"), d = p.shadowRoot && p.shadowRoot.querySelector("looking-portrait-3d"); return !!d && +getComputedStyle(d).opacity > 0.9 && +p.opt("body") > 0; }));
   const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
   check(`${label}: no sideways scrolling`, wide <= 1, `${wide}px`);
   check(`${label}: no missing files`, missing.length === 0, missing.join(", "));
