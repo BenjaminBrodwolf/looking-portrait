@@ -519,6 +519,7 @@
     const lp = document.createElement("looking-portrait");
     lp.setAttribute("manifest", `${box.dataset.portrait}/${small ? "s/" : ""}manifest.json`);
     lp.setAttribute("smile-on", "both");
+    lp.setAttribute("sharp", "2");  // paintings: brush strokes and cracks must not go soft between two frames
     lp.setAttribute("look-at", "#galerie-cta");
     lp.setAttribute("alt", box.dataset[root.dataset.lang === "en" ? "altEn" : "altDe"] || "");
     box.appendChild(lp); box.lp = lp;

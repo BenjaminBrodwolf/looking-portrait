@@ -37,6 +37,10 @@
  *   idle     seconds without mouse movement, then back to the middle (or look-at)    default 4
  *   breathe  a very small, slow movement of the head while nothing else happens,       default 0
  *            so the face does not freeze: 0 = off … 1 = clear
+ *   sharp    1 = for pictures with fine texture (paintings, knit, beards): between two frames only
+ *            the middle frame is shown, moved to the pose, so the texture never goes soft.
+ *            Only the eyes are mixed from the frames. Needs flow + lids and an odd grid      default 0
+ *            2 = the eyes too come only from the middle frame (they turn less, but never go soft)
  *   look-at  CSS selector: where to look when the mouse is idle or away              optional
  *   flow     motion sprite (made by the generator): with it, every in-between pose  optional
  *            is computed live in WebGL by moving the 4 nearest frames along their
@@ -221,7 +225,7 @@
       const fs = `precision highp float;
         varying vec2 p;
         uniform sampler2D uImg, uFlow, uSmile, uBlink, uSFlow;
-        uniform float n, fx, fy, smileA, shut, lidShut, hasSF;
+        uniform float n, fx, fy, smileA, shut, lidShut, hasSF, sharp;
         uniform vec2 c0, fScale, uHalf, sScale;
         uniform sampler2D uLids;
         uniform vec4 box, kx, ky, wx, wy;
@@ -250,6 +254,20 @@
             return px * 2. * uHalf;
           }
           return q;
+        }
+        // "sharp": how much of the 4-frame mix is used at the middle-frame point q (frame uv). 1 around the
+        // eyes (the iris moves under the lids: only the frames know that), 0 elsewhere.
+        float eyeMask(vec2 q){
+          float ci = floor(n * n * .5), m = 0.;
+          vec2 px = q / (2. * uHalf);
+          for (int e = 0; e < 2; e++) {
+            float b = float(e) * 20., x0 = LV(ci, b), x1 = LV(ci, b + 1.), ew = x1 - x0;
+            if (ew < 1.) continue;
+            float yc = .5 * (LV(ci, b + 6.) + LV(ci, b + 15.));
+            float d = max(max(x0 - px.x, px.x - x1) / ew, abs(px.y - yc) / ew - .3);
+            m = max(m, 1. - smoothstep(.1, .4, d));
+          }
+          return m;
         }
         // Motion of the pose: Catmull-Rom over the 4x4 nearest frames, so the speed does not jump at grid lines.
         vec2 M(vec2 r){
@@ -310,6 +328,12 @@
           if (wb > 0.) col += wb * look(B, p + gb - m);
           if (wc > 0.) col += wc * look(C, p + gc - m);
           if (wd > 0.) col += wd * look(D, p + gd - m);
+          if (sharp > .5) {
+            // fine texture (brush strokes, cracks, knit, beard) goes soft when 4 frames are mixed. So outside
+            // the eyes show only the middle frame, moved to the pose: it stays as sharp as the photo all the way.
+            vec2 q = p - m;
+            col = mix(look(vec2(floor(n * .5)), q), col, sharp > 1.5 ? 0. : eyeMask(q));
+          }
           gl_FragColor = col;
         }`;
       const sh = (type, src) => {
@@ -328,7 +352,7 @@
       const loc = gl.getAttribLocation(pr, "a");
       gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
       const u = {};
-      for (const k of ["uImg", "uFlow", "uSmile", "uBlink", "uSFlow", "n", "fx", "fy", "smileA", "shut", "lidShut", "hasSF", "c0", "fScale", "sScale", "uHalf", "box", "kx", "ky", "wx", "wy", "uLids"])
+      for (const k of ["uImg", "uFlow", "uSmile", "uBlink", "uSFlow", "n", "fx", "fy", "smileA", "shut", "lidShut", "hasSF", "sharp", "c0", "fScale", "sScale", "uHalf", "box", "kx", "ky", "wx", "wy", "uLids"])
         u[k] = gl.getUniformLocation(pr, k);
       ["uImg", "uFlow", "uSmile", "uBlink", "uSFlow", "uLids"].forEach((k, i) => gl.uniform1i(u[k], i));
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
@@ -449,6 +473,7 @@
       gl.uniform4fv(this.u.ky, ky); gl.uniform4fv(this.u.wy, wy);
       gl.uniform1f(this.u.smileA, this.hasSmile ? smileA : 0);
       gl.uniform1f(this.u.lidShut, this.hasLids ? shut : 0);
+      gl.uniform1f(this.u.sharp, this.hasLids && this.n % 2 === 1 && this.owner && num(this.owner, "sharp", 0) > 0 ? Math.min(2, Math.round(num(this.owner, "sharp", 0))) : 0);
       gl.uniform1f(this.u.shut, !this.hasLids && this.hasBlink && box && smileA < 0.01 ? shut : 0);
       if (box) gl.uniform4f(this.u.box, box[0] / this.cw, box[1] / this.ch, box[2] / this.cw, box[3] / this.ch);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
@@ -463,7 +488,7 @@
   }
 
   class LookingPortrait extends HTMLElement {
-    static observedAttributes = ["manifest", "src", "grid", "alt", "poster", "ratio", "patch", "blink", "smile", "flow", "smile-flow", "lids", "morph", "blink-every", "breathe"];
+    static observedAttributes = ["manifest", "src", "grid", "alt", "poster", "ratio", "patch", "blink", "smile", "flow", "smile-flow", "lids", "morph", "blink-every", "breathe", "sharp"];
 
     constructor() {
       super();
@@ -567,6 +592,7 @@
       else if (name === "blink" || name === "smile" || name === "flow" || name === "smile-flow") { if (this.img) this.loadExtra(name); }
       else if (name === "lids") { if (this.view) this.shapeView(); this.planBlink(); }
       else if (name === "breathe") wake();
+      else if (name === "sharp") { this.drawn.x = NaN; wake(); }
       else if (name === "morph") { if (this.extra.flow) this.startFlow(); this.drawn.x = NaN; wake(); }
       else if (this.isConnected) this.load();
     }

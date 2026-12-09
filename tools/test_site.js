@@ -31,6 +31,24 @@ async function run(browser, label, ctxOpts, small) {
   ready = st.filter((s) => s.ready).length; flow = st.filter((s) => s.flow && s.lids).length;
   check(`${label}: live portraits near the screen are ready`, st.length > 0 && ready === st.length, `${ready}/${st.length}`);
   check(`${label}: smooth in-between frames + live lids (WebGL)`, flow === st.length, `${flow}/${st.length}`);
+  // sharp mode: the fine texture must not go soft and sharp again while the head turns (was 21 % on Van Gogh)
+  if (!small) {
+    const pump = await page.evaluate(async () => {
+      const el = document.querySelector(".art-pic looking-portrait"), c = el.canvas, w = c.width, h = c.height, n = el.n;
+      const detail = () => {
+        const d = c.getContext("2d").getImageData(0, 0, w, h).data, L = new Float32Array(w * h);
+        for (let i = 0; i < w * h; i++) L[i] = 0.299 * d[4 * i] + 0.587 * d[4 * i + 1] + 0.114 * d[4 * i + 2];
+        let s = 0;
+        for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const i = y * w + x; s += Math.abs(4 * L[i] - L[i - 1] - L[i + 1] - L[i - w] - L[i + w]); }
+        return s / (w * h);
+      };
+      // one grid step to the side of the middle: on the frame, and half way to the next one
+      const at = (gx) => { el.view.draw(el.ctx, gx, (n - 1) / 2, 0, 0, null); return detail(); };
+      const a = at((n - 1) / 2 + 1), m = at((n - 1) / 2 + 1.5), b = at((n - 1) / 2 + 2);
+      return 1 - m / ((a + b) / 2);
+    });
+    check(`${label}: texture stays sharp between two frames`, pump < 0.04, `${(pump * 100).toFixed(1)} % softer half way`);
+  }
   check(`${label}: ${small ? "small" : "big"} files are used`, st.every((s) => s.m.includes("/s/") === small), st[0] && st[0].m);
   if (!small) {
     check(`${label}: all paintings are live at once`, st.length === want, `${st.length}/${want}`);
@@ -60,6 +78,7 @@ async function run(browser, label, ctxOpts, small) {
   const nv = await page.locator(".clip video").count();
   check(`${label}: mimic clips`, nv >= 2, String(nv));
   await page.locator("#clips").scrollIntoViewIfNeeded();
+  await page.waitForFunction(() => [...document.querySelectorAll(".clip video")].some((v) => !v.paused && v.videoWidth > 0 && v.readyState >= 2), null, { timeout: 30000 }).catch(() => {});
   await page.waitForTimeout(1500);
   // a clip loads and plays when it is on the screen (on a phone: one at a time)
   const vs = await page.evaluate(() => [...document.querySelectorAll(".clip video")].map((v) => ({ ok: v.readyState >= 2, w: v.videoWidth, playing: !v.paused, err: !!v.error })));
