@@ -442,9 +442,9 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
     { g: "follow", k: "breathe", label: "Leichte Bewegung in Ruhe", min: 0, max: 1, step: 0.05, def: 0, fmt: (v) => (v ? Math.round(v * 100) + " %" : "aus"),
       hint: "Neu zum Ausprobieren. Der Kopf bewegt sich ganz wenig und langsam, auch wenn die Maus still ist. So wirkt das Gesicht nicht eingefroren. 0 = aus (wie bisher)." },
     { g: "body", k: "body", label: "Körper bewegt sich mit", min: 0, max: 1.5, step: 0.05, def: 0, fmt: (v) => (v ? Math.round(v * 100) + " %" : "aus"),
-      hint: "Mütze, lange Haare, Schultern und Wand bewegen sich ein wenig mit dem Kopf. 0 = aus (wie bisher: nur der Kopf bewegt sich). 100 % = deutlich. Braucht ein Körper-Modell: unten bei «Neu rechnen» einschalten." },
+      hint: "Mütze, lange Haare, Schultern und Wand bewegen sich ein wenig mit dem Kopf. 0 = aus (nur der Kopf bewegt sich). 100 % = deutlich." },
     { g: "body", k: "gaze", label: "Blick der Augen", min: 0, max: 3, step: 0.1, def: 2, fmt: (v) => (v ? v.toFixed(1) : "aus"),
-      hint: "Wie stark die Augen der Maus folgen. Die Iris gleitet im Auge, der Kopf kommt nach. Nur wenn mit Augen = «Blick im Browser» gerechnet wurde." },
+      hint: "Wie stark die Augen der Maus folgen. Die Iris gleitet im Auge, der Kopf kommt nach." },
     { g: "body", k: "gaze-limit", label: "Grenze für die Iris", min: 0.2, max: 1.2, step: 0.05, def: 0.7, fmt: (v) => Math.round(v * 100) + " %",
       hint: "Wie weit die Iris zur Seite darf. Sie stoppt weich vor dem Augenwinkel. Kleiner = sie bleibt näher in der Mitte. Über 100 % = sie darf etwas unter den Augenwinkel." },
     { g: "blink", k: "blink-min", label: "Abstand: mindestens", min: 1, max: 20, step: 0.5, def: 3.5, fmt: (v) => v + " s",
@@ -491,13 +491,11 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
       hint: "Wie stark die KI das Lächeln macht. Empfohlen: 0.7 (weich und natürlich). 0 = keine Lächel-Bilder (Datei wird kleiner). Über 1 wirkt schnell übertrieben." },
     { k: "smile_open", label: "Lächeln: Mund offen", min: 0, max: 1, step: 0.1, def: 0, fmt: (v) => Math.round(v * 100) + " %",
       hint: "Wie weit die Lippen beim Lächeln aufgehen. 0 = Lippen bleiben zu (empfohlen, sieht am echtesten aus). 100 % = das alte Lächeln: die KI öffnet den Mund und malt unscharfe, graue Zähne." },
-    { k: "eyes", label: "Augen", type: "select", def: "photo",
-      options: [["photo", "Foto-Iris (empfohlen)", "Die scharfe Iris aus dem Foto wird verschoben. Die Lider bleiben wie im Foto. Am schärfsten."],
-                ["model", "KI-Auge", "Die KI malt das ganze Auge selbst. Weicher. Bei manchen Fotos sieht man ein zweites unteres Lid."],
-                ["old", "alt", "Wie ganz am Anfang: Foto-Details auch im Auge. Scharf, aber bei starkem Seitenblick eine zweite, blasse Pupille."],
-                ["browser", "Blick im Browser (neu)", "Die KI dreht nur den Kopf. Die Iris gleitet im Browser im Auge: immer das gleiche Stück vom Foto, darum kein Flackern. «Augen links/rechts» und «oben/unten» zählen dann nicht; die Stärke stellst du oben bei «Körper & Blick» ein. Rechnet das Körper-Modell mit."]] },
-    { k: "body", label: "Körper bewegt sich mit (neu): Körper-Modell rechnen", type: "check", def: false,
-      hint: "Rechnet zum Kopf ein Modell vom ganzen Bild dazu (ca. 15 Sekunden mehr, ca. 0,5 MB mehr zum Laden). Dann wirkt oben der Regler «Körper bewegt sich mit»." },
+    { k: "eyes", label: "Augen", type: "select", def: "browser",
+      options: [["browser", "Blick im Browser (empfohlen)", "Die KI dreht nur den Kopf. Die Iris gleitet im Browser im Auge: immer das gleiche scharfe Stück vom Foto, darum kein Flackern. Wie stark die Augen schauen, stellst du oben bei «Körper & Blick» ein."],
+                ["photo", "Foto-Iris", "Alte Art: die KI malt den Blick in jedes Bild, mit der Iris aus dem Foto. Die Augen können flackern, ganz links und rechts wird die Iris gross.", "Alte Arten"],
+                ["model", "KI-Auge", "Alte Art: die KI malt das ganze Auge selbst. Weicher. Bei manchen Fotos sieht man ein zweites unteres Lid.", "Alte Arten"],
+                ["old", "ganz alt", "Alte Art, wie ganz am Anfang: Foto-Details auch im Auge. Scharf, aber bei starkem Seitenblick eine zweite, blasse Pupille.", "Alte Arten"]] },
     { k: "grid", label: "Bilder pro Reihe", min: 5, max: 9, step: 2, def: 7, fmt: (v) => `${v} × ${v} = ${v * v}`,
       hint: "Mehr Bilder = genauer, aber die Dateien werden grösser und das Rechnen dauert länger (9 × 9 ca. 1,7× so lange). Mit «fliessend» reicht 7 meistens." },
   ];
@@ -520,7 +518,9 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
     const row = document.createElement("div");
     row.className = "row" + (c.type === "check" ? " check" : "");
     if (c.type === "select") {
-      row.innerHTML = `<label for="${id}">${c.label}</label><span></span><select id="${id}">${c.options.map(([v, t]) => `<option value="${v}">${t}</option>`).join("")}</select><small class="desc"></small>`;
+      // options with a 4th entry go into a group of that name (e.g. «Alte Arten»), below the others
+      const opt = ([v, t]) => `<option value="${v}">${t}</option>`, groups = [...new Set(c.options.map((o) => o[3]).filter(Boolean))];
+      row.innerHTML = `<label for="${id}">${c.label}</label><span></span><select id="${id}">${c.options.filter((o) => !o[3]).map(opt).join("")}${groups.map((g) => `<optgroup label="${g}">${c.options.filter((o) => o[3] === g).map(opt).join("")}</optgroup>`).join("")}</select><small class="desc"></small>`;
     } else if (c.type === "check") {
       row.innerHTML = `<input type="checkbox" id="${id}"><label for="${id}">${c.label}</label>`;
     } else {
@@ -542,10 +542,14 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
   }
   for (const c of FEEL) buildControl(c, document.querySelector(`[data-group="${c.g}"]`), values, (c) => { applyFeel(c.k); markDirty(); });
   for (const c of RENDER) buildControl(c, document.querySelector(`[data-group="render"]`), rvalues, (c) => {
-    if (c.k === "eyes" && rvalues.eyes === "browser") RENDER.find((x) => x.k === "body").set(true);  // the browser gaze needs the body model
-    if (c.k === "body" && !rvalues.body && rvalues.eyes === "browser") RENDER.find((x) => x.k === "eyes").set("photo");
+    if (c.k === "eyes") eyeRows();
     markDirty(); updateCmd();
   });
+
+  // the two "eyes left/right, up/down" sliders belong to the old ways only: with the browser gaze they do nothing
+  function eyeRows() {
+    for (const k of ["eye_x", "eye_y"]) document.getElementById("c-" + k)?.closest(".row")?.classList.toggle("hidden", rvalues.eyes === "browser");
+  }
 
   // feel values -> player attributes
   function playerAttrs() {
@@ -618,7 +622,8 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
     for (const c of RENDER) {
       if (c.type === "check") { c.set(!!st[c.k]); continue; }
       if (c.type === "select") {
-        const old = c.k === "eyes" && st.old_eyes ? "old" : undefined;  // heads made with --old-eyes
+        // heads made with --old-eyes; heads from before the browser gaze keep their kind of eyes
+        const old = c.k !== "eyes" ? undefined : st.old_eyes ? "old" : m.settings && m.settings.eyes === undefined ? "photo" : undefined;
         const v = String(st[c.k] ?? old ?? c.def);
         c.set(c.options.some((o) => o[0] === v) ? v : c.def);
         continue;
@@ -626,6 +631,7 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
       const v = st[c.k] !== undefined ? Number(st[c.k]) : c.def;
       c.set(Math.min(c.max, Math.max(c.min, v))); // a 3×3 preview has grid 3: the next render uses at least 5
     }
+    eyeRows();
   }
 
   // ---------- the code box ----------
@@ -676,10 +682,10 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
     if (ex.lids) at.lids = ex.lids;
     // body mode: the model's pictures are found next to body.json, so it needs a real address (the editor's server)
     if (m.body && h.server) { at["body-src"] = h.url(m.body.meta); at["body-patch"] = m.body.patch.join(" "); at["body-gaze"] = m.body.gaze ? 1 : 0; }
-    $("#bodyHint").textContent = !m.body ? "Dieser Kopf hat noch kein Körper-Modell. Schalte unten bei «Neu rechnen» «Körper bewegt sich mit» ein und rechne neu. Bis dann ändern diese Regler nichts."
+    $("#bodyHint").textContent = !m.body ? "Dieser Kopf ist von früher und hat noch kein Körper-Modell. Rechne ihn einmal neu: Tab «Bereich», Karte «Neu rechnen». Bis dann ändern diese Regler nichts."
       : !h.server ? "Körper und Blick siehst du nur im Editor mit Server (python edit.py), nicht mit «Ordner öffnen»."
       : m.body.gaze ? "Dieser Kopf hat ein Körper-Modell und den Blick im Browser. Alle drei Regler wirken sofort."
-      : "Dieser Kopf hat ein Körper-Modell. Der Blick ist noch von der KI gemalt: für die zwei Blick-Regler unten Augen = «Blick im Browser» wählen und neu rechnen.";
+      : "Dieser Kopf hat ein Körper-Modell. Der Blick ist noch von der KI gemalt (alte Art): für die zwei Blick-Regler im Tab «Bereich» bei «Augen» «Blick im Browser» wählen und neu rechnen.";
     for (const [k, v] of Object.entries(at)) el.setAttribute(k, v);
     stage.append(el);
     stage.insertAdjacentHTML("beforeend", `<div class="try"><button class="cta" data-look-here>Test-Knopf</button></div>`);
@@ -703,7 +709,7 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
     full: ["Ganzes Foto (Hero)", (v) => (v ? "ja" : "nein, runder Ausschnitt")], max_side: ["Foto-Grösse höchstens", (v) => v + " px"],
     no_blink: ["Blinzel-Bilder", (v) => (v ? "nein" : "ja")], no_detail: ["Scharfe Details vom Foto", (v) => (v ? "nein" : "ja")],
     size: ["Bildgrösse im Export", (v) => v + " px"], quality: ["WebP-Qualität"], mask: ["Eigener Bereich gemalt", (v) => (v ? "ja" : "nein")],
-    version: ["Rechner-Version"],
+    version: ["Rechner-Version"], body: ["Körper-Modell gerechnet", (v) => (v ? "ja" : "nein")],
   };
   const fmtVal = (k, v) => {
     const c = RENDER.find((x) => x.k === k);
