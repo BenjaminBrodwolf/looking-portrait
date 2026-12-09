@@ -67,7 +67,8 @@ async function run(browser, label, ctxOpts, small) {
     await first.scrollIntoViewIfNeeded();
     const fb = await first.boundingBox();
     await page.mouse.move(fb.x + fb.width / 2, fb.y + fb.height * 0.45, { steps: 8 });
-    await page.waitForTimeout(2500);
+    await page.waitForFunction(() => document.querySelector(".art-pic looking-portrait").smileA > 0.9, null, { timeout: 12000 }).catch(() => {});  // slow machines need longer
+    await page.waitForTimeout(600);
     const near = await page.evaluate(() => [...document.querySelectorAll(".art-pic looking-portrait")].map((p) => p.smileA));
     check(`${label}: pointer on a face -> it smiles`, near[0] > 0.9, near.map((v) => v.toFixed(2)).join(" "));
     await page.locator("#night").click();
