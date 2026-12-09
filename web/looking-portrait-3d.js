@@ -68,6 +68,7 @@
     uniform vec4 uEyeBox;           // where the small eye picture sits in the photo: x, y, width, height (0…1)
     uniform vec2 uGaze;             // how far the iris is moved, in photo units
     uniform float uEyeOn;           // 0 = eyes as in the photo
+    uniform float uShut;            // body mode: how far the raster's lids are closed, 0 … 1
     vec4 part(float i, vec2 t) { return texture2D(uEyes, vec2((i + clamp(t.x, 0.004, 0.996)) / 3.0, clamp(t.y, 0.0, 1.0))); }
     void main() {
       vec4 c = texture2D(uTex, vUV);
@@ -76,7 +77,11 @@
       if (uEyeOn > 0.0 && t.x > 0.0 && t.x < 1.0 && t.y > 0.0 && t.y < 1.0) {
         // Only inside the eye opening (cut along the lids, the lids never move):
         // the white of the eye without iris, and on it the round iris, moved.
-        float open = part(2.0, t).r;
+        vec4 mk = part(2.0, t); float open = mk.r;
+        // body mode (looking-portrait-body.js): the raster frames close the lids in the texture (upper lid down 80 %,
+        // lower lid up 20 % of the opening); mk.b = how far down a pixel lies between the lids.
+        // The eyeball shows only in the strip that is still open.
+        if (uShut > 0.0) open *= smoothstep(0.8 * uShut - 0.04, 0.8 * uShut + 0.04, mk.b) * (1.0 - smoothstep(1.0 - 0.2 * uShut - 0.04, 1.0 - 0.2 * uShut + 0.04, mk.b));
         vec2 ts = t - uGaze / uEyeBox.zw;
         vec3 ball = mix(part(0.0, t).rgb, part(1.0, ts).rgb, part(2.0, ts).g);
         c.rgb = mix(c.rgb, ball, open * uEyeOn);
@@ -278,6 +283,7 @@
 
     /** Where the head should look, −1 … 1 on both axes. */
     aim() {
+      if (this.hy && this.hy.aim) return this.hy.aim;   // body mode: the raster head says where to look
       if (reduced.matches) return { x: 0, y: 0 };
       if (this.getAttribute("mode") === "orbit") return this.goal;
       const r = this.getBoundingClientRect(), m = this.layers[this.meta.rest || 0].m;
@@ -425,12 +431,14 @@
       const lim = (v) => Math.max(-1, Math.min(1, v));
       const gx = lim((this.eye.x - this.rot.x) * 1.2 + this.rot.x * 0.3), gy = lim((this.eye.y - this.rot.y) * 1.2 + this.rot.y * 0.3);
       const ir = E ? (E[0].r + E[1].r) / 2 : 0;
-      const sx = gx * ir * 0.5 * amt, sy = -gy * ir * 0.22 * amt / asp;
+      const HY = this.hy;   // set by looking-portrait-body.js: iris slide, eye box shift and lids come from the raster head
+      const sx = HY ? HY.gx : gx * ir * 0.5 * amt, sy = HY ? HY.gy : -gy * ir * 0.22 * amt / asp;
       gl.uniform2f(U("uGaze"), sx, sy);
       // fade the eye layer in with the first bit of movement: at rest the picture is exactly the photo
-      gl.uniform1f(U("uEyeOn"), ir > 0 ? Math.min(1, Math.hypot(sx, sy * asp) / (ir * 0.04)) : 0);
+      gl.uniform1f(U("uEyeOn"), HY ? HY.on : ir > 0 ? Math.min(1, Math.hypot(sx, sy * asp) / (ir * 0.04)) : 0);
+      gl.uniform1f(U("uShut"), HY ? HY.shut : 0);
       const box = m.eye_tex ? m.eye_tex.box : [0, 0, 1, 1];
-      gl.uniform4f(U("uEyeBox"), box[0], box[1], box[2], box[3]);
+      gl.uniform4f(U("uEyeBox"), box[0] + (HY ? HY.dx : 0), box[1] + (HY ? HY.dy : 0), box[2], box[3]);
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, L.tEyes || L.tPerson);
       gl.uniform1i(U("uEyes"), 1); gl.activeTexture(gl.TEXTURE0);
       gl.drawElements(gl.TRIANGLES, L.count, gl.UNSIGNED_SHORT, 0);

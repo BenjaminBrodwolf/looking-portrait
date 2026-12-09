@@ -38,16 +38,16 @@ from driver7x7.editor_api import DriverAPI
 from driver7x7 import gpu
 from lookingportrait.accounts import ADMIN, Accounts
 from lookingportrait.api3d import Api3D
-from lookingportrait.export import write_pages
+from lookingportrait.export import BODY_SCRIPTS, write_pages
 from lookingportrait.jobs import Jobs
 from lookingportrait.paths import ROOT, WEB
 from lookingportrait import share
 
 NAME = re.compile(r"^[a-z0-9][a-z0-9_-]{0,60}$")
-PLAYER_KEYS = {"breathe", "ease", "damping", "smooth", "reach", "range", "idle", "look-at", "morph", "fade-ms", "blink-every",
+PLAYER_KEYS = {"body", "gaze", "gaze-limit", "breathe", "ease", "damping", "smooth", "reach", "range", "idle", "look-at", "morph", "fade-ms", "blink-every",
                "blink-ms", "blink-double", "smile-on", "smile-max", "smile-in", "smile-out"}
 SCRIPTS = {"cpu": "generate.py", "gpu": "lookingportrait/gpu_generate.py"}
-RENDER_KEYS = {"yaw", "pitch", "pitch_up", "eye_x", "eye_y", "smile", "smile_open", "eyes", "grid", "size", "quality", "head"}
+RENDER_KEYS = {"yaw", "pitch", "pitch_up", "eye_x", "eye_y", "smile", "smile_open", "eyes", "grid", "size", "quality", "head", "body"}
 MAX_BODY = 60 * 1024 * 1024
 PHOTO_TYPES = {b"\xff\xd8\xff": ".jpg", b"\x89PNG": ".png", b"RIFF": ".webp"}
 SESSION_DAYS = 30
@@ -498,15 +498,16 @@ def make_handler(data: Path, auth: Auth):
             if f == "manifest.json":
                 return self.send(200, json.dumps(share.public_manifest(man), ensure_ascii=False),
                                  "application/json; charset=utf-8", cors)
-            if f == "looking-portrait.js":  # always the newest script
-                return self.send(200, (WEB / "looking-portrait.js").read_bytes(), "text/javascript; charset=utf-8", cors)
+            if f in ("looking-portrait.js", *BODY_SCRIPTS):  # always the newest script
+                return self.send(200, (WEB / f).read_bytes(), "text/javascript; charset=utf-8", cors)
             if f == f"{d.name}.zip":
                 return self.send(200, share.zip_export(d, d.name, self.share_url(m[1])), "application/zip",
                                  {"Content-Disposition": f'attachment; filename="{d.name}.zip"'})
             if f == "vorschau.jpg":
                 return self.send(200, share.preview_image(d, man), "image/jpeg", cors)
             if f in share.public_files(man) and (d / f).is_file():
-                return self.send(200, (d / f).read_bytes(), "image/webp", cors)
+                ctype = {".png": "image/png", ".json": "application/json; charset=utf-8"}.get(Path(f).suffix, "image/webp")
+                return self.send(200, (d / f).read_bytes(), ctype, cors)
             self.send(404, "nicht gefunden")
 
         def route(self):

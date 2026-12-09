@@ -59,7 +59,7 @@ def eye_point(lmk, shape):
 
 
 RENDER_KEYS = ("grid", "yaw", "pitch", "pitch_up", "eye_x", "eye_y", "zoom", "shift_y", "full", "max_side",
-               "smile", "smile_open", "no_blink", "no_detail", "head", "size", "quality", "old_eyes", "eyes")
+               "smile", "smile_open", "no_blink", "no_detail", "head", "size", "quality", "old_eyes", "eyes", "body")
 
 
 def from_manifest(p, a):
@@ -154,10 +154,15 @@ def main():
     p.add_argument("--no-blink", action="store_true", help="no blink frames")
     p.add_argument("--no-detail", action="store_true",
                    help="do not add the photo's fine detail back (faster, softer)")
-    p.add_argument("--eyes", choices=("photo", "model", "old"), default="photo",
+    p.add_argument("--eyes", choices=("photo", "model", "old", "browser"), default="photo",
                    help="how the eyes are made. photo = the photo's sharp iris is moved, the lids stay the "
                         "photo's (default, sharpest). model = the AI's own eye (softer, can show a second "
-                        "lower lid). old = photo detail also inside the eyes (a faint second pupil at far turns)")
+                        "lower lid). old = photo detail also inside the eyes (a faint second pupil at far turns). "
+                        "browser = the frames get NO gaze (--eye-x/--eye-y count as 0): the browser slides the "
+                        "iris itself, always the same piece of the photo, so the eyes never flicker. Turns --body on")
+    p.add_argument("--body", action="store_true",
+                   help="also make the body model: hat, long hair, shoulders and wall move a little with the head "
+                        "(player attribute body, 0 = off). ~15 s more, ~0.5 MB more to load. See docs/koerper.md")
     p.add_argument("--old-eyes", action="store_true",
                    help="the old eye rendering (photo detail also inside the eyes: a faint second "
                         "pupil shows when the eyes look far to a side). Default: the photo's own sharp iris "
@@ -179,6 +184,9 @@ def main():
     if a.old_eyes:
         a.eyes = "old"
     a.old_eyes = False  # kept only as a short way to say --eyes old
+    if a.eyes == "browser":  # the iris moves in the browser, which needs the body model
+        a.body = True
+    eye_x, eye_y = (0, 0) if a.eyes == "browser" else (a.eye_x, a.eye_y)
     if a.photo is None:
         p.error("photo is missing (or use --from dist/<name>/manifest.json)")
 
@@ -235,7 +243,7 @@ def main():
     # bigger area: the model sees (and moves) hair and hat too; shift it up a bit for the top of the head
     r = Renderer(work_img, lmk, a.device, detail=not a.no_detail, crop_scale=a.head,
                  crop_y=-0.125 - 0.12 * max(0.0, a.head - 2.3), region=region, clean_eyes=a.eyes != "old",
-                 smile_open=a.smile_open, eye_mode=a.eyes)
+                 smile_open=a.smile_open, eye_mode="photo" if a.eyes == "browser" else a.eyes)
     H, W = work_img.shape[:2]
     if a.full:
         bx, by, bw, bh = r.patch_box()
@@ -259,7 +267,7 @@ def main():
     for k, (i, j) in enumerate(todo, 1):
         look_x, look_y = j / (n - 1) * 2 - 1, i / (n - 1) * 2 - 1
         pitch = a.pitch_up if look_y < 0 else a.pitch
-        imgs = r.pose(look_x, look_y, a.yaw, pitch, a.eye_x, a.eye_y, blink="blink" in kinds, smile=a.smile)
+        imgs = r.pose(look_x, look_y, a.yaw, pitch, eye_x, eye_y, blink="blink" in kinds, smile=a.smile)
         for kind in kinds:
             if kind == "blink":  # where the blink changes the frame (for the eye strip in the export)
                 np.save(frames / f"blink_alpha_{i}_{j}.npy", (imgs["blink_alpha"][by:by + bh, bx:bx + bw] * 255).astype(np.uint8))
@@ -277,9 +285,23 @@ def main():
         if a.mask.resolve() != (a.out / name / mask_name).resolve():
             (a.out / name / mask_name).write_bytes(a.mask.read_bytes())
         layout["mask"] = mask_name
-    settings["size"], settings["quality"] = a.size, a.quality
+    settings["size"], settings["quality"], settings["body"] = a.size, a.quality, bool(a.body)
     m = export(frames, a.out / name, name, n, a.size, a.quality, a.alt, layout,
                {"settings": settings, **render_info(a, settings, a.out / name, T_START)})
+    from lookingportrait import body
+    if a.body:  # after the export: it removes pictures it does not know
+        from lookingportrait.export import write_pages
+        print("Körper-Modell …", flush=True)
+        try:
+            m["body"] = body.build(frames, a.out / name, n, layout["patch"], a.eyes == "browser",
+                                   log=lambda t: print("  " + t, flush=True))
+            m.setdefault("player", {}).setdefault("body", 1)  # show it at once; the editor's slider turns it down or off
+        except Exception as e:  # the head itself is fine without it
+            print(f"  Körper-Modell ging nicht: {e}", flush=True)
+            body.clean(a.out / name)
+        write_pages(a.out / name, m)
+    else:
+        body.clean(a.out / name)
     print(f"\nDone: {a.out / name}/  ({m['bytes'] / 1e6:.1f} MB sprite)")
     print(f"  open {a.out / name}/standalone.html to test")
 

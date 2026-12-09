@@ -15,12 +15,40 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from generate import eye_point, fit, square_crop  # noqa: E402
-from lookingportrait.export import export  # noqa: E402
+from lookingportrait.export import export, write_pages  # noqa: E402
 from lookingportrait.face import landmarks  # noqa: E402
 
 
 def code_color(r, c, blue=200):
     return (40 + r * 25, 40 + c * 25, blue)  # RGB
+
+
+def fake_body(work, out: Path, patch) -> dict:
+    """
+    A body model without the AI (see lookingportrait/body.py): a flat relief of the whole picture, everything is
+    "person". So the browser test sees the raster's color code on the relief. With --body.
+    """
+    import json
+    from PIL import Image
+    H, W = work.shape[:2]
+    f = min(1.0, 1200 / max(H, W))
+    im = Image.fromarray(work).resize((round(W * f), round(H * f)), Image.LANCZOS)
+    w, h = im.size
+    im.convert("RGBA").save(out / "body-person.webp", lossless=True, exact=True)
+    im.save(out / "body-bg.webp", quality=80)
+    maps = np.zeros((64, 64 * w // h, 3), np.uint8)
+    maps[..., 0], maps[..., 1], maps[..., 2] = 128, 255, 255          # depth flat, all turns, all person
+    Image.fromarray(maps).save(out / "body-maps.png")
+    x, y, pw, ph = patch
+    cx, cy = x + pw / 2, y + ph / 2
+    meta = {"kind": "body", "version": 3, "width": w, "height": h, "person": "body-person.webp", "background": "body-bg.webp",
+            "maps": "body-maps.png", "depth_range": 0.2, "nose_depth": 0.5,
+            "face": {"x": cx, "y": cy, "width": pw / 2, "chin": y + ph * 0.8, "top": y + ph * 0.2},
+            "pivot": {"x": cx, "y": y + ph * 0.7, "back": 0.2}, "nose": {"x": cx, "y": cy}}
+    (out / "body.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
+    files = ["body.json", "body-person.webp", "body-bg.webp", "body-maps.png"]
+    return {"version": 1, "meta": "body.json", "patch": list(patch), "gaze": False, "files": files,
+            "bytes": sum((out / f).stat().st_size for f in files)}
 
 
 def main():
@@ -30,6 +58,7 @@ def main():
     p.add_argument("--grid", type=int, default=7)
     p.add_argument("--name", default="fake")
     p.add_argument("--out", type=Path, default=Path("dist-test"))
+    p.add_argument("--body", action="store_true", help="with a fake body model (body mode), for tools/test_body.js")
     a = p.parse_args()
 
     img = cv2.cvtColor(cv2.imread(str(a.photo)), cv2.COLOR_BGR2RGB)
@@ -68,6 +97,10 @@ def main():
               "patch": [round(bx / W, 5), round(by / H, 5), round(bw / W, 5), round(bh / H, 5)],
               "patch_px": [bx, by, bw, bh]}
     m = export(frames, a.out / a.name, a.name, n, 720, 90, "test", layout, {"fake": True})
+    if a.body:
+        m["body"] = fake_body(work, a.out / a.name, layout["patch"])
+        m["player"] = {"body": 1}
+        write_pages(a.out / a.name, m)
     print(m)
 
 

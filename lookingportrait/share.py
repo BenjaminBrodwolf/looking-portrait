@@ -24,7 +24,7 @@ from pathlib import Path
 from .export import write_pages
 
 TOKEN = re.compile(r"^[A-Za-z0-9_-]{12,40}$")
-PUBLIC_KEYS = ("name", "alt", "sprite", "poster", "grid", "frame_size", "eye", "ratio", "patch", "extras", "player")
+PUBLIC_KEYS = ("name", "alt", "sprite", "poster", "grid", "frame_size", "eye", "ratio", "patch", "extras", "player", "body")
 IMAGE_EXTRAS = ("blink", "smile", "flow", "smile-flow")
 
 
@@ -97,6 +97,7 @@ def public_manifest(man: dict) -> dict:
 def public_files(man: dict) -> set[str]:
     ex = man.get("extras") or {}
     files = {man.get("sprite"), man.get("poster")} | {ex.get(k) for k in IMAGE_EXTRAS}
+    files |= set((man.get("body") or {}).get("files") or [])  # body mode: body.json and its pictures
     return {f for f in files if f and "/" not in f and not f.startswith(".")}
 
 
