@@ -86,6 +86,7 @@ def main():
     auth = edit.Auth(PW, data / ".editor-secret")
     edit.ACCOUNTS = Accounts(data, auth.secret, Mail())
     edit.PUBLIC_URL = ""
+    edit.SIGNUP = False  # this test: accounts by invitation only (self sign-up: tools/test_billing.py)
     edit.JOBS = Jobs(None, None, on_end=lambda t, s, u: edit.ACCOUNTS.record(t.owner, t.label, t.device, s, u))
     srv = ThreadingHTTPServer(("127.0.0.1", 0), edit.make_handler(data, auth))
     threading.Thread(target=srv.serve_forever, daemon=True).start()

@@ -173,7 +173,7 @@ def main():
     check(code == 200 and "/p/" in s["url"] and s["url"] + "manifest.json" in s["code"] and "<script" in s["code"], "Link erstellen gibt Link und 2 Zeilen Code")
     check(anna.json("GET", "/api/heads/anna-muller/share")[1] == s, "Link bleibt gleich")
     anna.req("DELETE", "/api/heads/anna-muller/share")
-    check(anna.json("GET", "/api/heads/anna-muller/share")[1] == {"url": None, "code": None}, "Link ausgeschaltet")
+    check(anna.json("GET", "/api/heads/anna-muller/share")[1] == {"url": None, "code": None, "paid": True}, "Link ausgeschaltet")
 
     # ---- video extra: sample clips, device auto
     d = anna.json("GET", "/api/driver")[1]

@@ -258,8 +258,19 @@ def _pre(code: str) -> str:
     return f'<pre><code>{html.escape(code)}</code><button type="button">Kopieren</button></pre>'
 
 
-def demo_page(man: dict, token: str, base: str) -> str:
-    """The public demo page of one head. base = absolute URL of /p/<token>/ (for the copy-paste code)."""
+_TRIAL_CSS = """
+.trial{background:var(--card);border:1px dashed var(--gold);border-radius:12px;padding:.6em 1em;margin:0 0 18px;font-size:.92rem}
+looking-portrait{position:relative}
+looking-portrait::after{content:"Test · lookingportrait.com";position:absolute;left:50%;bottom:6%;transform:translateX(-50%);
+  background:rgba(0,0,0,.55);color:#fff;font:600 clamp(8px,2.6cqw,13px)/1 system-ui,sans-serif;padding:.45em .8em;border-radius:999px;
+  white-space:nowrap;pointer-events:none;z-index:5;letter-spacing:.02em}
+looking-portrait{container-type:inline-size}
+"""
+
+
+def demo_page(man: dict, token: str, base: str, paid: bool = True) -> str:
+    """The public demo page of one head. base = absolute URL of /p/<token>/ (for the copy-paste code).
+    paid=False (free trial, lookingportrait/billing.py): a small watermark on every portrait, and no embed code or ZIP."""
     name = man.get("name") or "portrait"
     alt = man.get("alt") or ""
     title = alt or name
@@ -286,6 +297,21 @@ def demo_page(man: dict, token: str, base: str) -> str:
                 f'<p><a class="cta" href="#einbauen" data-look-here>Kontakt aufnehmen</a></p></div>{tag()}</div>')
     figs = "".join(f'<figure style="{st}">{tag()}<figcaption>{html.escape(cap)}</figcaption></figure>' for cap, st in sizes)
     hosted = sn.get("hosted", "")
+    page = _demo_html(name, title, base, tag, site, figs, hosted, sn)
+    if paid:
+        return page
+    a, b = page.index('  <section id="einbauen">'), page.index('  <footer class="made">')
+    locked = ('  <section id="einbauen">\n    <h2>Auf die eigene Webseite</h2>\n'
+              '    <div class="box"><p>Das ist eine <b>Test-Fassung</b>. Das Einbauen auf der eigenen Webseite und der ZIP '
+              'kommen mit dem Freischalten. Dann ist auch das kleine Schild auf dem Bild weg.</p>'
+              '<p>Ist das dein Portrait? <a href="/">Im Editor freischalten</a></p></div>\n  </section>\n\n')
+    page = page[:a] + locked + page[b:]
+    page = page.replace("</style>", _TRIAL_CSS + "</style>", 1)
+    return page.replace('  <h1>', '  <p class="trial">Test-Fassung von <a href="https://lookingportrait.com">Looking Portrait</a>. '
+                                    'Noch nicht freigeschaltet.</p>\n  <h1>', 1)
+
+
+def _demo_html(name, title, base, tag, site, figs, hosted, sn) -> str:
     return f"""<!doctype html>
 <html lang="de">
 <head>

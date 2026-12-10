@@ -12,6 +12,8 @@ On a server (password protected, see Dockerfile.editor):
 Accounts (lookingportrait/accounts.py): the password login is the admin. The admin invites friends on /web/accounts.html;
 they log in with a link by email (SMTP_HOST, SMTP_USER, SMTP_PASSWORD; without SMTP the admin sends the link himself).
 Each friend works in data/users/<id>/ and sees only their own heads. PUBLIC_URL = the address in the links.
+Anybody can sign up on /start (email link, plan "trial"): 1 free head with a watermark; a payment over Payrexx
+unlocks a head (lookingportrait/billing.py; PAYREXX_INSTANCE, PAYREXX_API_KEY). SIGNUP=0 turns sign-up off.
 
 Saving writes into <dist>/<name>/: manifest.json (values), <name>-mask.png (region), and refreshes
 index.html / embed.html / standalone.html.
@@ -38,6 +40,7 @@ from driver7x7.editor_api import DriverAPI
 from driver7x7 import gpu
 from lookingportrait.accounts import ADMIN, Accounts
 from lookingportrait.api3d import Api3D
+from lookingportrait.billing import WATERMARK, Billing, Refused
 from lookingportrait.export import BODY_SCRIPTS, write_pages
 from lookingportrait.jobs import Jobs
 from lookingportrait.paths import ROOT, WEB
@@ -53,6 +56,9 @@ PHOTO_TYPES = {b"\xff\xd8\xff": ".jpg", b"\x89PNG": ".png", b"RIFF": ".webp"}
 SESSION_DAYS = 30
 PRO_PAGES = {"editor.html", "driver.html", "3d.html"}  # the full editor; other accounts get web/einfach.html
 ACCOUNTS: Accounts = None  # set in main()
+BILLING: Billing = None  # set in main(): free trial and payment (lookingportrait/billing.py)
+SIGNUP = os.environ.get("SIGNUP", "1") != "0"  # anybody may make a trial account with an email (needs SMTP_*)
+SIGNUP_MAX_DAY = int(os.environ.get("SIGNUP_MAX_DAY") or 200)  # sign-up mails per day, against misuse
 PUBLIC_URL = ""  # set in main(): the editor's address in emailed links
 
 
@@ -159,7 +165,8 @@ details summary{cursor:pointer;color:var(--muted);font-size:.88rem}details form{
 LOGIN_FORMS = """{msg}
 <form method="post" action="/login/email"><p>Gib deine E-Mail-Adresse ein. Du bekommst einen Link zum Anmelden.</p>
 <input type="email" name="email" autocomplete="email" required aria-label="E-Mail-Adresse" placeholder="du@beispiel.ch" {af1}>
-<button>Link senden</button></form>
+<input type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px">
+<button>Link senden</button></form>{new}
 <details {open}><summary>Mit Passwort anmelden (Admin)</summary>
 <form method="post" action="/login"><input type="password" name="password" autocomplete="current-password" required aria-label="Passwort" {af2}>
 <button>Anmelden</button></form></details>"""
@@ -169,8 +176,24 @@ def esc(s) -> str:
     return str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
 
 
+START = """<p>Mach aus einem Foto ein Portrait, das der Maus nachschaut. <b>Das erste Portrait ist gratis.</b>
+Du brauchst kein Passwort und keine Kreditkarte.</p>
+<form method="post" action="/login/email"><input type="hidden" name="from" value="start">
+<input type="email" name="email" autocomplete="email" required aria-label="E-Mail-Adresse" placeholder="du@beispiel.ch" autofocus>
+<input type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px">
+<button>Gratis testen</button></form>
+<p>Wir schicken dir einen Link. Mit dem Link bist du drin. Hast du schon ein Konto? Dann geht es genau gleich.</p>
+<p style="font-size:.82rem">Lade nur Fotos hoch, die du verwenden darfst. Deine Fotos siehst nur du.
+Fragen: <a href="mailto:hello@lookingportrait.com">hello@lookingportrait.com</a></p>"""
+
+
+def signup_on() -> bool:
+    return SIGNUP and ACCOUNTS.mail.on
+
+
 def login_page(msg="", pw_first=False) -> str:
-    body = LOGIN_FORMS.replace("{msg}", msg).replace("{open}", "open" if pw_first else "") \
+    new = '<p>Neu hier? <a href="/start">Gratis testen</a></p>' if signup_on() else ""
+    body = LOGIN_FORMS.replace("{msg}", msg).replace("{new}", new).replace("{open}", "open" if pw_first else "") \
         .replace("{af1}", "" if pw_first else "autofocus").replace("{af2}", "autofocus" if pw_first else "")
     return LOGIN.replace("{body}", body)
 
@@ -182,7 +205,32 @@ class OwnerJobs:
         self.jobs, self.owner, self.admin = jobs, owner, admin
 
     def add(self, *a, **k):
+        if why := self.refused():
+            raise Refused(why)
         return self.jobs.add(*a, owner=self.owner, **k)
+
+    # free trial (lookingportrait/billing.py): limits of the account these jobs belong to
+    def account(self):
+        return None if self.owner == ADMIN or not ACCOUNTS else ACCOUNTS.user(self.owner)
+
+    def active(self) -> list[dict]:
+        return [j for j in self.jobs.list(self.owner)["jobs"] if j["state"] in ("queued", "running")]
+
+    def refused(self):
+        """Why this account may not start one more job (None = ok). The admin working in a friend's folder always may."""
+        return None if self.admin or not BILLING else BILLING.job_refused(self.account(), len(self.active()))
+
+    def watermark(self, photo) -> str:
+        """The text a video from this photo gets (empty = none)."""
+        u = self.account()
+        if not BILLING or not u or BILLING.photo_paid(u, ACCOUNTS.space(u["id"]) / "dist", photo):
+            return ""
+        return WATERMARK
+
+    @property
+    def video_only(self) -> bool:
+        u = self.account()
+        return bool(BILLING and BILLING.limited(u) and not u.get("pro") and not self.admin)
 
     def legacy(self, page=None):
         return self.jobs.legacy(page, self.owner)
@@ -225,6 +273,9 @@ def machine() -> dict:
 
 
 def make_handler(data: Path, auth: Auth):
+    global BILLING
+    if BILLING is None or BILLING.accounts is not ACCOUNTS:
+        BILLING = Billing(data, ACCOUNTS)
     shares = share.Shares(data)  # public demo links of all accounts (paths relative to data)
     drivers: dict[Path, DriverAPI] = {}
 
@@ -335,7 +386,17 @@ def make_handler(data: Path, auth: Auth):
             if not self.admin:
                 o["gpu"] = {"allowed": u["gpu"], "limit_usd": u["gpu_limit_usd"],
                             "month_usd": ACCOUNTS.month_gpu_usd(u["id"])}
+            o["billing"] = BILLING.info(self.account(), self.dist)  # free trial and payment (web/konto.js)
             return o
+
+        def account(self) -> dict:
+            """The account whose heads are shown: the logged-in one, or the one the admin looks at."""
+            return self.viewing or self.me
+
+        def paid(self, d: Path, man: dict | None = None) -> bool:
+            if man is None:
+                man = json.loads((d / "manifest.json").read_text(encoding="utf-8"))
+            return BILLING.head_paid(self.account(), d.name, man.get("variant_of"))
 
         def base_url(self) -> str:
             return PUBLIC_URL or f"http://{self.headers.get('Host') or 'localhost'}"
@@ -424,6 +485,13 @@ def make_handler(data: Path, auth: Auth):
                 # a button, not an automatic login: mail programs open links to check them, that must not use it up
                 return self.page(200, f'<p>Anmelden als <b>{esc(u["email"])}</b></p><form method="post" action="/login/link">'
                                       f'<input type="hidden" name="t" value="{esc(tok)}"><button autofocus>Anmelden</button></form>')
+            if path == "/start":  # sign up yourself: the same email link as the login
+                if not signup_on():
+                    return self.redirect("/login")
+                return self.send(200, LOGIN.replace("{body}", START).replace("<h1>Portrait-Editor</h1>", "<h1>Looking Portrait testen</h1>"),
+                                 "text/html; charset=utf-8")
+            if path == "/pay/back":  # the person comes back from the payment page
+                return self.pay_back(parse_qs(urlparse(self.path).query))
             if path == "/logout":
                 return self.redirect("/login", {"Set-Cookie": "lp_session=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax"})
             if path.startswith("/p/") or path == "/anleitung":  # public demo links: no login
@@ -475,6 +543,8 @@ def make_handler(data: Path, auth: Auth):
             elif path == "/api/settings":
                 self.json(Settings.load())
             elif (m := re.match(r"^/api/heads/([^/]+)/zip$", path)) and (d := self.head_dir(m[1])):
+                if not self.paid(d):
+                    return self.send(402, "Den ZIP gibt es nach dem Freischalten.")
                 t = shares.token(d)
                 self.send(200, share.zip_export(d, m[1], t and self.share_url(t)), "application/zip",
                           {"Content-Disposition": f'attachment; filename="{m[1]}.zip"'})
@@ -495,11 +565,45 @@ def make_handler(data: Path, auth: Auth):
 
         def share_info(self, d: Path, token) -> dict:
             """The demo link of a head and the two lines of HTML that show it on another web page (None = no link yet)."""
-            if not token:
-                return {"url": None, "code": None}
-            url = self.share_url(token)
             man = json.loads((d / "manifest.json").read_text(encoding="utf-8"))
-            return {"url": url, "code": share.snippets(d.name, man, url)["hosted"]}
+            paid = self.paid(d, man)  # free trial: the link works (with a watermark), the code comes with the payment
+            if not token:
+                return {"url": None, "code": None, "paid": paid}
+            url = self.share_url(token)
+            return {"url": url, "code": share.snippets(d.name, man, url)["hosted"] if paid else None, "paid": paid}
+
+        def pay_back(self, q):
+            oid, why = q.get("o", [""])[0], q.get("r", [""])[0]
+            o = BILLING.order(oid)
+            if not o:
+                return self.page(404, '<p class="err">Diese Bestellung kennen wir nicht.</p><p><a href="/">Zum Editor</a></p>')
+            to = f"/web/einfach.html?pay={{}}#fertig={o['head']}"
+            if why in ("failed", "cancel") and o["state"] != "paid":
+                return self.redirect(to.format(why))
+            return self.redirect(to.format("ok" if BILLING.confirm(oid) else "wait"))
+
+        def pay_hook(self):
+            """Payrexx tells us that something was paid (webhook). No login: the call is checked in billing.py."""
+            try:
+                raw = self.body()
+            except ValueError:
+                return self.send(413, "zu gross")
+            if not BILLING.on:
+                return self.send(404, "nicht eingerichtet")
+            done = BILLING.hook(raw, self.headers.get("X-Webhook-Signature"))
+            return self.send(403, "falsche Signatur") if done is None else self.send(200, "ok")
+
+        def buy(self, name, d):
+            u = self.account()
+            if not BILLING.limited(u) or self.paid(d):
+                return self.json({"paid": True})
+            if name.endswith("-preview"):
+                return self.send(400, "Ein Schnelltest lässt sich nicht freischalten.")
+            try:
+                return self.json({"paid": False, "link": BILLING.buy(u, name, self.base_url())})
+            except RuntimeError as e:
+                print("Payrexx-Fehler:", e, flush=True)
+                return self.send(502, "Die Bezahl-Seite ist gerade nicht erreichbar. Bitte später nochmals versuchen.")
 
         def public(self, path):
             """Demo link of one head (no login): page, its files with CORS, ZIP. And the guide."""
@@ -513,16 +617,20 @@ def make_handler(data: Path, auth: Auth):
                 return self.redirect(f"/p/{m[1]}/")
             f = m[3]
             man = json.loads((d / "manifest.json").read_text(encoding="utf-8"))
-            cors = {"Access-Control-Allow-Origin": "*", "Cache-Control": "public, max-age=300", "frame_ok": True}
+            paid = BILLING.dir_paid(d)  # free trial: the page has a watermark and other web pages cannot load the files
+            cors = {"Access-Control-Allow-Origin": "*", "Cache-Control": "public, max-age=300", "frame_ok": True} if paid \
+                else {"Cache-Control": "no-cache"}
             if f == "":
-                return self.send(200, share.demo_page(man, m[1], self.share_url(m[1])), "text/html; charset=utf-8",
-                                 {"Cache-Control": "no-cache", "frame_ok": True})
+                return self.send(200, share.demo_page(man, m[1], self.share_url(m[1]), paid=paid), "text/html; charset=utf-8",
+                                 {"Cache-Control": "no-cache", "frame_ok": paid})
             if f == "manifest.json":
                 return self.send(200, json.dumps(share.public_manifest(man), ensure_ascii=False),
                                  "application/json; charset=utf-8", cors)
             if f in ("looking-portrait.js", *BODY_SCRIPTS):  # always the newest script
                 return self.send(200, (WEB / f).read_bytes(), "text/javascript; charset=utf-8", cors)
             if f == f"{d.name}.zip":
+                if not paid:
+                    return self.send(402, "Den ZIP gibt es nach dem Freischalten.")
                 return self.send(200, share.zip_export(d, d.name, self.share_url(m[1])), "application/zip",
                                  {"Content-Disposition": f'attachment; filename="{d.name}.zip"'})
             if f == "vorschau.jpg":
@@ -539,7 +647,15 @@ def make_handler(data: Path, auth: Auth):
             return m[1], m[2], self.head_dir(m[1])
 
         def do_POST(self):
+            try:
+                self.post()
+            except Refused as e:  # a limit of the free trial
+                self.send(402, str(e))
+
+        def post(self):
             path = urlparse(self.path).path
+            if path == "/pay/hook":
+                return self.pay_hook()
             if path == "/login" and auth.on:
                 pw = self.form().get("password", "")
                 ok = auth.check(self.ip(), pw)
@@ -605,6 +721,8 @@ def make_handler(data: Path, auth: Auth):
                 return
             if (m := re.match(r"^/api/heads/([^/]+)/share$", path)) and (d := self.head_dir(m[1])):
                 return self.json(self.share_info(d, shares.create(d)))
+            if (m := re.match(r"^/api/heads/([^/]+)/buy$", path)) and (d := self.head_dir(m[1])):
+                return self.buy(m[1], d)
             name, what, d = self.route()
             if not d:
                 return self.send(404, "Kopf nicht gefunden")
@@ -680,6 +798,8 @@ def make_handler(data: Path, auth: Auth):
                 return self.send(400, "Name: nur a–z, 0–9 und -, nicht auf -preview enden.")
             if (self.dist / new).exists():
                 return self.send(409, f"«{new}» gibt es schon. Bitte einen anderen Namen.")
+            if not BILLING.head_paid(self.account(), new, root) and (why := self.head_refused(new)):
+                return self.send(402, why)
             nd = self.dist / new
             nd.mkdir(parents=True)
             for f in d.iterdir():
@@ -712,6 +832,7 @@ def make_handler(data: Path, auth: Auth):
                 return self.send(409, "Dieses Portrait wird gerade erstellt. Bitte warten.")
             tok = shares.token(d)
             d.rename(self.dist / new)
+            ACCOUNTS.rename_paid(self.owner, name, new)
             nd = self.dist / new
             man["name"] = new
             if man.get("variant_of") == new:
@@ -753,6 +874,13 @@ def make_handler(data: Path, auth: Auth):
                 name, k = f"{root}-{k}", k + 1
             return name
 
+        def head_refused(self, name):
+            """Free trial: why this account may not make one more head (None = ok; the admin always may)."""
+            if self.admin:
+                return None
+            return BILLING.new_head_refused(self.me, self.dist, name.removesuffix("-preview"),
+                                            {j.get("head") for j in self.jobs.active()})
+
         def new_head(self):
             """A new photo: body = the image, query = name, alt, full=1, preview=1."""
             q = parse_qs(urlparse(self.path).query)
@@ -762,6 +890,8 @@ def make_handler(data: Path, auth: Auth):
                 name = self.unused_name(name.removesuffix("-preview") or "portrait")
             if not NAME.match(name):
                 return self.send(400, "Name fehlt: nur Buchstaben, Zahlen und - erlaubt.")
+            if why := self.head_refused(name) or self.jobs.refused():  # free trial
+                return self.send(402, why)
             try:
                 img = self.body()
             except ValueError:
@@ -792,19 +922,33 @@ def make_handler(data: Path, auth: Auth):
 
         # ---- accounts
         def login_email(self):
-            email = self.form().get("email", "").strip().lower()[:200]
+            form = self.form()
+            email = form.get("email", "").strip().lower()[:200]
+            back = "/start" if form.get("from") == "start" else "/login"
+            if form.get("website"):  # a hidden field only robots fill in: say ok, send nothing
+                return self.page(200, '<p class="ok">Die E-Mail ist unterwegs.</p>')
             if not (ACCOUNTS.allow_try("ip:" + self.ip(), 10) and ACCOUNTS.allow_try("mail:" + email, 3)):
                 return self.page(429, '<p class="err">Zu viele Versuche. Bitte 10 Minuten warten.</p>')
             if not ACCOUNTS.mail.on:
                 return self.page(200, "<p>Der E-Mail-Versand ist noch nicht eingerichtet. Bitte Ben um einen Link zum "
                                       'Anmelden.</p><p><a href="/login">Zurück</a></p>')
             try:
-                ACCOUNTS.send_link(email, self.base_url())
+                if not signup_on():
+                    ACCOUNTS.send_link(email, self.base_url())
+                elif ACCOUNTS.by_email(email) or ACCOUNTS.allow_try("signup:all", SIGNUP_MAX_DAY, 86400):
+                    ACCOUNTS.send_start(email, self.base_url())
+                else:
+                    return self.page(429, '<p class="err">Heute haben sich sehr viele Leute angemeldet. Bitte versuch es '
+                                          'morgen wieder, oder schreib uns: hello@lookingportrait.com</p>')
             except Exception as e:  # noqa: BLE001
                 print("Mail-Fehler:", e, flush=True)
                 return self.page(502, '<p class="err">Die E-Mail konnte nicht gesendet werden. Bitte später nochmals '
                                       'versuchen.</p><p><a href="/login">Zurück</a></p>')
             # the same answer for every address: nobody can test which emails have an account
+            if signup_on():
+                return self.page(200, f'<p class="ok">Die E-Mail an <b>{esc(email)}</b> ist unterwegs. Öffne sie und klick auf '
+                                      f'den Link. Er gilt 30 Minuten.</p><p>Nichts bekommen? Schau im Spam-Ordner nach.</p>'
+                                      f'<p><a href="{back}">Zurück</a></p>')
             return self.page(200, f'<p class="ok">Wenn <b>{esc(email)}</b> ein Konto hat, kommt gleich eine E-Mail mit '
                                   f'dem Link. Er gilt 30 Minuten.</p><p>Nichts bekommen? Schau im Spam-Ordner nach.</p>'
                                   f'<p><a href="/login">Zurück</a></p>')
@@ -820,7 +964,7 @@ def make_handler(data: Path, auth: Auth):
                 sp = ACCOUNTS.space(u["id"]) / "dist"
                 heads = sorted(p.parent.name for p in sp.glob("*/manifest.json")) if u["role"] != "admin" else []
                 users.append({**{k: u.get(k) for k in ("id", "email", "name", "role", "active", "gpu", "gpu_limit_usd", "pro",
-                                                         "plan", "created", "last_login")},
+                                                         "plan", "paid", "created", "last_login")},
                               "heads": heads, "month": month.get(u["id"], {}), "total": total.get(u["id"], {})})
             self.json({"users": users, "mail": ACCOUNTS.mail.on, "admin_month": month.get(ADMIN, {}),
                        "admin_total": total.get(ADMIN, {}), "viewing": self.viewing["id"] if self.viewing else None})
@@ -951,8 +1095,9 @@ def main():
     if password and len(password) < 10:
         sys.exit("EDITOR_PASSWORD ist zu kurz (mindestens 10 Zeichen).")
     auth = Auth(password, data / ".editor-secret")
-    global JOBS, POOL, ACCOUNTS, PUBLIC_URL
+    global JOBS, POOL, ACCOUNTS, BILLING, PUBLIC_URL
     ACCOUNTS = Accounts(data, auth.secret)
+    BILLING = Billing(data, ACCOUNTS)  # free trial and payment
     local = a.host in ("127.0.0.1", "localhost")
     PUBLIC_URL = (os.environ.get("PUBLIC_URL") or ("" if local else "https://editor.lookingportrait.com")).rstrip("/")
     POOL = gpu.Pool(data / ".gpu-pods.json")
@@ -973,7 +1118,7 @@ def main():
     JOBS.resume(old_note=data / ".render-job.json")
     srv = ThreadingHTTPServer((a.host, a.port), make_handler(data, auth))
     url = f"http://localhost:{a.port}/"
-    print(f"Editor: {url}  Daten: {data}  Passwort: {'ja' if auth.on else 'nein'}  E-Mail: {'ja' if ACCOUNTS.mail.on else 'nein'}   (Ctrl+C zum Beenden)", flush=True)
+    print(f"Editor: {url}  Daten: {data}  Passwort: {'ja' if auth.on else 'nein'}  E-Mail: {'ja' if ACCOUNTS.mail.on else 'nein'}  Selbst anmelden: {'ja' if signup_on() else 'nein'}  Bezahlen: {'ja' if BILLING.on else 'nein'}   (Ctrl+C zum Beenden)", flush=True)
     if not a.no_browser:
         threading.Timer(0.5, lambda: webbrowser.open(url)).start()
     try:

@@ -135,7 +135,7 @@ class DriverAPI:
             base = f"/driver-files/series/{d.name}/video"
             video = {"url": f"{base}/{f.name}?t={int(f.stat().st_mtime)}", "poster": f"{base}/poster.jpg?t={int(f.stat().st_mtime)}",
                      "file": f.name, "size_mb": round(f.stat().st_size / 1e6, 1), "seconds": vs.get("out_seconds"),
-                     "fps": vs.get("out_fps"), "settings": vs}
+                     "fps": vs.get("out_fps"), "settings": {k: v for k, v in vs.items() if k != "clean"}}
         except (OSError, ValueError, KeyError):
             pass
         settings = {}
@@ -270,6 +270,8 @@ class DriverAPI:
             grid = 7 if int(b.get("grid", 3)) == 7 else 3
             num = lambda k, d, lo, hi: str(max(lo, min(hi, float(b.get(k, d)))))
             video_mode = b.get("mode") == "video"
+            if not video_mode and getattr(jobs, "video_only", False):  # free trial: the 7×7 grid is not part of it
+                return h.send(403, "Das geht in deinem Konto nicht.") or True
             if video_mode:
                 args = ["--photo", str(ph), "--video", str(vi), "--series-dir", str(self.series / series),
                         "--start", num("start", 0, 0, 3600), "--seconds", num("seconds", 10, 1, 60),
@@ -277,6 +279,8 @@ class DriverAPI:
                         "--exp-mode", b.get("exp_mode") if b.get("exp_mode") in ("full", "eyes", "none") else "full",
                         "--max-yaw", num("max_yaw", 22, 4, 30), "--max-pitch", num("max_pitch", 15, 3, 20),
                         "--head", num("head", 3.6, 2.0, 4.5), "--device", device] + (["--fast"] if b.get("fast") else [])
+                if mark := getattr(jobs, "watermark", lambda p: "")(photo):  # free trial (lookingportrait/billing.py)
+                    args += ["--watermark", mark]
             else:
                 args = ["--photo", str(ph), "--video", str(vi), "--series-dir", str(self.series / series),
                         "--cache-dir", str(self.work / "driver-video" / video), "--grid", str(grid),
