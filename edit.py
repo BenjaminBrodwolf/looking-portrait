@@ -51,6 +51,7 @@ RENDER_KEYS = {"yaw", "pitch", "pitch_up", "eye_x", "eye_y", "smile", "smile_ope
 MAX_BODY = 60 * 1024 * 1024
 PHOTO_TYPES = {b"\xff\xd8\xff": ".jpg", b"\x89PNG": ".png", b"RIFF": ".webp"}
 SESSION_DAYS = 30
+PRO_PAGES = {"editor.html", "driver.html", "3d.html"}  # the full editor; other accounts get web/einfach.html
 ACCOUNTS: Accounts = None  # set in main()
 PUBLIC_URL = ""  # set in main(): the editor's address in emailed links
 
@@ -317,9 +318,14 @@ def make_handler(data: Path, auth: Auth):
             self.jobs = OwnerJobs(JOBS, owner, self.admin)
             return True
 
+        def pro(self) -> bool:
+            """May use the full editor: the admin, and accounts with «Profi-Modus» on."""
+            return self.admin or bool(self.me.get("pro"))
+
         def me_info(self) -> dict:
             u = self.me
             o = {"id": u["id"], "email": u["email"], "name": u["name"], "admin": self.admin, "auth": auth.on,
+                 "pro": self.admin or bool(u.get("pro")), "mail": ACCOUNTS.mail.on and bool(u["email"]),
                  "viewing": {"id": self.viewing["id"], "email": self.viewing["email"], "name": self.viewing["name"]}
                  if self.viewing else None}
             if not self.admin:
@@ -426,12 +432,16 @@ def make_handler(data: Path, auth: Auth):
                 return self.accounts_list() if self.admin else self.send(403, "nur für den Admin")
             if path in ("/", "/editor", "/editor/"):
                 head = parse_qs(urlparse(self.path).query).get("head", [""])[0]
-                self.redirect("/web/editor.html" + ("?head=" + head if NAME.match(head) else ""))
+                # customers land in the light editor; the admin and «Profi» accounts in the full one
+                page = "editor.html" if self.pro() or path != "/" else "einfach.html"
+                self.redirect(f"/web/{page}" + ("?head=" + head if NAME.match(head) else ""))
             elif self.driver.get(self, path):
                 pass
             elif self.api3d.get(self, path):
                 pass
             elif path.startswith("/web/"):
+                if path[5:] in PRO_PAGES and not self.pro():
+                    return self.redirect("/web/einfach.html")
                 self.file(WEB, path[5:])
             elif path.startswith("/dist/"):
                 self.file(self.dist, path[6:])
@@ -466,7 +476,7 @@ def make_handler(data: Path, auth: Auth):
                           {"Content-Disposition": f'attachment; filename="{m[1]}.zip"'})
             elif (m := re.match(r"^/api/heads/([^/]+)/share$", path)) and (d := self.head_dir(m[1])):
                 t = shares.token(d)
-                self.json({"url": t and self.share_url(t)})
+                self.json(self.share_info(d, t))
             else:
                 self.send(404, "nicht gefunden")
 
@@ -478,6 +488,14 @@ def make_handler(data: Path, auth: Auth):
                 return f"{PUBLIC_URL}/p/{token}/"
             host = self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or "localhost"
             return f"{'https' if self.https() else 'http'}://{host}/p/{token}/"
+
+        def share_info(self, d: Path, token) -> dict:
+            """The demo link of a head and the two lines of HTML that show it on another web page (None = no link yet)."""
+            if not token:
+                return {"url": None, "code": None}
+            url = self.share_url(token)
+            man = json.loads((d / "manifest.json").read_text(encoding="utf-8"))
+            return {"url": url, "code": share.snippets(d.name, man, url)["hosted"]}
 
         def public(self, path):
             """Demo link of one head (no login): page, its files with CORS, ZIP. And the guide."""
@@ -546,6 +564,13 @@ def make_handler(data: Path, auth: Auth):
                 return self.send(403, "nur für den Admin")
             if path == "/api/heads":
                 return self.new_head()
+            if path == "/api/photo-check":  # light editor: look at the photo before the long render
+                try:
+                    img = self.body()
+                except ValueError:
+                    return self.send(413, "Foto zu gross (max. 60 MB).")
+                from lookingportrait import photocheck
+                return self.json(photocheck.check(img))
             if path == "/api/render/stop":
                 try:
                     tid = json.loads(self.body() or b"{}").get("id")
@@ -575,7 +600,7 @@ def make_handler(data: Path, auth: Auth):
             if self.api3d.post(self, path):
                 return
             if (m := re.match(r"^/api/heads/([^/]+)/share$", path)) and (d := self.head_dir(m[1])):
-                return self.json({"url": self.share_url(shares.create(d))})
+                return self.json(self.share_info(d, shares.create(d)))
             name, what, d = self.route()
             if not d:
                 return self.send(404, "Kopf nicht gefunden")
@@ -630,7 +655,8 @@ def make_handler(data: Path, auth: Auth):
                 m = {}
             r = m.get("render") or {}
             return {"name": d.name, "variant_of": m.get("variant_of"), "at": r.get("at"), "where": r.get("where"),
-                    "preview": d.name.endswith("-preview")}
+                    "preview": d.name.endswith("-preview"), "alt": m.get("alt") or "",
+                    "poster": m.get("poster"), "sprite": m.get("sprite"), "grid": m.get("grid")}
 
         def free_name(self, root: str) -> str:
             k = 2
@@ -714,10 +740,22 @@ def make_handler(data: Path, auth: Auth):
             d.rename(trash / f"{name}-{time.strftime('%Y%m%d-%H%M%S')}")
             return self.json({"deleted": name})
 
+        def unused_name(self, root: str) -> str:
+            """root, or root-2, root-3 …: a name no head, photo or running job of this account has."""
+            root = root[:55]
+            taken = {j.get("head") for j in JOBS.list(None if self.admin else self.owner)["jobs"] if j["state"] in ("queued", "running")}
+            name, k = root, 2
+            while (self.dist / name).exists() or name in taken or (self.fotos.is_dir() and any(self.fotos.glob(name + ".*"))):
+                name, k = f"{root}-{k}", k + 1
+            return name
+
         def new_head(self):
             """A new photo: body = the image, query = name, alt, full=1, preview=1."""
             q = parse_qs(urlparse(self.path).query)
             name = re.sub(r"[^a-z0-9-]+", "-", (q.get("name", [""])[0]).lower()).strip("-")[:60]
+            auto = q.get("auto", ["0"])[0] == "1"  # light editor: the name comes from the file, never replaces a head
+            if auto:
+                name = self.unused_name(name.removesuffix("-preview") or "portrait")
             if not NAME.match(name):
                 return self.send(400, "Name fehlt: nur Buchstaben, Zahlen und - erlaubt.")
             try:
@@ -746,7 +784,7 @@ def make_handler(data: Path, auth: Auth):
                 return self.send(409, "GPU ist nicht eingerichtet (RUNPOD_API_KEY fehlt auf dem Server).")
             label = f"{name}: neuer Kopf" + (" (Schnelltest)" if "--preview" in args else "")
             self.jobs.add(job, args, self.work, script=SCRIPTS[device], device=device, page="editor", head=job, label=label)
-            return self.json(self.jobs.legacy("editor"))
+            return self.json({**self.jobs.legacy("editor"), "head": job, "device": device})
 
         # ---- accounts
         def login_email(self):
@@ -777,7 +815,7 @@ def make_handler(data: Path, auth: Auth):
             for u in sorted(self.all_users(), key=lambda u: u["created"]):
                 sp = ACCOUNTS.space(u["id"]) / "dist"
                 heads = sorted(p.parent.name for p in sp.glob("*/manifest.json")) if u["role"] != "admin" else []
-                users.append({**{k: u.get(k) for k in ("id", "email", "name", "role", "active", "gpu", "gpu_limit_usd",
+                users.append({**{k: u.get(k) for k in ("id", "email", "name", "role", "active", "gpu", "gpu_limit_usd", "pro",
                                                          "plan", "created", "last_login")},
                               "heads": heads, "month": month.get(u["id"], {}), "total": total.get(u["id"], {})})
             self.json({"users": users, "mail": ACCOUNTS.mail.on, "admin_month": month.get(ADMIN, {}),
@@ -831,6 +869,8 @@ def make_handler(data: Path, auth: Auth):
 
         def device(self, want):
             """cpu or gpu; None = gpu asked but not set up (answered already when the account may not use it)."""
+            if want == "auto":  # light editor: the fast way when this account may use it, else the server
+                return "gpu" if gpu.available() and not self.jobs.gpu_refused() else "cpu"
             if want != "gpu":
                 return "cpu"
             if why := self.jobs.gpu_refused():
@@ -912,8 +952,15 @@ def main():
     local = a.host in ("127.0.0.1", "localhost")
     PUBLIC_URL = (os.environ.get("PUBLIC_URL") or ("" if local else "https://editor.lookingportrait.com")).rstrip("/")
     POOL = gpu.Pool(data / ".gpu-pods.json")
-    JOBS = Jobs(POOL, data / ".render-jobs.json",
-                on_end=lambda t, secs, usd: ACCOUNTS.record(t.owner, t.label, t.device, secs, usd))
+    def job_end(t, secs, usd):
+        ACCOUNTS.record(t.owner, t.label, t.device, secs, usd)
+        if t.owner != ADMIN and t.page == "editor" and t.state == "done" and t.head:
+            try:
+                ACCOUNTS.send_ready(t.owner, t.head, PUBLIC_URL)
+            except Exception as e:  # noqa: BLE001
+                print("Mail-Fehler:", e, flush=True)
+
+    JOBS = Jobs(POOL, data / ".render-jobs.json", on_end=job_end)
     Settings.path = data / ".editor-settings.json"
     Settings.apply(Settings.load())
     if gpu.available():

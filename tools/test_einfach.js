@@ -1,0 +1,188 @@
+#!/usr/bin/env node
+/*
+ * Browser test of the light editor (web/einfach.html). Started by tools/test_einfach.py, which runs the server
+ * with fake renders:   node tools/test_einfach.js <base-url> <session-cookie> <admin-cookie> <photo.jpg> <photo-that-fails.jpg> [shots-dir]
+ */
+const { chromium } = require("playwright");
+const [base, cookie, admin, photo, photoFail, shots] = process.argv.slice(2);
+let fails = 0, n = 0;
+const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"}  ${name}  ${ok ? "" : info}`); n++; if (!ok) fails++; };
+const host = new URL(base).hostname;
+
+(async () => {
+  const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, acceptDownloads: true });
+  await ctx.addCookies([{ name: "lp_session", value: cookie, domain: host, path: "/" }]);
+  await ctx.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(String(e)));
+  const shot = async (name) => { if (shots) await page.screenshot({ path: `${shots}/${name}.png` }); };
+  const on = (v) => page.waitForSelector(`#v-${v}.on`, { timeout: 30000 });
+  const man = (name) => page.evaluate(async (n) => (await fetch(`/dist/${n}/manifest.json?${Date.now()}`)).json(), name);
+  const pressed = (q) => page.$eval(`#v-edit .seg[data-q="${q}"] [aria-pressed="true"]`, (b) => b.dataset.v).catch(() => "");
+  const saved = () => page.waitForFunction(() => document.querySelector("#saved").textContent.includes("Gespeichert"), null, { timeout: 8000 });
+
+  // ---- home
+  await page.goto(base + "/");
+  await on("home");
+  check("Start: leichter Editor, Übersicht «Meine Portraits»", page.url().includes("/web/einfach.html"));
+  check("Übersicht: 2 Portraits + «Neues Portrait»", (await page.$$("#tiles .tile")).length === 3, String((await page.$$("#tiles .tile")).length));
+  check("kein Link «Alle Einstellungen» ohne Profi-Modus", await page.$eval("#proLink", (a) => a.classList.contains("hidden")));
+  await shot("0-meine-portraits");
+
+  // ---- step 1: photo
+  await page.click("#newTile");
+  await on("photo");
+  check("Schritt 1 ist markiert", (await page.$eval("#steps .on", (l) => l.dataset.s)) === "1");
+  check("«Portrait erstellen» ist aus, solange kein Foto da ist", await page.$eval("#go", (b) => b.disabled));
+  await shot("1-foto");
+  await page.setInputFiles("#file", photo);
+  await page.waitForFunction(() => !document.querySelector("#go").disabled, null, { timeout: 15000 });
+  check("Foto gewählt: Vorschau und Knopf an", await page.$eval("#chosen", (c) => !c.classList.contains("hidden")));
+  await page.click('.opt[data-full="1"]');
+  await shot("1b-foto-gewaehlt");
+  await page.click("#go");
+
+  // ---- step 2: wait
+  await on("wait");
+  check("Schritt 2: Warten mit Balken", (await page.$eval("#steps .on", (l) => l.dataset.s)) === "2" && decodeURIComponent(page.url()).endsWith("#warten=mein-foto"), page.url());
+  await page.waitForTimeout(700);
+  await shot("2-warten");
+  check("Hinweis E-Mail beim Warten", (await page.textContent("#waitMail")).includes("E-Mail"));
+
+  // ---- step 3: adjust
+  await on("edit");
+  await page.waitForSelector("#stage looking-portrait[data-ready]", { timeout: 20000 });
+  await saved();
+  check("Schritt 3 von selbst nach dem Warten", decodeURIComponent(page.url()).endsWith("#p=mein-foto"));
+  check("Start: Natürlich, Lächeln beim Knopf, Blinzeln ja", (await pressed("move")) === "natural" && (await pressed("smile")) === "hover" && (await pressed("blink")) === "on");
+  let m = await man("mein-foto");
+  check("Startwerte sind von selbst gespeichert", m.player && m.player.ease === 0.05 && m.player.body === 0.8 && m.player["smile-on"] === "hover" && m.player.morph === "flow", JSON.stringify(m.player));
+  await page.mouse.move(300, 300); await page.waitForTimeout(1200);
+  await shot("3-anpassen");
+  await page.click('#v-edit .seg[data-q="move"] [data-v="calm"]');
+  check("Ruhig: wirkt sofort im Bild", (await page.$eval("#stage looking-portrait", (e) => e.getAttribute("ease"))) === "0.035");
+  await page.click('#v-edit .seg[data-q="smile"] [data-v="never"]');
+  await page.click('#v-edit .seg[data-q="blink"] [data-v="off"]');
+  await page.waitForTimeout(700); await saved();
+  m = await man("mein-foto");
+  check("Ruhig, nie lächeln, nicht blinzeln: gespeichert", m.player.ease === 0.035 && m.player.range === 0.6 && m.player["smile-on"] === "never" && m.player["blink-every"] === "0", JSON.stringify(m.player));
+  await page.click('#v-edit .seg[data-q="blink"] [data-v="on"]');
+  await page.click('#v-edit .seg[data-q="move"] [data-v="lively"]');
+  await page.waitForTimeout(700); await saved();
+  m = await man("mein-foto");
+  check("Lebhaft + blinzeln: gespeichert", m.player.ease === 0.1 && m.player["blink-every"] === "3.5 8", JSON.stringify(m.player));
+
+  // help: eyes
+  await page.click("#helpEyes");
+  check("Hilfe Augen: Knopf «ruhiger» (Portrait hat den neuen Blick)", await page.$eval("#eyesNew", (e) => !e.classList.contains("hidden")));
+  await page.click("#eyesCalm");
+  await page.click('#eyesDlg button[value="close"]');
+  await page.waitForTimeout(700); await saved();
+  m = await man("mein-foto");
+  check("Augen ruhiger: gespeichert, Antwort «Lebhaft» bleibt markiert", m.player["gaze-limit"] === 0.5 && m.player.gaze === 1.4 && (await pressed("move")) === "lively", JSON.stringify(m.player));
+
+  // reload: answers come back
+  await page.reload(); await on("edit");
+  await page.waitForSelector("#stage looking-portrait[data-ready]");
+  check("neu geladen: gleiche Antworten", (await pressed("move")) === "lively" && (await pressed("smile")) === "never" && (await pressed("blink")) === "on");
+
+  // ---- region
+  await page.click("#helpRegion");
+  await on("region");
+  await page.waitForFunction(() => document.querySelector("#maskView").width > 10);
+  await page.waitForTimeout(500);
+  const box = await page.$eval("#maskView", (c) => { const r = c.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; });
+  await page.mouse.move(box.x + box.w * 0.15, box.y + box.h * 0.3); await page.mouse.down();
+  await page.mouse.move(box.x + box.w * 0.2, box.y + box.h * 0.7, { steps: 8 }); await page.mouse.up();
+  await shot("3b-bereich");
+  await page.click("#maskGo");
+  await on("wait");
+  check("Bereich gespeichert: Portrait wird neu erstellt", (await page.textContent("#waitTitle")).includes("neu erstellt"));
+  await on("edit");
+  m = await man("mein-foto");
+  check("eigener Bereich ist im Portrait, Antworten bleiben", m.mask === "mein-foto-mask.png" && m.rerendered === 1 && m.player.ease === 0.1, JSON.stringify([m.mask, m.rerendered]));
+
+  // ---- step 4: link + code
+  await page.waitForSelector("#stage looking-portrait[data-ready]");
+  await page.click("#toDone");
+  await on("done");
+  check("Schritt 4: zuerst «Link erstellen»", await page.$eval("#shareOff", (e) => !e.classList.contains("hidden")));
+  await page.click("#shareMake");
+  await page.waitForSelector("#shareOn:not(.hidden)");
+  const url = await page.inputValue("#shareUrl"), code = await page.textContent("#code");
+  check("Link und Code sind da", /\/p\/[\w-]+\/$/.test(url) && code.includes(url + "manifest.json") && code.includes("looking-portrait.js"), url);
+  await page.click("#copyCode");
+  check("Code kopieren", (await page.evaluate(() => navigator.clipboard.readText())) === code);
+  const pub = await ctx.request.get(url);
+  check("Link geht ohne Login auf", pub.ok() && (await (await browser.newContext()).request.get(url)).ok());
+  await shot("4-einbauen");
+
+  // ---- extra: video
+  await page.click("#toVideo");
+  await on("video");
+  await page.waitForSelector("#clips .clip");
+  check("Video: 3 Vorlagen", (await page.$$("#clips .clip")).length === 3);
+  check("«Video erstellen» aus, solange keine Vorlage gewählt ist", await page.$eval("#vidGo", (b) => b.disabled));
+  await page.click("#clips .clip >> nth=0");
+  await shot("5-video");
+  await page.click("#vidGo");
+  await page.waitForSelector("#vidBusy:not(.hidden)", { timeout: 8000 });
+  await page.waitForSelector("#vids .vid video", { timeout: 30000 });
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#vids .vid a[download]")]);
+  check("Video ist fertig und lässt sich herunterladen", dl.suggestedFilename() === "mein-foto-staunen-lachen.mp4", dl.suggestedFilename());
+  await page.setInputFiles("#vidFile", { name: "Mein Clip.mp4", mimeType: "video/mp4", buffer: require("fs").readFileSync(require("path").join(__dirname, "..", "driver7x7", "samples", "zwinkern.mp4")) });
+  await page.waitForFunction(() => document.querySelectorAll("#clips .clip").length === 4, null, { timeout: 20000 });
+  check("eigenes Video hochgeladen: es ist gewählt", (await page.$eval('#clips .clip[aria-pressed="true"] span', (s) => s.textContent)) === "mein-clip");
+  await shot("5b-video-fertig");
+
+  // ---- a photo that fails
+  await page.goto(base + "/web/einfach.html#neu"); await on("photo");
+  await page.setInputFiles("#file", photoFail);
+  await page.waitForFunction(() => !document.querySelector("#go").disabled);
+  await page.click("#go");
+  await page.waitForSelector("#waitErr:not(.hidden)", { timeout: 30000 });
+  check("Fehler beim Erstellen: klare Meldung und «Anderes Foto nehmen»", (await page.textContent("#waitErr")).includes("anderen Foto") && await page.isVisible("#waitRetry"));
+  await page.setInputFiles("#file", { name: "text.txt", mimeType: "text/plain", buffer: Buffer.from("x") }).catch(() => {});
+
+  // ---- home: rename, delete
+  await page.goto(base + "/web/einfach.html"); await on("home");
+  await page.click('[data-rename="mein-foto"]');
+  await page.fill("#askInput", "Chef Foto");
+  await page.click("#askOk");
+  await page.waitForSelector('[data-rename="chef-foto"]');
+  check("umbenennen in der Übersicht", true);
+  check("Link bleibt nach dem Umbenennen", (await ctx.request.get(url)).ok());
+  await page.click('[data-del="anna-muller-2"]');
+  await page.click("#askOk");
+  await page.waitForFunction(() => !document.querySelector('[data-del="anna-muller-2"]'));
+  check("löschen in der Übersicht", true);
+
+  // ---- phone
+  await page.setViewportSize({ width: 390, height: 800 });
+  for (const h of ["", "neu", "p=chef-foto", "fertig=chef-foto", "video=chef-foto"]) {
+    await page.goto(base + "/web/einfach.html#" + h); await page.reload();
+    await page.waitForSelector(".view.on"); await page.waitForTimeout(600);
+    const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    check(`Handy: «${h || "Übersicht"}» passt in die Breite`, over <= 1, over + " px zu breit");
+    await shot("handy-" + (h.split("=")[0] || "start"));
+  }
+
+  // ---- admin and «Profi-Modus»
+  const actx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  await actx.addCookies([{ name: "lp_session", value: admin, domain: host, path: "/" }]);
+  const ap = await actx.newPage();
+  await ap.goto(base + "/web/einfach.html"); await ap.waitForSelector(".view.on");
+  check("Admin im leichten Editor: Link «Alle Einstellungen»", await ap.$eval("#proLink", (a) => !a.classList.contains("hidden")));
+  await ap.goto(base + "/web/accounts.html"); await ap.waitForSelector('[data-f="pro"]');
+  await ap.check('[data-f="pro"]'); await ap.waitForTimeout(500);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(base + "/"); await page.waitForLoadState();
+  check("Profi-Modus an: Freundin landet im grossen Editor", page.url().includes("/web/editor.html"), page.url());
+
+  check("keine Fehler in der Seite", errors.length === 0, errors.join(" | "));
+  await browser.close();
+  console.log(`\n${n - fails} von ${n} Browser-Prüfungen ok`);
+  process.exit(fails ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

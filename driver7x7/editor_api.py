@@ -29,6 +29,9 @@ PHOTO_TYPES = {b"\xff\xd8\xff": ".jpg", b"\x89PNG": ".png", b"RIFF": ".webp"}
 VIDEO_EXT = (".mp4", ".mov", ".m4v", ".webm")
 MAX_VIDEO = 800 * 1024 * 1024
 HERE = Path(__file__).resolve().parent
+VIDEO_SCRIPT = "driver7x7/video_job.py"  # a test swaps it for a fake
+SAMPLES = HERE / "samples"  # ready-made reference clips for the light editor (sources: samples/QUELLEN.md)
+SAMPLE_LABELS = {"staunen-lachen": "Staunen und lachen", "staunen-zwinkern": "Staunen und zwinkern", "zwinkern": "Zwinkern"}
 
 
 def clean(name: str) -> str:
@@ -148,7 +151,9 @@ class DriverAPI:
     def listing(self):
         series = [self.series_obj(d) for d in self.series.iterdir() if d.is_dir() and NAME.match(d.name)]
         series.sort(key=lambda s: -s["updated"])
-        return {"here": here(), "photos": self.photos(),
+        samples = [{**self.video_obj(p), "url": f"/driver-files/samples/{p.name}", "label": SAMPLE_LABELS.get(p.stem, p.stem)}
+                   for p in sorted(SAMPLES.glob("*.mp4"))] if SAMPLES.is_dir() else []
+        return {"here": here(), "photos": self.photos(), "samples": samples,
                 "videos": [self.video_obj(p) for p in sorted(self.videos.iterdir()) if p.suffix.lower() in VIDEO_EXT],
                 "series": series,
                 "gpu": {"available": gpu.available(),
@@ -164,7 +169,7 @@ class DriverAPI:
         elif path.startswith("/driver-files/"):
             rel = path[len("/driver-files/"):]
             top, _, rest = rel.partition("/")
-            base = {"fotos": self.fotos, "videos": self.videos, "series": self.series}.get(top)
+            base = {"fotos": self.fotos, "videos": self.videos, "series": self.series, "samples": SAMPLES}.get(top)
             if not base:
                 h.send(404, "nicht gefunden")
             else:
@@ -250,9 +255,13 @@ class DriverAPI:
             if not (NAME.match(series) and NAME.match(photo) and NAME.match(video)):
                 return h.send(400, "Name von Serie, Foto oder Video fehlt.") or True
             ph = next((p for p in self.fotos.glob(photo + ".*") if p.suffix.lower() in (".jpg", ".png", ".webp")), None)
-            vi = next((p for p in self.videos.glob(video + ".*") if p.suffix.lower() in VIDEO_EXT), None)
+            vdir = SAMPLES if b.get("sample") else self.videos  # sample = one of the ready-made clips
+            vi = next((p for p in vdir.glob(video + ".*") if p.suffix.lower() in VIDEO_EXT), None)
             if not ph or not vi:
                 return h.send(404, "Foto oder Video nicht gefunden.") or True
+            refused = getattr(jobs, "gpu_refused", lambda: None)
+            if b.get("device") == "auto":  # light editor: the fast way when this account may use it
+                b["device"] = "gpu" if gpu.available() and not refused() else "cpu"
             device = "gpu" if b.get("device") == "gpu" else "cpu"
             if device == "gpu" and not gpu.available():
                 return h.send(409, "GPU ist nicht eingerichtet.") or True
@@ -279,12 +288,12 @@ class DriverAPI:
                 if not m.exists():
                     return h.send(409, "Für dieses Foto ist kein Bereich gespeichert.") or True
                 args += ["--mask", str(m)]
-            script = "driver7x7/video_job.py" if video_mode else "driver7x7/job.py"
+            script = VIDEO_SCRIPT if video_mode else "driver7x7/job.py"
             what = "Video" if video_mode else "7x7"
             detail = (f"Video {float(b.get('seconds', 10)):g} s" if video_mode else ("Vorschau 9" if grid == 3 else "alle 49"))
             jobs.add(f"{what} {series}", args, self.work / "driver" / series, script=script, device=device, page="driver",
                      label=f"{series}: {detail}")
-            h.json(jobs.legacy("driver"))
+            h.json({**jobs.legacy("driver"), "device": device})
         else:
             return False
         return True

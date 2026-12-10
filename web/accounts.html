@@ -128,6 +128,7 @@ function draw() {
       <div class="meta">Diesen Monat: GPU ${usd(m.gpu_usd)}${u.gpu_limit_usd ? ` von ${usd(u.gpu_limit_usd)}` : ""}, Server ${mins(m.cpu_s)} · Gesamt: GPU ${usd(t.gpu_usd)}, ${t.jobs || 0} Rechnungen</div>
       <div class="act">
         <label><input type="checkbox" data-f="gpu" ${u.gpu ? "checked" : ""}> GPU erlaubt</label>
+        ${u.role !== "admin" ? `<label title="Aus = die Person sieht nur den einfachen Editor (4 Schritte). An = sie darf auch in den grossen Editor mit allen Reglern."><input type="checkbox" data-f="pro" ${u.pro ? "checked" : ""}> Profi-Modus (grosser Editor)</label>` : ""}
         <label>Grenze <input type="number" min="0" max="1000" step="0.5" value="${u.gpu_limit_usd}" data-f="gpu_limit_usd"> USD/Monat</label>
         ${u.role !== "admin" && u.active ? `<button class="btn small" data-a="view">Seine/ihre Köpfe ansehen</button>` : ""}
         <button class="btn small" data-a="link">Neuer Login-Link</button>
@@ -161,7 +162,7 @@ $("#inviteForm").onsubmit = async (e) => {
 $("#list").addEventListener("change", async (e) => {
   const f = e.target.dataset.f, box = e.target.closest(".user");
   if (!f) return;
-  const v = f === "gpu" ? e.target.checked : +e.target.value;
+  const v = e.target.type === "checkbox" ? e.target.checked : +e.target.value;
   try { state = await api(`/api/accounts/${box.dataset.id}`, { method: "POST", body: JSON.stringify({ [f]: v }) }); draw(); }
   catch (err) { box.querySelector(".out").innerHTML = `<p class="err">${esc(err.message)}</p>`; }
 });
