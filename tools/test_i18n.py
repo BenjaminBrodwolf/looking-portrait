@@ -63,7 +63,7 @@ def main():
     check(anon.req("GET", "/i18n.js")[0] == 200 and anon.req("GET", "/i18n-en.js")[0] == 200, "i18n.js und i18n-en.js ohne Login")
     check('src="/i18n.js"' in anon.req("GET", "/start")[1], "Seite /start lädt das Sprach-Skript")
     post_email("emma@example.com", {"Accept-Language": "en-GB,en;q=0.9"})
-    check(mails[-1]["Subject"] == "Welcome to Looking Portrait" and "Your first portrait is free" in body(mails[-1])
+    check(mails[-1]["Subject"] == "Welcome to Looking Portrait" and "You can try 3 portraits for free" in body(mails[-1])
           and mails[-1]["Content-Language"] == "en", "Englischer Browser: Willkommens-Mail auf Englisch")
     html = mails[-1].get_body(("html",)).get_content()
     check("Start now" in html and "Does the button not work?" in html and "Portraits that look back" in html

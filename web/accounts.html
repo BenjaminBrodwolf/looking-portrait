@@ -128,14 +128,14 @@ function draw() {
     const m = u.month || {}, t = u.total || {};
     return `<div class="user ${u.active ? "" : "off"}" data-id="${esc(u.id)}">
       <div class="top"><b>${esc(u.name || u.email)}</b>${u.name ? `<span>${esc(u.email)}</span>` : ""}
-        ${u.role === "admin" ? '<span class="tag admin">Admin</span>' : ""}${u.plan === "trial" ? '<span class="tag" title="Hat sich selbst angemeldet: 1 Gratis-Portrait mit Schild «Test», weitere nach dem Bezahlen.">Test-Konto</span>' : ""}${u.active ? "" : '<span class="tag">gesperrt</span>'}</div>
+        ${u.role === "admin" ? '<span class="tag admin">Admin</span>' : ""}${u.plan === "trial" ? '<span class="tag" title="Hat sich selbst angemeldet: 3 Gratis-Portraits mit Schild «Test», weitere nach dem Bezahlen.">Test-Konto</span>' : ""}${u.active ? "" : '<span class="tag">gesperrt</span>'}</div>
       <div class="meta">Zuletzt angemeldet: ${day(u.last_login)} · ${u.role === "admin" ? "arbeitet in deinen Köpfen" : `${u.heads.length} Köpfe${u.heads.length ? ": " + esc(u.heads.slice(0, 6).join(", ")) + (u.heads.length > 6 ? " …" : "") : ""}`}</div>
       <div class="meta">Diesen Monat: GPU ${usd(m.gpu_usd)}${u.gpu_limit_usd ? ` von ${usd(u.gpu_limit_usd)}` : ""}, Server ${mins(m.cpu_s)} · Gesamt: GPU ${usd(t.gpu_usd)}, ${t.jobs || 0} Rechnungen</div>
       <div class="act">
         <label><input type="checkbox" data-f="gpu" ${u.gpu ? "checked" : ""}> GPU erlaubt</label>
         ${u.role !== "admin" ? `<label title="Aus = die Person sieht nur den einfachen Editor (4 Schritte). An = sie darf auch in den grossen Editor mit allen Reglern."><input type="checkbox" data-f="pro" ${u.pro ? "checked" : ""}> Profi-Modus (grosser Editor)</label>` : ""}
         <label>Grenze <input type="number" min="0" max="1000" step="0.5" value="${u.gpu_limit_usd}" data-f="gpu_limit_usd"> USD/Monat</label>
-        ${u.role !== "admin" ? `<label title="Test-Konto: 1 Gratis-Portrait, der Rest nach dem Bezahlen. Eingeladen: alles frei, wie bisher.">Art <select data-f="plan"><option value="trial" ${u.plan === "trial" ? "selected" : ""}>Test-Konto</option><option value="friend" ${u.plan !== "trial" ? "selected" : ""}>Eingeladen (alles frei)</option></select></label>` : ""}
+        ${u.role !== "admin" ? `<label title="Test-Konto: 3 Gratis-Portraits, der Rest nach dem Bezahlen. Eingeladen: alles frei, wie bisher.">Art <select data-f="plan"><option value="trial" ${u.plan === "trial" ? "selected" : ""}>Test-Konto</option><option value="friend" ${u.plan !== "trial" ? "selected" : ""}>Eingeladen (alles frei)</option></select></label>` : ""}
         ${u.plan === "trial" ? `<label title="Diese Portraits sind freigeschaltet (bezahlt oder von dir geschenkt). Namen mit Komma trennen.">Freigeschaltet <input type="text" data-f="paid" value="${esc((u.paid || []).join(", "))}" placeholder="keins" style="width:14em"></label>` : ""}
         ${u.role !== "admin" && u.active ? `<button class="btn small" data-a="view">Seine/ihre Köpfe ansehen</button>` : ""}
         ${u.role !== "admin" ? `<a class="btn small" href="support.html?u=${esc(u.id)}" title="Support-Chat mit dieser Person">Nachricht schreiben</a>` : ""}

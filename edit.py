@@ -13,7 +13,7 @@ Accounts (lookingportrait/accounts.py): the password login is the admin. The adm
 they log in with a link by email (SMTP_HOST, SMTP_USER, SMTP_PASSWORD; without SMTP the admin sends the link himself).
 Each friend works in data/users/<id>/ and sees only their own heads. PUBLIC_URL = the address in the links.
 Support chat (lookingportrait/support.py): «Hilfe» in the editor, the admin answers on /web/support.html.
-Anybody can sign up on /start (email link, plan "trial"): 1 free head with a watermark; a payment over Payrexx
+Anybody can sign up on /start (email link, plan "trial"): 3 free heads at a time (FREE_HEADS) with a watermark; a payment over Payrexx
 unlocks a head (lookingportrait/billing.py; PAYREXX_INSTANCE, PAYREXX_API_KEY). SIGNUP=0 turns sign-up off.
 
 Customer files can live in an S3 bucket (lookingportrait/storage.py; S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY,
@@ -186,7 +186,7 @@ def esc(s) -> str:
     return str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
 
 
-START = """<p>Mach aus einem Foto ein Portrait, das der Maus nachschaut. <b>Das erste Portrait ist gratis.</b>
+START = """<p>Mach aus einem Foto ein Portrait, das der Maus nachschaut. <b>Du kannst 3 Portraits gratis testen.</b>
 Du brauchst kein Passwort und keine Kreditkarte.</p>
 <form method="post" action="/login/email"><input type="hidden" name="from" value="start">
 <input type="email" name="email" autocomplete="email" required aria-label="E-Mail-Adresse" placeholder="du@beispiel.ch" autofocus>

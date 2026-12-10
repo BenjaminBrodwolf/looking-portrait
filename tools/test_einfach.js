@@ -184,6 +184,26 @@ const host = new URL(base).hostname;
   check("Fehler beim Erstellen: klare Meldung und «Anderes Foto nehmen»", (await page.textContent("#waitErr")).includes("anderen Foto") && await page.isVisible("#waitRetry"));
   await page.setInputFiles("#file", { name: "text.txt", mimeType: "text/plain", buffer: Buffer.from("x") }).catch(() => {});
 
+  // ---- home of a trial account (answer of /api/me changed for this check): unlocked and test portraits are apart
+  {
+    await page.goto(base + "/web/einfach.html"); await on("home");
+    const all = await page.$$eval("#tiles [data-rename]", (b) => b.map((x) => x.dataset.rename));
+    await page.route("**/api/me", async (r) => { const res = await r.fetch(); const j = await res.json(); j.billing = { trial: true, unpaid: [all[0]], paid: all.slice(1), price: "7", pay: true, free_heads: 1 }; await r.fulfill({ response: res, json: j }); });
+    await page.reload(); await on("home"); await page.waitForSelector("#tiles .grp");
+    const g = await page.$$eval("#tiles > *", (els) => els.map((e) => e.classList.contains("grp") ? "#" + e.querySelector("h2").textContent : e.dataset.paid === "true" ? "paid" : e.dataset.paid === "false" ? "test" : "new"));
+    check("Test-Konto: erst «Freigeschaltet», dann «Zum Testen (gratis)», dann «Neues Portrait»", g.join() === ["#Freigeschaltet", ...all.slice(1).map(() => "paid"), "#Zum Testen (gratis)", "test"].join(), g.join());
+    check("Test-Konto, Platz besetzt: keine Kachel «Neues Portrait», dafür ein Satz", !(await page.$("#newTile")) && (await page.$$eval("#tiles .grp p", (p) => p[p.length - 1].textContent)).includes("Der Platz ist besetzt"));
+    check("Test-Konto: Schild «Test» und Knopf «Freischalten für CHF 7» nur beim Test-Portrait", (await page.$$("#tiles .tag.test")).length === 1 && (await page.$$("#tiles .tag.paid")).length === all.length - 1 && (await page.$$eval("#tiles [data-buy]", (b) => b.map((x) => x.textContent + "|" + x.dataset.buy)).then((x) => x.join())) === "Freischalten für CHF 7|" + all[0]);
+    await shot("0b-test-konto");
+    await page.unroute("**/api/me");
+    await page.route("**/api/me", async (r) => { const res = await r.fetch(); const j = await res.json(); j.billing = { trial: true, unpaid: [all[0]], paid: all.slice(1), price: "7", pay: true, free_heads: 3, jobs_used: 2, jobs_limit: 6 }; await r.fulfill({ response: res, json: j }); });
+    await page.reload(); await on("home"); await page.waitForSelector("#tiles .grp");
+    check("Test-Konto mit 3 Gratis-Plätzen, 1 besetzt: Kachel «Neues Portrait» ist da, «Platz für 2»", !!(await page.$("#newTile")) && (await page.textContent("#tiles")).includes("Du hast noch Platz für 2."));
+    check("Test-Konto: Limite steht klar oben (1 von 3 Portraits, 2 von 6 Mal erstellt)", /Gratis-Portraits: 1 von 3 belegt/.test((await page.textContent("#trialBox")).replace(/\s+/g, " ")) && /Erstellen in diesem Monat: 2 von 6 gebraucht/.test((await page.textContent("#trialBox")).replace(/\s+/g, " ")));
+    await shot("0c-test-konto-3");
+    await page.unroute("**/api/me");
+  }
+
   // ---- home: rename, delete
   await page.goto(base + "/web/einfach.html"); await on("home");
   await page.click('[data-rename="mein-foto"]');
