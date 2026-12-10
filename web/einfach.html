@@ -22,6 +22,16 @@ a{color:var(--accent)}
 header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:12px 24px;background:var(--panel);border-bottom:1px solid var(--line)}
 header .brand{font-size:1.05rem;font-weight:700;color:inherit;text-decoration:none}
 header .grow{flex:1}
+@media (min-width:901px){header{position:sticky;top:0;z-index:20}}
+.busy{display:inline-flex;align-items:center;gap:.5rem;border:1px solid var(--accent);background:var(--soft,var(--panel));color:inherit;border-radius:999px;padding:.32rem .8rem .32rem .6rem;font-size:.88rem;font-weight:600;text-decoration:none;max-width:min(60vw,420px)}
+.busy .txt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.busy .spin{width:.95rem;height:.95rem;border-radius:50%;border:2.5px solid color-mix(in srgb,var(--accent) 30%,transparent);border-top-color:var(--accent);animation:busyspin .9s linear infinite;flex:none}
+.busy .mini{width:54px;height:5px;border-radius:99px;background:var(--line);overflow:hidden;flex:none}
+.busy .mini i{display:block;height:100%;background:var(--accent);transition:width .4s}
+.busy.ok{border-color:var(--ok)}.busy.bad{border-color:#d0402b}
+.busy.ok .spin,.busy.bad .spin,.busy.ok .mini,.busy.bad .mini,.busy.note .mini{display:none}
+@keyframes busyspin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.busy .spin{animation-duration:4s}}
 header .links{display:flex;gap:16px;font-size:.92rem}
 header .links a{color:var(--muted)}
 .steps{display:flex;gap:4px;align-items:center;font-size:.92rem;color:var(--muted);list-style:none;margin:0;padding:0}
@@ -166,6 +176,7 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
     <li data-s="4"><i>4</i><span>Einbauen</span></li>
   </ol>
   <span class="grow"></span>
+  <a class="busy hidden" id="busy" href="#" role="status" aria-live="polite"><span class="spin" aria-hidden="true"></span><span class="txt" id="busyTxt"></span><span class="mini" aria-hidden="true"><i id="busyBar"></i></span></a>
   <nav class="links">
     <a href="#" id="homeLink">Meine Portraits</a>
     <a href="editor.html" id="proLink" class="hidden" title="Der grosse Editor mit allen Reglern">Alle Einstellungen</a>
@@ -516,8 +527,56 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
   const jobFor = (name) => jobs.find((j) => j.head === name && (j.state === "queued" || j.state === "running"));
   async function refresh() {
     const [h, j] = await Promise.all([api("/api/heads/info"), api("/api/jobs")]);
-    heads = h.filter((x) => !x.preview); jobs = j.jobs.filter((x) => x.page === "editor"); allJobs = j.jobs; gpuOk = !!j.gpu?.available;
+    heads = h.filter((x) => !x.preview); setJobs(j);
   }
+  function setJobs(j) { jobs = j.jobs.filter((x) => x.page === "editor"); allJobs = j.jobs; gpuOk = !!j.gpu?.available; drawBusy(); }
+
+  // ---------- header: shows on every view when something is being made or uploaded ----------
+  const isActive = (j) => j.state === "queued" || j.state === "running";
+  const busySeen = new Map();   // job id -> what it is, to say «fertig» when it ends
+  let busyEnd = null, busyNote = "", busyTimer = 0;
+  function busyInfo(j) {
+    const video = j.page === "driver" && /^Video /.test(j.name || "");
+    let head = j.head || "";
+    if (j.page === "driver") {   // a video is named <portrait>-<clip>: find the portrait it belongs to
+      const series = (j.name || "").replace(/^Video /, "");
+      head = heads.map((h) => h.name).filter((n) => series.startsWith(n + "-")).sort((a, b) => b.length - a.length)[0] || "";
+    }
+    return { video, head, what: video ? "Video" : j.page === "driver" ? "Auftrag" : "Portrait",
+      href: j.page === "driver" ? (head ? "#video=" + enc(head) : "#") : "#warten=" + enc(head), doneHref: j.page === "driver" ? (head ? "#video=" + enc(head) : "#") : "#p=" + enc(head) };
+  }
+  function drawBusy() {
+    const act = allJobs.filter(isActive);
+    for (const [id, info] of busySeen) if (!act.some((j) => j.id === id)) {
+      busySeen.delete(id);
+      const end = allJobs.find((x) => x.id === id);
+      if (end && (end.state === "done" || end.state === "error")) busyEnd = { ...info, bad: end.state === "error", until: Date.now() + 90000 };
+    }
+    for (const j of act) busySeen.set(j.id, busyInfo(j));
+    if (busyEnd && Date.now() > busyEnd.until) busyEnd = null;
+    const el = $("#busy"), name = (i) => (i.head ? ` «${i.head}»` : "");
+    el.className = "busy"; el.onclick = null;
+    if (busyNote) { el.classList.add("note"); $("#busyTxt").textContent = busyNote; el.removeAttribute("href"); }
+    else if (act.length) {
+      const j = act.find((x) => x.state === "running") || act[0], i = busySeen.get(j.id), pct = Math.round((j.progress || 0) * 100);
+      const more = act.length > 1 ? ` (+${act.length - 1})` : "";
+      $("#busyTxt").textContent = j.state === "queued" ? `${i.what}${name(i)} wartet in der Reihe${more}` : `${i.what}${name(i)} wird erstellt · ${pct} %${more}`;
+      $("#busyBar").style.width = Math.max(3, pct) + "%";
+      el.href = i.href; el.title = "Klick: zum Fortschritt";
+    } else if (busyEnd) {
+      el.classList.add(busyEnd.bad ? "bad" : "ok");
+      $("#busyTxt").textContent = busyEnd.bad ? `${busyEnd.what}${name(busyEnd)} hat nicht geklappt` : `✓ ${busyEnd.what}${name(busyEnd)} ist fertig`;
+      el.href = busyEnd.bad ? busyEnd.href : busyEnd.doneHref; el.title = "Klick: ansehen";
+      el.onclick = () => { busyEnd = null; setTimeout(drawBusy); };
+    } else el.classList.add("hidden");
+  }
+  const setBusyNote = (t) => { busyNote = t || ""; drawBusy(); };
+  async function busyLoop() {   // keeps the header up to date on every view, also when the job was started in another tab
+    clearTimeout(busyTimer);
+    if (!document.hidden) { try { setJobs(await api("/api/jobs")); } catch (e) { if (e.message === "login") return; } }
+    busyTimer = setTimeout(busyLoop, allJobs.some(isActive) ? 3000 : busyEnd ? 10000 : 20000);
+  }
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) busyLoop(); });
 
   // ---------- home: «Meine Portraits» ----------
   function tilePic(h, busy) {
@@ -634,7 +693,7 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
   }));
   $("#go").onclick = async () => {
     if (!photo || !checkOk) return;
-    $("#go").disabled = true; $("#goHint").textContent = "Lädt hoch …"; show($("#goErr"), false);
+    $("#go").disabled = true; $("#goHint").textContent = "Lädt hoch …"; show($("#goErr"), false); setBusyNote("Foto lädt hoch …");
     // the name is what the person typed, else the file name; the server makes it free of clashes (anna, anna-2 …)
     const typed = $("#headName").value.trim();
     const name = (slug(typed) || slug(photo.name.replace(/\.[^.]+$/, ""))).slice(0, 40).replace(/-+$/, "") || "portrait";
@@ -642,8 +701,9 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
     try {
       const r = await api("/api/heads?" + q, { method: "POST", body: photo });
       sessionStorage.setItem("lp-wait-pic", ""); waitPic = $("#thumb").src; // shown while waiting (this visit only)
-      go("warten=" + r.head);
+      setBusyNote(""); go("warten=" + r.head);
     } catch (e) {
+      setBusyNote("");
       if (e.message === "login") return;
       $("#goErr").textContent = e.message; show($("#goErr"), true); $("#go").disabled = false; $("#goHint").textContent = "";
     }
@@ -1109,13 +1169,14 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
     const st = $("#vidUpState");
     if (f.size > 800e6) { st.textContent = "Das Video ist zu gross (höchstens 800 MB). Bitte ein kürzeres nehmen."; return; }
     const name = slug(f.name.replace(/\.[^.]+$/, "")).slice(0, 30) || "mein-video";
-    st.textContent = "Lädt hoch …";
+    st.textContent = "Lädt hoch …"; setBusyNote("Video lädt hoch …");
     try {
       const v = await api("/api/driver/video?name=" + enc(name), { method: "POST", body: f });
       st.textContent = "✓ Hochgeladen. Es ist oben bei den Vorlagen gewählt.";
       vidPick = { name: v.name, sample: false, seconds: v.seconds || 10 };
       await loadVideos();
     } catch (e) { if (e.message !== "login") st.textContent = e.message; }
+    setBusyNote("");
     $("#vidFile").value = $("#vidRec").value = "";
   }
   $("#vidFile").onchange = () => uploadVideo($("#vidFile").files[0]);
@@ -1162,7 +1223,8 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
     if (me.viewing) { $("#viewingMsg").textContent = `Du siehst die Portraits von ${me.viewing.name || me.viewing.email}.`; show($("#viewingMsg"), true); }
     const head = new URLSearchParams(location.search).get("head");   // link from the «fertig» e-mail
     if (head && !location.hash) { history.replaceState(null, "", location.pathname + "#p=" + enc(head)); }
-    route();
+    await route();
+    busyLoop();
   })();
 })();
 </script>
