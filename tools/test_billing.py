@@ -12,6 +12,7 @@ import re
 import sys
 import tempfile
 import threading
+import time
 import urllib.parse
 import urllib.request
 from http.server import ThreadingHTTPServer
@@ -280,6 +281,13 @@ def main():
     anon.req("POST", "/login/email", form={"email": "neu@example.ch"})
     check(len(mails) == n, "SIGNUP=0: unbekannte E-Mail bekommt nichts")
     edit.SIGNUP = True
+
+    # ---- deleted heads leave the trash after 30 days (the privacy page says so)
+    check(tim.req("DELETE", "/api/heads/tim")[0] == 200, "Portrait löschen")
+    trash = edit.ACCOUNTS.space(tu["id"]) / "dist" / ".papierkorb"
+    check(len(list(trash.iterdir())) == 1 and edit.empty_trash_once(data) == 0, "Gelöschtes Portrait liegt im Papierkorb")
+    check(edit.empty_trash_once(data, time.time() + 31 * 86400) == 1 and not list(trash.iterdir()), "Nach 30 Tagen ist es endgültig weg")
+    check((data / "users" / tu["id"] / "dist").is_dir() and lea.json("GET", "/api/heads")[1], "Andere Portraits bleiben")
 
     # ---- the watermark of the real video job
     import cv2
