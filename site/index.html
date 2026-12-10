@@ -3,11 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<!--seo-->
 <title>Looking Portrait – Porträts, die zurückschauen</title>
-<meta name="description" content="Aus einem Foto wird ein Porträt, das Ihren Besuchern mit Kopf und Augen folgt. Kleine Kunstwerke für Team-Seiten und Startseiten. Ab CHF 49.">
-<meta property="og:title" content="Looking Portrait – Porträts, die zurückschauen">
-<meta property="og:description" content="Aus einem Foto wird ein Porträt, das der Maus folgt. Ab CHF 49.">
-<meta property="og:type" content="website">
+<!--/seo-->
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="assets/fonts/fraunces.woff2" as="font" type="font/woff2" crossorigin>
 <style>
@@ -49,9 +47,10 @@
   .logo .eyes{font-size:26px}
   nav{margin-left:auto;display:flex;gap:22px;align-items:center}
   nav a{text-decoration:none;font-weight:550;font-size:15px}
-  nav a:hover{text-decoration:underline wavy var(--tomato);text-underline-offset:5px}
+  nav a:not(.lang):hover{text-decoration:underline wavy var(--tomato);text-underline-offset:5px}
   .lang{border:2px solid var(--ink);background:var(--butter);color:#17131c;border-radius:999px;padding:3px 12px;font:inherit;font-weight:700;font-size:14px;cursor:pointer;box-shadow:2px 2px 0 var(--ink)}
-  @media (max-width:760px){ nav a{display:none} }
+  a.lang{display:inline-block;text-decoration:none;font-size:14px}
+  @media (max-width:760px){ nav a:not(.lang){display:none} }
 
   /* buttons */
   .btn{display:inline-block;background:var(--tomato);color:#fff;text-decoration:none;padding:.8em 1.5em;border-radius:999px;font-weight:700;border:2px solid var(--ink);box-shadow:4px 4px 0 var(--ink);transition:transform .15s,box-shadow .15s}
@@ -467,11 +466,14 @@
 (() => {
   /* language */
   const root = document.documentElement, btn = document.getElementById("lang");
-  const set = (l) => { root.dataset.lang = l; root.lang = l; btn.textContent = l === "de" ? "EN" : "DE"; try { localStorage.setItem("lp-lang", l); } catch (e) {} };
-  let start = "de";
-  try { start = localStorage.getItem("lp-lang") || ((navigator.language || "de").toLowerCase().startsWith("de") ? "de" : "en"); } catch (e) {}
+  /* On the live site the build (_build/build.py) makes one page per language and the button is a link.
+     In the source file both languages are in one page and the button switches in place. */
+  const built = btn.tagName === "A";
+  const set = (l) => { root.dataset.lang = l; root.lang = l; if (built) return; btn.textContent = l === "de" ? "EN" : "DE"; try { localStorage.setItem("lp-lang", l); } catch (e) {} };
+  let start = root.dataset.lang || "de";
+  if (!built) try { start = localStorage.getItem("lp-lang") || ((navigator.language || "de").toLowerCase().startsWith("de") ? "de" : "en"); } catch (e) {}
   set(start);
-  btn.addEventListener("click", () => set(root.dataset.lang === "de" ? "en" : "de"));
+  if (!built) btn.addEventListener("click", () => set(root.dataset.lang === "de" ? "en" : "de"));
 
   /* the salon wall: doodled colleagues whose eyes follow you */
   const people = [
