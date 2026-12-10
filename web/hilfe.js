@@ -3,35 +3,23 @@
  * The customer writes, the portrait that is open goes with the message. The admin answers on support.html.
  * New answers show as a number on the button. Server: lookingportrait/support.py, routes /api/support in edit.py.
  * The admin gets a «Support» link with the number of unread messages instead.
- * Other code can call LPHilfe.open(). All texts are in TEXT (one block per language, picked by <html lang>).
+ * Other code can call LPHilfe.open(). The texts are German; the English ones are in i18n-en.js (web/i18n.js).
  */
 (() => {
-  const TEXT = {
-    de: {
-      button: "Hilfe", admin: "Support", title: "Hilfe", close: "Schliessen",
-      intro: "Kommst du nicht weiter? Oder sieht etwas komisch aus? Schreib uns hier. Wir antworten so schnell wie möglich.",
-      introMail: "Du siehst die Antwort hier. Du bekommst auch eine E-Mail.",
-      introSee: "Wir sehen uns dein Portrait an, damit wir dir helfen können. Wenn du willst, verbessern wir es für dich.",
-      placeholder: "Deine Nachricht …", send: "Senden", sending: "Sendet …",
-      about: (h) => `Dein Portrait «${h}» hängt automatisch dran.`, head: (h) => `Portrait: ${h}`,
-      you: "Du", us: "Looking Portrait", error: "Das hat nicht geklappt. Bitte versuch es nochmals.",
-      unread: (n) => (n === 1 ? "1 neue Antwort" : `${n} neue Antworten`),
-      adminUnread: (n) => (n === 1 ? "1 neue Nachricht" : `${n} neue Nachrichten`),
-    },
-    en: {
-      button: "Help", admin: "Support", title: "Help", close: "Close",
-      intro: "Are you stuck? Or does something look odd? Write to us here. We answer as soon as we can.",
-      introMail: "You see the answer here. You also get an email.",
-      introSee: "We look at your portrait so that we can help you. If you like, we improve it for you.",
-      placeholder: "Your message …", send: "Send", sending: "Sending …",
-      about: (h) => `Your portrait “${h}” is attached automatically.`, head: (h) => `Portrait: ${h}`,
-      you: "You", us: "Looking Portrait", error: "That did not work. Please try again.",
-      unread: (n) => (n === 1 ? "1 new answer" : `${n} new answers`),
-      adminUnread: (n) => (n === 1 ? "1 new message" : `${n} new messages`),
-    },
+  // German, as everywhere in the editor: web/i18n.js puts the English text from web/i18n-en.js in its place
+  const T = {
+    button: "Hilfe", admin: "Support", title: "Hilfe", close: "Schliessen",
+    intro: "Kommst du nicht weiter? Oder sieht etwas komisch aus? Schreib uns hier. Wir antworten so schnell wie möglich.",
+    introMail: "Du siehst die Antwort hier. Du bekommst auch eine E-Mail.",
+    introSee: "Wir sehen uns dein Portrait an, damit wir dir helfen können. Wenn du willst, verbessern wir es für dich.",
+    placeholder: "Deine Nachricht …", send: "Senden", sending: "Sendet …",
+    about: (h) => `Dein Portrait «${h}» hängt automatisch dran.`, head: (h) => `Portrait: ${h}`,
+    you: "Du", us: "Looking Portrait", error: "Das hat nicht geklappt. Bitte versuch es nochmals.",
+    unread: (n) => (n === 1 ? "1 neue Antwort" : `${n} neue Antworten`),
+    adminUnread: (n) => (n === 1 ? "1 neue Nachricht" : `${n} neue Nachrichten`),
   };
+  const tr = (t) => window.LookingPortraitLang?.t(t) ?? t;  // i18n.js leaves a <textarea> alone: its placeholder is translated here
   const lang = (document.documentElement.lang || "de").slice(0, 2);
-  const T = TEXT[lang] || TEXT.de;
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const onSupportPage = /\/support\.html$/.test(location.pathname);
 
@@ -93,7 +81,7 @@
     panel.setAttribute("aria-label", T.title);
     panel.innerHTML = `<div class="lph-top"><b>${esc(T.title)}</b><button type="button" aria-label="${esc(T.close)}" title="${esc(T.close)}">×</button></div>
       <div class="lph-list" aria-live="polite"></div>
-      <form class="lph-form"><textarea maxlength="4000" placeholder="${esc(T.placeholder)}" aria-label="${esc(T.placeholder)}"></textarea>
+      <form class="lph-form"><textarea maxlength="4000" placeholder="${esc(tr(T.placeholder))}" aria-label="${esc(tr(T.placeholder))}"></textarea>
         <div class="lph-row"><span></span><button>${esc(T.send)}</button></div></form>`;
     document.body.appendChild(panel);
     list = panel.querySelector(".lph-list"); ta = panel.querySelector("textarea"); note = panel.querySelector(".lph-row span"); sendBtn = panel.querySelector(".lph-row button");
@@ -122,7 +110,7 @@
     if (key === shown) return;
     shown = key;
     list.innerHTML = `<p class="lph-intro">${esc(T.intro)}</p>${data.mail ? `<p class="lph-intro">${esc(T.introMail)}</p>` : ""}<p class="lph-intro">${esc(T.introSee)}</p>`
-      + data.messages.map((m) => `<div class="lph-msg ${m.by === "user" ? "me" : ""}"><span class="who">${esc(m.by === "user" ? T.you : T.us)}</span>${esc(m.text)}<small>${esc(time(m.t))}${m.head ? " · " + esc(T.head(m.head)) : ""}</small></div>`).join("");
+      + data.messages.map((m) => `<div class="lph-msg ${m.by === "user" ? "me" : ""}"><span class="who"${m.by === "user" ? "" : " data-no-i18n"}>${esc(m.by === "user" ? T.you : T.us)}</span><span data-no-i18n>${esc(m.text)}</span><small>${esc(time(m.t))}${m.head ? " · " + esc(T.head(m.head)) : ""}</small></div>`).join("");
     list.scrollTop = list.scrollHeight;
   }
 

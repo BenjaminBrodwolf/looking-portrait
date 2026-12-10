@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Support · Portrait-Editor</title>
+<script src="i18n.js"></script>
 <!--
   The admin's side of the support chat: one conversation per customer (like a chat channel),
   the customer's portraits next to it, one click opens a portrait in the editor («view as», cookie lp_as).
@@ -103,7 +104,7 @@ form.send .row span.err{color:var(--bad)}
     <p class="hint" id="mailNote" style="padding:.4rem 1rem"></p>
   </aside>
   <section class="chat" aria-label="Gespräch">
-    <div class="who hidden" id="who"><button class="btn small back" id="back" type="button">‹ Alle</button><b id="whoName"></b><span id="whoMail"></span></div>
+    <div class="who hidden" id="who"><button class="btn small back" id="back" type="button">‹ Alle</button><b id="whoName" data-no-i18n></b><span id="whoMail" data-no-i18n></span></div>
     <div class="msgs" id="msgs" aria-live="polite"><p class="empty">Wähl links ein Gespräch. Schreibt ein Kunde im Editor über «Hilfe», steht es hier.</p></div>
     <form class="send hidden" id="sendForm">
       <textarea id="text" maxlength="4000" placeholder="Deine Antwort …" aria-label="Deine Antwort"></textarea>
@@ -122,11 +123,12 @@ form.send .row span.err{color:var(--bad)}
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const enc = encodeURIComponent;
+const LOC = window.LookingPortraitLang?.lang === "en" ? "en-GB" : "de-CH";  // dates in the language of the page (i18n.js)
 const when = (t) => {
   const d = new Date(t * 1000), today = new Date().toDateString() === d.toDateString();
-  return d.toLocaleString("de-CH", today ? { hour: "2-digit", minute: "2-digit" } : { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  return d.toLocaleString(LOC, today ? { hour: "2-digit", minute: "2-digit" } : { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 };
-const day = (t) => (t ? new Date(t * 1000).toLocaleDateString("de-CH", { day: "numeric", month: "short", year: "numeric" }) : "noch nie");
+const day = (t) => (t ? new Date(t * 1000).toLocaleDateString(LOC, { day: "numeric", month: "short", year: "numeric" }) : "noch nie");
 let overview = null, cur = new URLSearchParams(location.search).get("u"), thread = null, shown = "", timer = 0;
 
 async function api(url, opt = {}) {
@@ -139,8 +141,8 @@ async function api(url, opt = {}) {
 function drawList() {
   const th = overview.threads;
   $("#threads").innerHTML = th.length ? th.map((t) => `<button class="th ${t.unread ? "new" : ""}" data-id="${esc(t.id)}" aria-current="${t.id === cur}">
-      <span class="top"><b>${esc(t.name || t.email || "Gelöschtes Konto")}</b>${t.unread ? `<span class="badge" title="neu">${t.unread}</span>` : ""}<time>${esc(when(t.last.t))}</time></span>
-      <p>${t.last.by === "admin" ? "Du: " : ""}${esc(t.last.text)}</p></button>`).join("")
+      <span class="top"><b ${t.name || t.email ? "data-no-i18n" : ""}>${esc(t.name || t.email || "Gelöschtes Konto")}</b>${t.unread ? `<span class="badge" title="neu">${t.unread}</span>` : ""}<time>${esc(when(t.last.t))}</time></span>
+      <p><span>${t.last.by === "admin" ? "Du:" : ""}</span> <span data-no-i18n>${esc(t.last.text)}</span></p></button>`).join("")
     : '<p class="hint" style="padding:0 1rem">Noch keine Nachricht. Kunden schreiben dir im Editor über den Knopf «Hilfe».</p>';
   $("#mailNote").textContent = overview.mail ? "Bei einer neuen Nachricht bekommst du eine E-Mail." : "Der E-Mail-Versand ist nicht eingerichtet. Du bekommst keine E-Mail bei neuen Nachrichten.";
   document.title = (overview.unread ? `(${overview.unread}) ` : "") + "Support · Portrait-Editor";
@@ -159,18 +161,18 @@ function drawThread() {
   if (key !== shown) {
     shown = key;
     const box = $("#msgs");
-    box.innerHTML = thread.messages.length ? thread.messages.map((m) => `<div class="msg ${m.by === "admin" ? "me" : ""}"><span class="t">${esc(m.text)}</span>
-        ${m.head ? (known.has(m.head) ? `<button type="button" class="about" data-open="${esc(m.head)}" title="Im Editor öffnen"><img src="/api/support/${u.id}/pic/${enc(m.head)}" alt="" loading="lazy"><span>Portrait <b>${esc(m.head)}</b><br>Im Editor öffnen ›</span></button>` : `<small>Portrait «${esc(m.head)}» (gibt es nicht mehr)</small>`) : ""}
+    box.innerHTML = thread.messages.length ? thread.messages.map((m) => `<div class="msg ${m.by === "admin" ? "me" : ""}"><span class="t" data-no-i18n>${esc(m.text)}</span>
+        ${m.head ? (known.has(m.head) ? `<button type="button" class="about" data-open="${esc(m.head)}" title="Im Editor öffnen"><img src="/api/support/${u.id}/pic/${enc(m.head)}" alt="" loading="lazy"><span><span>Portrait</span> <b data-no-i18n>${esc(m.head)}</b><br><span>Im Editor öffnen ›</span></span></button>` : `<small>Portrait «${esc(m.head)}» (gibt es nicht mehr)</small>`) : ""}
         <small>${esc(when(m.t))}</small></div>`).join("")
       : `<p class="empty">Noch keine Nachricht. Du kannst ${esc(u.name || u.email)} hier als Erste/r schreiben.</p>`;
     box.scrollTop = box.scrollHeight;
-    $("#info").innerHTML = `<dt>E-Mail</dt><dd>${esc(u.email)}</dd>
+    $("#info").innerHTML = `<dt>E-Mail</dt><dd data-no-i18n>${esc(u.email)}</dd>
       <dt>Art</dt><dd>${u.plan === "trial" ? "Test-Konto" : "Eingeladen"}${u.active ? "" : " (gesperrt)"}</dd>
       <dt>Dabei seit</dt><dd>${day(u.created)}</dd><dt>Zuletzt da</dt><dd>${day(u.last_login)}</dd>
-      ${u.plan === "trial" ? `<dt>Bezahlt</dt><dd>${(u.paid || []).length ? esc(u.paid.join(", ")) : "noch nichts"}</dd>` : ""}`;
+      ${u.plan === "trial" ? `<dt>Bezahlt</dt><dd ${(u.paid || []).length ? "data-no-i18n" : ""}>${(u.paid || []).length ? esc(u.paid.join(", ")) : "noch nichts"}</dd>` : ""}`;
     $("#heads").innerHTML = thread.heads.length ? thread.heads.map((h) => `<div class="head">
         <img src="/api/support/${u.id}/pic/${enc(h.name)}" alt="" loading="lazy">
-        <div><b title="${esc(h.name)}">${esc(h.name)}</b>${h.preview ? '<span class="tag">Probe</span> ' : ""}${(u.paid || []).includes(h.name) ? '<span class="tag">bezahlt</span> ' : ""}
+        <div><b data-no-i18n>${esc(h.name)}</b>${h.preview ? '<span class="tag">Probe</span> ' : ""}${(u.paid || []).includes(h.name) ? '<span class="tag">bezahlt</span> ' : ""}
           <button class="btn small" type="button" data-open="${esc(h.name)}">Öffnen</button></div></div>`).join("")
       : '<p class="hint" style="padding:0 1rem">Noch kein Portrait.</p>';
   }
@@ -220,7 +222,7 @@ async function send() {
   try {
     thread = await api(`/api/support/${cur}`, { method: "POST", body: JSON.stringify({ text }) });
     $("#text").value = "";
-    note.textContent = "Gesendet. Der Kunde sieht es im Editor" + (overview.mail ? " und bekommt eine E-Mail." : ".");
+    note.textContent = overview.mail ? "Gesendet. Der Kunde sieht es im Editor und bekommt eine E-Mail." : "Gesendet. Der Kunde sieht es im Editor.";
     drawThread(); load();
   } catch (err) { note.classList.add("err"); note.textContent = err.message || "Das hat nicht geklappt."; }
   btn.disabled = false;
@@ -228,6 +230,8 @@ async function send() {
 $("#sendForm").onsubmit = (e) => { e.preventDefault(); send(); };
 $("#text").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } });
 document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
+// i18n.js leaves a <textarea> alone: its placeholder is translated here
+for (const k of ["placeholder", "aria-label"]) $("#text").setAttribute(k, window.LookingPortraitLang?.t($("#text").getAttribute(k)) ?? $("#text").getAttribute(k));
 load();
 </script>
 <script src="hilfe.js" defer></script>

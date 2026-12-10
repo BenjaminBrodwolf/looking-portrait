@@ -152,6 +152,7 @@ class Auth:
 
 LOGIN = """<!doctype html><html lang="de"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>Portrait-Editor</title>
+<script src="/i18n.js"></script>
 <style>
 :root{--bg:#f3f2ee;--panel:#fff;--ink:#1c1f1d;--muted:#646b67;--line:#dedcd5;--accent:#5b3fd1;--accent-ink:#fff;--bad:#a3261b;--ok:#1f7a4a}
 @media (prefers-color-scheme:dark){:root{--bg:#141615;--panel:#1d201e;--ink:#eceeeb;--muted:#9ba29e;--line:#2f3431;--accent:#9d86ff;--accent-ink:#140d33;--bad:#ff8a7a;--ok:#6fd49a}}
@@ -365,6 +366,8 @@ def make_handler(data: Path, auth: Auth):
                     self.redirect("/login")
                 return False
             self.me, self.admin, self.viewing = me, me["role"] == "admin", None
+            if me["id"] != ADMIN and "lp_lang=" in (self.headers.get("Cookie") or "") and me.get("lang", "de") != self.lang():
+                ACCOUNTS.update(me["id"], {"lang": self.lang()})  # the mails («Dein Portrait ist fertig») use it
             owner = ADMIN if self.admin else me["id"]
             if self.admin:  # the admin can work in a friend's folder («Ansehen als»)
                 m = re.search(r"(?:^|;\s*)lp_as=([0-9a-f]{12})", self.headers.get("Cookie") or "")
@@ -404,6 +407,14 @@ def make_handler(data: Path, auth: Auth):
             if man is None:
                 man = json.loads((d / "manifest.json").read_text(encoding="utf-8"))
             return BILLING.head_paid(self.account(), d.name, man.get("variant_of"))
+
+        def lang(self) -> str:
+            """The language of the person: what the page chose (cookie lp_lang, web/i18n.js), else the browser's."""
+            m = re.search(r"(?:^|;\s*)lp_lang=(de|en)", self.headers.get("Cookie") or "")
+            if m:
+                return m[1]
+            al = (self.headers.get("Accept-Language") or "de").strip().lower()
+            return "de" if al.startswith("de") else "en"
 
         def base_url(self) -> str:
             return PUBLIC_URL or f"http://{self.headers.get('Host') or 'localhost'}"
@@ -478,6 +489,8 @@ def make_handler(data: Path, auth: Auth):
             path = unquote(urlparse(self.path).path)
             if path == "/healthz":
                 return self.send(200, "ok")
+            if path in ("/i18n.js", "/i18n-en.js"):  # the language script, also for the pages without login
+                return self.send(200, (WEB / path[1:]).read_bytes(), "text/javascript; charset=utf-8", {"Cache-Control": "no-cache"})
             if path == "/login":
                 if not auth.on:
                     return self.redirect("/")
@@ -609,7 +622,7 @@ def make_handler(data: Path, auth: Auth):
             if name.endswith("-preview"):
                 return self.send(400, "Ein Schnelltest lässt sich nicht freischalten.")
             try:
-                return self.json({"paid": False, "link": BILLING.buy(u, name, self.base_url())})
+                return self.json({"paid": False, "link": BILLING.buy(u, name, self.base_url(), self.lang())})
             except RuntimeError as e:
                 print("Payrexx-Fehler:", e, flush=True)
                 return self.send(502, "Die Bezahl-Seite ist gerade nicht erreichbar. Bitte später nochmals versuchen.")
@@ -947,9 +960,9 @@ def make_handler(data: Path, auth: Auth):
                                       'Anmelden.</p><p><a href="/login">Zurück</a></p>')
             try:
                 if not signup_on():
-                    ACCOUNTS.send_link(email, self.base_url())
+                    ACCOUNTS.send_link(email, self.base_url(), self.lang())
                 elif ACCOUNTS.by_email(email) or ACCOUNTS.allow_try("signup:all", SIGNUP_MAX_DAY, 86400):
-                    ACCOUNTS.send_start(email, self.base_url())
+                    ACCOUNTS.send_start(email, self.base_url(), self.lang())
                 else:
                     return self.page(429, '<p class="err">Heute haben sich sehr viele Leute angemeldet. Bitte versuch es '
                                           'morgen wieder, oder schreib uns: hello@lookingportrait.com</p>')
@@ -976,7 +989,7 @@ def make_handler(data: Path, auth: Auth):
             for u in sorted(self.all_users(), key=lambda u: u["created"]):
                 sp = ACCOUNTS.space(u["id"]) / "dist"
                 heads = sorted(p.parent.name for p in sp.glob("*/manifest.json")) if u["role"] != "admin" else []
-                users.append({**{k: u.get(k) for k in ("id", "email", "name", "role", "active", "gpu", "gpu_limit_usd", "pro",
+                users.append({**{k: u.get(k) for k in ("id", "email", "name", "role", "active", "gpu", "gpu_limit_usd", "pro", "lang",
                                                          "plan", "paid", "created", "last_login")},
                               "heads": heads, "month": month.get(u["id"], {}), "total": total.get(u["id"], {})})
             self.json({"users": users, "mail": ACCOUNTS.mail.on, "admin_month": month.get(ADMIN, {}),
@@ -1002,7 +1015,7 @@ def make_handler(data: Path, auth: Auth):
                 if path == "/api/accounts":  # invite
                     u = ACCOUNTS.create(data.get("email", ""), data.get("name", ""), data.get("role", "user"),
                                         by=self.me["id"], gpu=data.get("gpu", True),
-                                        gpu_limit_usd=data.get("gpu_limit_usd", 3))
+                                        gpu_limit_usd=data.get("gpu_limit_usd", 3), lang=data.get("lang", "de"))
                     return self.invite(u, data.get("send", True))
                 m = re.match(r"^/api/accounts/([0-9a-f]{12})(/link)?$", path)
                 if not m:

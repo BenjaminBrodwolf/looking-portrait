@@ -2,7 +2,7 @@
 /*
  * Browser test of the support chat: «Hilfe» in the light editor (web/hilfe.js) and the admin page web/support.html.
  * Started by tools/test_support.py:   node tools/test_support.js <base-url> <customer-cookie> <admin-cookie> <customer-id> [shots-dir]
- * At the start the customer (Anna, portrait «anna-kopf») has a conversation with 2 unread answers; Marc wrote 20 messages.
+ * At the start the customer (Anna, portrait «anna-kopf») has a conversation with 2 unread answers.
  */
 const { chromium } = require("playwright");
 const [base, cookie, admin, uid, shots] = process.argv.slice(2);
@@ -14,7 +14,7 @@ const host = new URL(base).hostname;
   const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
   const errors = [];
   const open = async (value, viewport = { width: 1280, height: 800 }) => {
-    const ctx = await browser.newContext({ viewport, deviceScaleFactor: shots ? 2 : 1 });
+    const ctx = await browser.newContext({ viewport, locale: "de-CH", deviceScaleFactor: shots ? 2 : 1 });
     await ctx.addCookies([{ name: "lp_session", value, domain: host, path: "/" }]);
     const page = await ctx.newPage();
     page.on("pageerror", (e) => errors.push(String(e)));
@@ -57,7 +57,7 @@ const host = new URL(base).hostname;
   const a = await open(admin, { width: 1440, height: 860 });
   await a.goto(base + "/web/editor.html");
   await a.waitForSelector("a.lph-btn .lph-badge");
-  check("Admin: Knopf «Support» mit Zahl im Editor", (await a.getAttribute("a.lph-btn", "href")) === "support.html" && (await a.textContent(".lph-badge")) === "21", await a.textContent(".lph-badge"));  // Anna 1 + Marc 20
+  check("Admin: Knopf «Support» mit Zahl im Editor", (await a.getAttribute("a.lph-btn", "href")) === "support.html" && (await a.textContent(".lph-badge")) === "1", await a.textContent(".lph-badge"));
   check("Admin: Link «Support» im Kopf der Seite", !!(await a.waitForSelector('.lpme a[href="support.html"]')));
   await a.click("a.lph-btn");
   await a.waitForSelector("#threads .th");
@@ -99,6 +99,46 @@ const host = new URL(base).hostname;
   const box = await p.$eval(".lph-panel", (e) => { const r = e.getBoundingClientRect(); return [r.left, r.right, r.top, r.bottom, innerWidth, innerHeight]; });
   check("Handy: Fenster passt auf den Bildschirm", box[0] >= 0 && box[1] <= box[4] && box[2] >= 0 && box[3] <= box[5], box.join());
   await shot(p, "6-handy-chat");
+
+  // ---- English (web/i18n.js + web/i18n-en.js): no German text is left
+  const leftGerman = () => {
+    const GERMAN = /[äöüÄÖÜ]|\b(der|die|das|und|nicht|ist|eine?|für|mit|oder|wird|auf|noch|keine?|zum|zur|deine?|du|wie|von|sich|im|bei|den|dem|neue|hilfe|senden)\b/i;
+    const out = [];
+    for (const el of document.querySelectorAll(".lph-btn, .lph-btn *, .lph-panel, .lph-panel *, body.support-page *")) {
+      if (el.closest("[data-no-i18n]") || /^(SCRIPT|STYLE|TEXTAREA)$/.test(el.tagName) && !el.placeholder) continue;
+      for (const x of el.childNodes) if (x.nodeType === 3 && GERMAN.test(x.nodeValue)) out.push(x.nodeValue.trim());
+      for (const k of ["title", "placeholder", "aria-label"]) if (GERMAN.test(el.getAttribute(k) || "")) out.push(`[${k}] ${el.getAttribute(k)}`);
+    }
+    return [...new Set(out)];
+  };
+  const en = async (value) => {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 860 }, locale: "en-US", deviceScaleFactor: shots ? 2 : 1 });
+    await ctx.addCookies([{ name: "lp_session", value, domain: host, path: "/" }]);
+    const page = await ctx.newPage();
+    page.on("pageerror", (e) => errors.push(String(e)));
+    return page;
+  };
+  const ce = await en(cookie);
+  await ce.goto(base + "/web/einfach.html#p=anna-kopf");
+  await ce.waitForSelector(".lph-btn");
+  check("Englisch: Knopf heisst «Help»", (await ce.textContent(".lph-btn")).includes("Help"), await ce.textContent(".lph-btn"));
+  await ce.click(".lph-btn");
+  await ce.waitForSelector(".lph-panel:not(.lph-hidden) .lph-msg");
+  await ce.waitForTimeout(400);
+  let left = await ce.evaluate(leftGerman);
+  check("Englisch: Chat der Kundin ohne deutschen Text", left.length === 0, "\n      " + left.join("\n      "));
+  check("Englisch: Hinweis zum Portrait", (await ce.textContent(".lph-row span")).includes("anna-kopf» is attached"), await ce.textContent(".lph-row span"));
+  check("Englisch: die Nachrichten selbst bleiben, wie sie sind", (await ce.textContent(".lph-list")).includes("Schau jetzt nochmals."));
+  await shot(ce, "7-english-chat");
+  await ce.close();
+  const ae = await en(admin);
+  await ae.goto(base + `/web/support.html?u=${uid}`);
+  await ae.waitForSelector("#msgs .msg");
+  await ae.evaluate(() => document.body.classList.add("support-page"));
+  await ae.waitForTimeout(400);
+  left = await ae.evaluate(leftGerman);
+  check("Englisch: Seite «Support» ohne deutschen Text", left.length === 0, "\n      " + left.join("\n      "));
+  await shot(ae, "8-english-support");
 
   check("keine Fehler in den Seiten", errors.length === 0, errors.join(" | "));
   await browser.close();

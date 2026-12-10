@@ -162,6 +162,13 @@ def main():
         code = getattr(e, "code", 0)
     check(code == 403, "Fremde Webseite darf nichts schreiben")
 
+    # ---- the answer mail comes in the language of the account
+    edit.ACCOUNTS.update(uid2, {"lang": "en"})
+    n = len(mails)
+    ben.json("POST", f"/api/support/{uid2}", {"text": "Please slow down."})
+    check(len(mails) == n + 1 and mails[-1]["Subject"] == "Answer from Looking Portrait support" and "We answered you" in body(mails[-1])
+          and "Please slow down." in body(mails[-1]), "Englisches Konto: Antwort-Mail auf Englisch")
+
     print(f"\n{check.__globals__['ok_count']} Server-Prüfungen ok")
 
     if "--no-browser" not in sys.argv:

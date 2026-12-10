@@ -33,7 +33,8 @@ an die E-Mail-Adresse vom Kunden (sie steht dann aber nicht im Chat).
 
 - `lookingportrait/support.py`: Gespräche in `data/.support.json`.
 - `edit.py`: Adressen `/api/support…`. Kunden sehen nur ihr eigenes Gespräch.
-- `web/hilfe.js`: Knopf und Chat-Fenster (Texte Deutsch und Englisch im Block `TEXT`). `web/support.html`: deine Seite.
+- `web/hilfe.js`: Knopf und Chat-Fenster. `web/support.html`: deine Seite.
+- Englisch: die Texte stehen in `web/i18n-en.js` (siehe [sprachen.md](sprachen.md)). Die Antwort-Mail kommt in der Sprache vom Konto. Die Nachrichten selbst werden nicht übersetzt.
 - Grenzen: 4000 Zeichen pro Nachricht, 20 Nachrichten pro 10 Minuten pro Kunde.
 - Wird ein Konto gelöscht, wird auch sein Gespräch gelöscht.
 - Test: `python tools/test_support.py`
