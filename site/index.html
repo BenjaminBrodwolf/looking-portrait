@@ -179,6 +179,8 @@
   .step:nth-child(1) p{color:var(--muted)}
 
   /* tickets (pricing) */
+  .selfmade{display:flex;flex-wrap:wrap;gap:16px 28px;align-items:center;justify-content:space-between;border:2px dashed var(--gold,#c9a24a);border-radius:18px;padding:22px 26px;margin:0 0 32px}
+  .selfmade h3{margin:0 0 6px}.selfmade p{margin:0;color:var(--muted);max-width:34em}
   .tickets{display:grid;grid-template-columns:repeat(3,1fr);gap:28px;align-items:stretch}
   @media (max-width:900px){ .tickets{grid-template-columns:1fr} }
   .ticket{position:relative;display:flex;flex-direction:column;background:#fffdf7;color:#17131c;border:2px solid var(--ink);border-radius:16px;padding:28px 26px 26px;box-shadow:6px 6px 0 var(--ink)}
@@ -232,6 +234,7 @@
       <a href="#so-gehts"><span lang="de">So geht's</span><span lang="en">How it works</span></a>
       <a href="#preise"><span lang="de">Preise</span><span lang="en">Pricing</span></a>
       <a href="#faq">FAQ</a>
+      <a href="https://editor.lookingportrait.com/start"><span lang="de">Gratis testen</span><span lang="en">Try it free</span></a>
       <button class="lang" type="button" id="lang" aria-label="Sprache wechseln / switch language">EN</button>
     </nav>
   </div>
@@ -251,7 +254,7 @@
           <span lang="en">One photo in, one gaze out. Your portrait turns its head and eyes to every visitor. On a phone it follows the finger. A little art, a little magic, no video.</span>
         </p>
         <div class="actions">
-          <a class="btn" href="#hello" data-look-here><span lang="de">Ich will auch so eins</span><span lang="en">I want one too</span></a>
+          <a class="btn" href="https://editor.lookingportrait.com/start" data-look-here><span lang="de">Gratis selber testen</span><span lang="en">Try it free</span></a>
           <a class="btn alt" href="#preise"><span lang="de">Preise</span><span lang="en">Pricing</span></a>
         </div>
       </div>
@@ -376,6 +379,11 @@
     <div class="wrap">
       <h2><span lang="de">Eintritt <em>&amp;</em> Preise</span><span lang="en">Admission <em>&amp;</em> pricing</span></h2>
       <p class="sub"><span lang="de">Einmal bezahlen, für immer hängen lassen. Kein Abo.</span><span lang="en">Pay once, let it hang forever. No subscription.</span></p>
+      <div class="selfmade">
+        <div><h3><span lang="de">Selber machen</span><span lang="en">Do it yourself</span></h3>
+          <p><span lang="de">Foto hochladen, ein paar Minuten warten, fertig. Das erste Porträt ist gratis zum Testen. Ohne Passwort, ohne Kreditkarte.</span><span lang="en">Upload a photo, wait a few minutes, done. Your first portrait is free to try. No password, no credit card.</span></p></div>
+        <a class="btn" href="https://editor.lookingportrait.com/start" data-look-here><span lang="de">Gratis testen</span><span lang="en">Try it free</span></a>
+      </div>
       <div class="tickets">
         <div class="ticket">
           <span class="t"><span lang="de">Einzelstück</span><span lang="en">Single piece</span></span>
