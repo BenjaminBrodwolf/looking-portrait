@@ -308,6 +308,7 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
           <button id="helpRegion">Der Hintergrund wackelt mit</button>
           <button id="helpEyes">Die Augen sehen seltsam aus</button>
           <button id="helpPhoto">Anderes Foto nehmen</button>
+          <button id="helpChat" onclick="window.LPHilfe&&LPHilfe.open()">Ich komme nicht weiter: uns schreiben</button>
         </div>
       </div>
     </div>
@@ -452,6 +453,7 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
 <script src="looking-portrait.js"></script>
 <script src="camera-photo.js"></script>
 <script src="warte-spiel.js"></script>
+<script src="hilfe.js" defer></script>
 <script>
 (() => {
   const $ = (s) => document.querySelector(s);

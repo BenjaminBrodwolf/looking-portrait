@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Support · Portrait-Editor</title>
+<script src="i18n.js"></script>
+<!--
+  The admin's side of the support chat: one conversation per customer (like a chat channel),
+  the customer's portraits next to it, one click opens a portrait in the editor («view as», cookie lp_as).
+  Server: lookingportrait/support.py, routes /api/support in edit.py. The customer's side is web/hilfe.js.
+-->
+<style>
+:root{
+  --bg:#f3f2ee;--panel:#ffffff;--ink:#1c1f1d;--muted:#646b67;--line:#dedcd5;--accent:#5b3fd1;--accent-ink:#fff;--soft:#efeafc;
+  --warn-bg:#fff4d6;--warn-ink:#6b4b00;--ok:#1f7a4a;--bad:#a3261b;--shadow:0 1px 2px rgba(0,0,0,.06),0 8px 24px -12px rgba(0,0,0,.18);
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#141615;--panel:#1d201e;--ink:#eceeeb;--muted:#9ba29e;--line:#2f3431;--accent:#9d86ff;--accent-ink:#140d33;--soft:#262040;
+  --warn-bg:#3a2f12;--warn-ink:#ffdf8a;--ok:#5fd39a;--bad:#ff8a7a;color-scheme:dark}}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+body{display:flex;flex-direction:column}
+button,select,input,textarea{font:inherit;color:inherit}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem 1rem;padding:.7rem 16px;border-bottom:1px solid var(--line);background:var(--panel)}
+header .grow{flex:1}
+nav.pages{display:flex;gap:4px;flex-wrap:wrap}
+nav.pages a{padding:.4rem .7rem;border-radius:8px;text-decoration:none;color:var(--muted)}
+nav.pages a[aria-current]{background:var(--bg);color:var(--ink);font-weight:650}
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:.45rem .8rem;cursor:pointer;text-decoration:none;color:inherit;display:inline-block}
+.btn:hover{border-color:var(--muted)}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:transparent;font-weight:600}
+.btn.small{padding:.2rem .55rem;font-size:.85rem}
+.btn:disabled{opacity:.5;cursor:default}
+.hidden{display:none!important}
+.hint{color:var(--muted);font-size:.88rem;margin:.3rem 0}
+.warn{background:var(--warn-bg);color:var(--warn-ink);border-radius:10px;padding:.6rem .8rem;margin:16px}
+main{flex:1;min-height:0;display:grid;grid-template-columns:300px minmax(0,1fr) 300px;gap:0}
+main>*{min-height:0;overflow:auto}
+.list{border-right:1px solid var(--line);background:var(--panel)}
+.list h2,.side h2{font-size:.8rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:0;padding:.8rem 1rem .4rem}
+.th{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:none;padding:.65rem 1rem;cursor:pointer}
+.th:hover{background:var(--bg)}
+.th[aria-current=true]{background:var(--soft)}
+.th .top{display:flex;gap:.5rem;align-items:baseline}
+.th b{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:650}
+.th time{font-size:.75rem;color:var(--muted);white-space:nowrap}
+.th p{margin:.1rem 0 0;color:var(--muted);font-size:.86rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.th.new b,.th.new p{color:var(--ink)}.th.new p{font-weight:600}
+.badge{min-width:1.35em;height:1.35em;border-radius:99px;background:#e5342b;color:#fff;font-size:.75rem;font-weight:700;display:inline-grid;place-items:center;padding:0 .35em}
+.chat{display:flex;flex-direction:column;overflow:hidden}
+.chat .who{padding:.7rem 1rem;border-bottom:1px solid var(--line);background:var(--panel);display:flex;gap:.6rem;align-items:baseline;flex-wrap:wrap}
+.chat .who b{font-size:1.05rem}
+.chat .who span{color:var(--muted);font-size:.9rem}
+.msgs{flex:1;overflow:auto;padding:1rem;display:flex;flex-direction:column;gap:.6rem}
+.msg .t{display:block;white-space:pre-wrap}
+.msg{max-width:min(78%,640px);border-radius:14px;padding:.55rem .75rem;overflow-wrap:anywhere;background:var(--panel);border:1px solid var(--line);align-self:flex-start}
+.msg.me{align-self:flex-end;background:var(--accent);color:var(--accent-ink);border-color:transparent}
+.msg small{display:block;font-size:.74rem;opacity:.75;margin-top:.25rem;white-space:normal}
+.msg .about{display:flex;align-items:center;gap:.5rem;margin-top:.45rem;padding:.3rem;border-radius:10px;background:var(--bg);border:1px solid var(--line);white-space:normal;cursor:pointer;color:var(--ink);font:inherit;font-size:.85rem;text-align:left;width:100%}
+.msg .about img{width:72px;height:46px;object-fit:cover;border-radius:6px;background:var(--line)}
+.empty{margin:auto;color:var(--muted);text-align:center;max-width:36ch;padding:2rem}
+form.send{border-top:1px solid var(--line);background:var(--panel);padding:.7rem 1rem;display:grid;gap:.5rem}
+form.send textarea{width:100%;min-height:76px;max-height:240px;resize:vertical;border:1px solid var(--line);border-radius:10px;padding:.55rem .65rem;background:var(--bg)}
+form.send .row{display:flex;gap:.6rem;align-items:center}
+form.send .row span{flex:1;font-size:.82rem;color:var(--muted)}
+form.send .row span.err{color:var(--bad)}
+.side{border-left:1px solid var(--line);background:var(--panel);padding-bottom:1rem}
+.side .box{padding:0 1rem}
+.side dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:.15rem .7rem;font-size:.88rem}
+.side dt{color:var(--muted)}.side dd{margin:0;overflow-wrap:anywhere}
+.head{display:grid;grid-template-columns:96px 1fr;gap:.6rem;align-items:center;padding:.5rem 1rem;border-top:1px solid var(--line)}
+.head img{width:96px;height:60px;object-fit:cover;border-radius:8px;background:var(--line)}
+.head b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;font-size:.92rem}
+.head .tag{font-size:.72rem;border:1px solid var(--line);border-radius:99px;padding:0 .45rem;color:var(--muted)}
+.back{display:none}
+@media (max-width:1000px){
+  main{grid-template-columns:260px minmax(0,1fr)}
+  .side{grid-column:1/-1;border-left:0;border-top:1px solid var(--line)}
+  main{grid-auto-rows:minmax(0,1fr) auto}
+}
+@media (max-width:700px){
+  html,body{height:auto}body{min-height:100vh}
+  main{display:block}
+  main.open .list{display:none}
+  main:not(.open) .chat,main:not(.open) .side{display:none}
+  .chat{height:calc(100dvh - 120px)}
+  .back{display:inline-block}
+}
+</style>
+<script src="jobs-status.js" defer></script>
+</head>
+<body>
+<header>
+  <nav class="pages" aria-label="Seiten"><a href="editor.html">Portrait-Editor</a><a href="accounts.html">Konten</a><a href="support.html" aria-current="page">Support</a></nav>
+  <span class="grow"></span>
+</header>
+<p id="noAdmin" class="warn hidden">Diese Seite ist nur für den Admin.</p>
+<main id="main">
+  <aside class="list" aria-label="Gespräche">
+    <h2>Gespräche</h2>
+    <div id="threads"><p class="hint" style="padding:0 1rem">Lädt …</p></div>
+    <p class="hint" id="mailNote" style="padding:.4rem 1rem"></p>
+  </aside>
+  <section class="chat" aria-label="Gespräch">
+    <div class="who hidden" id="who"><button class="btn small back" id="back" type="button">‹ Alle</button><b id="whoName" data-no-i18n></b><span id="whoMail" data-no-i18n></span></div>
+    <div class="msgs" id="msgs" aria-live="polite"><p class="empty">Wähl links ein Gespräch. Schreibt ein Kunde im Editor über «Hilfe», steht es hier.</p></div>
+    <form class="send hidden" id="sendForm">
+      <textarea id="text" maxlength="4000" placeholder="Deine Antwort …" aria-label="Deine Antwort"></textarea>
+      <div class="row"><span id="sendNote">Enter sendet. Umschalt + Enter macht eine neue Zeile.</span><button class="btn primary" id="sendBtn">Senden</button></div>
+    </form>
+  </section>
+  <aside class="side hidden" id="side" aria-label="Kunde">
+    <h2>Kunde</h2>
+    <div class="box"><dl id="info"></dl></div>
+    <h2>Portraits</h2>
+    <div id="heads"></div>
+    <p class="hint" style="padding:0 1rem">«Öffnen» zeigt das Portrait im Editor, im Konto vom Kunden. Du kannst es dort ändern. Oben im Editor steht dann ein Balken mit «Zurück zu meinen».</p>
+  </aside>
+</main>
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const enc = encodeURIComponent;
+const LOC = window.LookingPortraitLang?.lang === "en" ? "en-GB" : "de-CH";  // dates in the language of the page (i18n.js)
+const when = (t) => {
+  const d = new Date(t * 1000), today = new Date().toDateString() === d.toDateString();
+  return d.toLocaleString(LOC, today ? { hour: "2-digit", minute: "2-digit" } : { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+};
+const day = (t) => (t ? new Date(t * 1000).toLocaleDateString(LOC, { day: "numeric", month: "short", year: "numeric" }) : "noch nie");
+let overview = null, cur = new URLSearchParams(location.search).get("u"), thread = null, shown = "", timer = 0;
+
+async function api(url, opt = {}) {
+  const r = await fetch(url, { ...opt, headers: { "content-type": "application/json" } });
+  if (r.status === 401) { location.href = "/login"; throw new Error("login"); }
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+
+function drawList() {
+  const th = overview.threads;
+  $("#threads").innerHTML = th.length ? th.map((t) => `<button class="th ${t.unread ? "new" : ""}" data-id="${esc(t.id)}" aria-current="${t.id === cur}">
+      <span class="top"><b ${t.name || t.email ? "data-no-i18n" : ""}>${esc(t.name || t.email || "Gelöschtes Konto")}</b>${t.unread ? `<span class="badge" title="neu">${t.unread}</span>` : ""}<time>${esc(when(t.last.t))}</time></span>
+      <p><span>${t.last.by === "admin" ? "Du:" : ""}</span> <span data-no-i18n>${esc(t.last.text)}</span></p></button>`).join("")
+    : '<p class="hint" style="padding:0 1rem">Noch keine Nachricht. Kunden schreiben dir im Editor über den Knopf «Hilfe».</p>';
+  $("#mailNote").textContent = overview.mail ? "Bei einer neuen Nachricht bekommst du eine E-Mail." : "Der E-Mail-Versand ist nicht eingerichtet. Du bekommst keine E-Mail bei neuen Nachrichten.";
+  document.title = (overview.unread ? `(${overview.unread}) ` : "") + "Support · Portrait-Editor";
+}
+
+function drawThread() {
+  const on = !!thread;
+  $("#main").classList.toggle("open", on);
+  for (const id of ["#who", "#sendForm", "#side"]) $(id).classList.toggle("hidden", !on);
+  if (!on) return;
+  const u = thread.user;
+  $("#whoName").textContent = u.name || u.email;
+  $("#whoMail").textContent = u.name ? u.email : "";
+  const known = new Set(thread.heads.map((h) => h.name));
+  const key = JSON.stringify([u.id, thread.messages.map((m) => m.id), [...known]]);
+  if (key !== shown) {
+    shown = key;
+    const box = $("#msgs");
+    box.innerHTML = thread.messages.length ? thread.messages.map((m) => `<div class="msg ${m.by === "admin" ? "me" : ""}"><span class="t" data-no-i18n>${esc(m.text)}</span>
+        ${m.head ? (known.has(m.head) ? `<button type="button" class="about" data-open="${esc(m.head)}" title="Im Editor öffnen"><img src="/api/support/${u.id}/pic/${enc(m.head)}" alt="" loading="lazy"><span><span>Portrait</span> <b data-no-i18n>${esc(m.head)}</b><br><span>Im Editor öffnen ›</span></span></button>` : `<small>Portrait «${esc(m.head)}» (gibt es nicht mehr)</small>`) : ""}
+        <small>${esc(when(m.t))}</small></div>`).join("")
+      : `<p class="empty">Noch keine Nachricht. Du kannst ${esc(u.name || u.email)} hier als Erste/r schreiben.</p>`;
+    box.scrollTop = box.scrollHeight;
+    $("#info").innerHTML = `<dt>E-Mail</dt><dd data-no-i18n>${esc(u.email)}</dd>
+      <dt>Art</dt><dd>${u.plan === "trial" ? "Test-Konto" : "Eingeladen"}${u.active ? "" : " (gesperrt)"}</dd>
+      <dt>Dabei seit</dt><dd>${day(u.created)}</dd><dt>Zuletzt da</dt><dd>${day(u.last_login)}</dd>
+      ${u.plan === "trial" ? `<dt>Bezahlt</dt><dd ${(u.paid || []).length ? "data-no-i18n" : ""}>${(u.paid || []).length ? esc(u.paid.join(", ")) : "noch nichts"}</dd>` : ""}`;
+    $("#heads").innerHTML = thread.heads.length ? thread.heads.map((h) => `<div class="head">
+        <img src="/api/support/${u.id}/pic/${enc(h.name)}" alt="" loading="lazy">
+        <div><b data-no-i18n>${esc(h.name)}</b>${h.preview ? '<span class="tag">Probe</span> ' : ""}${(u.paid || []).includes(h.name) ? '<span class="tag">bezahlt</span> ' : ""}
+          <button class="btn small" type="button" data-open="${esc(h.name)}">Öffnen</button></div></div>`).join("")
+      : '<p class="hint" style="padding:0 1rem">Noch kein Portrait.</p>';
+  }
+}
+
+async function load() {
+  clearTimeout(timer);
+  try {
+    overview = await api("/api/support");
+    if (!overview.admin) throw new Error("admin");
+    if (cur) {
+      thread = await api(`/api/support/${cur}`);
+      if (thread.unread && !document.hidden) { await api(`/api/support/${cur}/seen`, { method: "POST", body: "{}" }); overview = await api("/api/support"); }
+    }
+    drawList(); drawThread();
+  } catch (e) {
+    if (e.message === "login") return;
+    if (!overview || !overview.admin) { $("#noAdmin").classList.remove("hidden"); $("#main").classList.add("hidden"); return; }
+    if (cur && !thread) { cur = null; drawList(); }  // the account in the address is gone
+  }
+  timer = setTimeout(load, document.hidden ? 30000 : cur ? 5000 : 10000);
+}
+
+function pick(id) {
+  cur = id; thread = null; shown = "";
+  history.replaceState(null, "", id ? `?u=${id}` : location.pathname);
+  if (!id) { drawThread(); drawList(); }
+  load();
+}
+$("#threads").addEventListener("click", (e) => { const b = e.target.closest(".th"); if (b) pick(b.dataset.id); });
+$("#back").onclick = () => pick(null);
+
+// open a portrait of this customer in the editor: «view as» (cookie lp_as), then the editor
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-open]");
+  if (!b || !thread) return;
+  try {
+    await api("/api/view", { method: "POST", body: JSON.stringify({ id: thread.user.id }) });
+    location.href = `editor.html?head=${enc(b.dataset.open)}`;
+  } catch (err) { alert(err.message); }
+});
+
+async function send() {
+  const text = $("#text").value.trim(), note = $("#sendNote"), btn = $("#sendBtn");
+  if (!text || !cur || btn.disabled) return;
+  btn.disabled = true; note.classList.remove("err");
+  try {
+    thread = await api(`/api/support/${cur}`, { method: "POST", body: JSON.stringify({ text }) });
+    $("#text").value = "";
+    note.textContent = overview.mail ? "Gesendet. Der Kunde sieht es im Editor und bekommt eine E-Mail." : "Gesendet. Der Kunde sieht es im Editor.";
+    drawThread(); load();
+  } catch (err) { note.classList.add("err"); note.textContent = err.message || "Das hat nicht geklappt."; }
+  btn.disabled = false;
+}
+$("#sendForm").onsubmit = (e) => { e.preventDefault(); send(); };
+$("#text").addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
+// i18n.js leaves a <textarea> alone: its placeholder is translated here
+for (const k of ["placeholder", "aria-label"]) $("#text").setAttribute(k, window.LookingPortraitLang?.t($("#text").getAttribute(k)) ?? $("#text").getAttribute(k));
+load();
+</script>
+<script src="hilfe.js" defer></script>
+</body>
+</html>

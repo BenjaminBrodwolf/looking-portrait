@@ -52,6 +52,7 @@ main{max-width:860px;margin:0 auto;padding:16px;display:flex;flex-direction:colu
 @media (max-width:600px){.grid{grid-template-columns:1fr}}
 </style>
 <script src="jobs-status.js" defer></script>
+<script src="hilfe.js" defer></script>
 </head>
 <body>
 <header>
@@ -135,6 +136,7 @@ function draw() {
         ${u.role !== "admin" ? `<label title="Test-Konto: 1 Gratis-Portrait, der Rest nach dem Bezahlen. Eingeladen: alles frei, wie bisher.">Art <select data-f="plan"><option value="trial" ${u.plan === "trial" ? "selected" : ""}>Test-Konto</option><option value="friend" ${u.plan !== "trial" ? "selected" : ""}>Eingeladen (alles frei)</option></select></label>` : ""}
         ${u.plan === "trial" ? `<label title="Diese Portraits sind freigeschaltet (bezahlt oder von dir geschenkt). Namen mit Komma trennen.">Freigeschaltet <input type="text" data-f="paid" value="${esc((u.paid || []).join(", "))}" placeholder="keins" style="width:14em"></label>` : ""}
         ${u.role !== "admin" && u.active ? `<button class="btn small" data-a="view">Seine/ihre Köpfe ansehen</button>` : ""}
+        ${u.role !== "admin" ? `<a class="btn small" href="support.html?u=${esc(u.id)}" title="Support-Chat mit dieser Person">Nachricht schreiben</a>` : ""}
         <button class="btn small" data-a="link">Neuer Login-Link</button>
         <button class="btn small" data-a="${u.active ? "lock" : "unlock"}">${u.active ? "Sperren" : "Entsperren"}</button>
         <button class="btn small" data-a="delete">Löschen</button>
