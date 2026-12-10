@@ -21,8 +21,13 @@ Seite: `web/einfach.html`. Der grosse Editor (`web/editor.html`) bleibt, wie er 
    | Bewegung | Ruhig | ease 0.035, smooth 0.75, range 0.6, reach 0.7, body 0.4, gaze 1.6, breathe 0 |
    | | Natürlich (Start) | ease 0.05, smooth 0.6, range 0.85, reach 0.6, body 0.8, gaze 2, breathe 0.15 |
    | | Lebhaft | ease 0.1, smooth 0.4, range 1, reach 0.45, body 1.2, gaze 2.4, breathe 0.3 |
-   | Lächeln | Nie / Bei deinem Knopf / Maus ist nah | smile-on never / hover / near |
-   | Blinzeln | Ja / Nein | blink-every "3.5 8" / "0" |
+   | Lächeln | Nie / Bei einem Knopf / Maus ist nah | smile-on never / hover / near |
+   | Lächeln-Stärke | Regler Nur leicht … Stark | smile-max 0.3 … 1 |
+   | Blinzeln | Nie / Selten / Normal / Oft | blink-every "0" / "6 12" / "3.5 8" / "2 4.5" |
+   | «Feiner einstellen» (zugeklappt) | 5 Regler + 1 Frage | range, ease, gaze, body, breathe, look-at (`[data-look-here]` = «Zum Knopf») |
+
+   Der Name: Feld «Wie heisst das Portrait?» in Schritt 1 (Vorschlag aus dem Dateinamen, leer bei Kamera-Fotos und Namen wie IMG_1234) und «Name ändern» in Schritt 3.
+   «Bei einem Knopf»: Erklärung in 3 Sätzen unter der Frage, Beispiel-Knopf «Jetzt kaufen» im Bild, und in Schritt 4 die Karte «Dein Knopf» mit `data-look-here`.
 
    Die Werte stehen in `MOVE` in `web/einfach.html` (und gleich im grossen Editor). Hilfe: «Der Hintergrund wackelt mit»
    (Pinsel, dann neu erstellen), «Die Augen sehen seltsam aus» (gaze 1.4, gaze-limit 0.5), «Anderes Foto».
