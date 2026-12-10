@@ -11,7 +11,7 @@ const host = new URL(base).hostname;
 
 (async () => {
   const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, acceptDownloads: true });
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, acceptDownloads: true, locale: "de-CH" });  // German pages (web/i18n.js)
   await ctx.addCookies([{ name: "lp_session", value: cookie, domain: host, path: "/" }]);
   await ctx.grantPermissions(["clipboard-read", "clipboard-write"]);
   const page = await ctx.newPage();
@@ -201,7 +201,7 @@ const host = new URL(base).hostname;
   }
 
   // ---- admin and «Profi-Modus»
-  const actx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const actx = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: "de-CH" });
   await actx.addCookies([{ name: "lp_session", value: admin, domain: host, path: "/" }]);
   const ap = await actx.newPage();
   await ap.goto(base + "/web/einfach.html"); await ap.waitForSelector(".view.on");
