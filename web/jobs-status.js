@@ -59,9 +59,9 @@
 
   const box = document.createElement("div");
   box.className = "lpjobs";
-  box.innerHTML = `<button class="lpjobs-pill" type="button" aria-expanded="false" aria-haspopup="true" title="Alle Rechnungen">
-      <span class="dot"></span><span class="txt">Rechnungen …</span><span class="mini hidden"><i></i></span><span class="gpu hidden"></span></button>
-    <div class="lpjobs-panel hidden" role="dialog" aria-label="Rechnungen"></div>`;
+  box.innerHTML = `<button class="lpjobs-pill" type="button" aria-expanded="false" aria-haspopup="true" title="Alle Aufträge">
+      <span class="dot"></span><span class="txt">Aufträge …</span><span class="mini hidden"><i></i></span><span class="gpu hidden"></span></button>
+    <div class="lpjobs-panel hidden" role="dialog" aria-label="Aufträge"></div>`;
   const grow = header.querySelector(".grow");
   if (grow) grow.after(box); else header.appendChild(box);
   const pill = box.querySelector(".lpjobs-pill"), panel = box.querySelector(".lpjobs-panel");
@@ -86,7 +86,7 @@
     meBox.classList.toggle("hidden", !meBox.textContent.trim());
     banner.classList.toggle("hidden", !me.viewing);
     if (me.viewing) {
-      banner.innerHTML = `Du arbeitest im Konto von <b>${esc(me.viewing.name || me.viewing.email)}</b>. Du siehst und änderst diese Köpfe. <button type="button">Zurück zu meinen</button>`;
+      banner.innerHTML = `Du arbeitest im Konto von <b>${esc(me.viewing.name || me.viewing.email)}</b>. Du siehst und änderst diese Portraits. <button type="button">Zurück zu meinen</button>`;
       banner.querySelector("button").onclick = async () => {
         await fetch("/api/view", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: null }) });
         location.reload();
@@ -111,7 +111,7 @@
     if (j.state === "queued") {
       const same = d.jobs.filter((x) => x.device === j.device && (x.state === "running" || x.state === "queued"));
       const n = j.ahead ?? same.indexOf(j);
-      return j.device === "gpu" ? `wartet auf die GPU (${n} davor)` : `wartet (${n} davor, der Server rechnet eins nach dem anderen)`;
+      return j.device === "gpu" ? `wartet auf die GPU (${n} davor)` : `wartet (${n} davor, der Server macht eins nach dem anderen)`;
     }
     if (j.state === "running") return [j.phase && j.phase !== "rechnet" ? j.phase : "rechnet", Math.round((j.progress || 0) * 100) + " %", j.eta].filter(Boolean).join(" · ");
     const when = j.finished ? new Date(j.finished * 1000).toLocaleTimeString("de-CH", { hour: "2-digit", minute: "2-digit" }) : "";
@@ -136,7 +136,7 @@
       document.title = baseTitle;
       if (waiting) { txt = `${waiting} warten`; cls = "run"; }
       else if (last && Date.now() / 1000 - last.finished < 600) { txt = `${last.label}: ${{ done: "fertig", error: "Fehler", stopped: "abgebrochen" }[last.state]}`; cls = last.state === "done" ? "ok" : last.state === "error" ? "err" : ""; }
-      else txt = "Nichts am Rechnen";
+      else txt = "Kein Auftrag läuft";
     }
     pill.className = "lpjobs-pill " + cls;
     pill.querySelector(".txt").textContent = txt;
@@ -178,8 +178,8 @@
     const opt = (vals, cur, fmt) => vals.map((v) => `<option value="${v}" ${+cur === v ? "selected" : ""}>${fmt(v)}</option>`).join("");
     panel.innerHTML = `
       <h3>Läuft und wartet</h3>
-      ${act.length ? act.map(item).join("") : '<p class="lpj-empty">Nichts am Rechnen.</p>'}
-      <p class="lpj-empty" style="font-size:.82rem">Server: eine Rechnung nach der anderen. GPU: die Rechnungen teilen sich eine GPU.</p>
+      ${act.length ? act.map(item).join("") : '<p class="lpj-empty">Kein Auftrag läuft.</p>'}
+      <p class="lpj-empty" style="font-size:.82rem">Server: ein Auftrag nach dem anderen. GPU: die Aufträge teilen sich eine GPU.</p>
       ${g.available ? `<h3>GPU (RunPod)</h3>
       <div class="gbox">${pods.length ? podTxt : "<p>Keine GPU an. Kostet nichts.</p>"}${mine}
         ${g.spent_usd ? `<p><small>Seit dem letzten Server-Start zusammen: ca. ${usd(g.spent_usd)}</small></p>` : ""}
@@ -208,7 +208,7 @@
     if (!t) return;
     if (t.dataset.stop) {
       const queued = data.jobs.find((j) => j.id === t.dataset.stop)?.state === "queued";
-      if (!queued && !confirm("Rechnung abbrechen? Fertige Bilder bleiben. Ein neuer Start mit gleichen Werten macht dort weiter.")) return;
+      if (!queued && !confirm("Auftrag abbrechen? Fertige Bilder bleiben. Ein neuer Start mit gleichen Werten macht dort weiter.")) return;
       await fetch(`/api/jobs/${encodeURIComponent(t.dataset.stop)}/stop`, { method: "POST" });
       refresh();
     } else if (t.dataset.log) {

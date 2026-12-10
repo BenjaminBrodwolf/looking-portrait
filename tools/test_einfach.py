@@ -197,6 +197,11 @@ def main():
     jobs = wait_jobs(anna)
     check(next(j for j in jobs if j["head"] == "kaputt")["state"] == "error", "Foto ohne Gesicht: Rechnung endet mit Fehler")
 
+    # ---- a portrait for the admin (the browser test of the full editor uses it)
+    code, r = ben.json("POST", "/api/heads?name=Chef&full=1&device=cpu", photo)
+    check(code == 200 and r["head"] == "chef", "Admin: neues Portrait im grossen Editor (Name wird passend gemacht)")
+    wait_jobs(ben)
+
     print(f"\n{check.__globals__['ok_count']} Server-Prüfungen ok")
 
     # ---- the page in a real browser
