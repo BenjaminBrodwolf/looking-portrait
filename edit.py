@@ -153,6 +153,7 @@ class Auth:
 LOGIN = """<!doctype html><html lang="de"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>Portrait-Editor</title>
 <script src="/i18n.js"></script>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><script src="/favicon.js" defer></script>
 <style>
 :root{--bg:#f3f2ee;--panel:#fff;--ink:#1c1f1d;--muted:#646b67;--line:#dedcd5;--accent:#5b3fd1;--accent-ink:#fff;--bad:#a3261b;--ok:#1f7a4a}
 @media (prefers-color-scheme:dark){:root{--bg:#141615;--panel:#1d201e;--ink:#eceeeb;--muted:#9ba29e;--line:#2f3431;--accent:#9d86ff;--accent-ink:#140d33;--bad:#ff8a7a;--ok:#6fd49a}}
@@ -491,6 +492,10 @@ def make_handler(data: Path, auth: Auth):
                 return self.send(200, "ok")
             if path in ("/i18n.js", "/i18n-en.js"):  # the language script, also for the pages without login
                 return self.send(200, (WEB / path[1:]).read_bytes(), "text/javascript; charset=utf-8", {"Cache-Control": "no-cache"})
+            if path in ("/favicon.svg", "/favicon.ico", "/favicon.js"):  # the tab icon, also for the pages without login
+                js = path.endswith(".js")
+                return self.send(200, (WEB / ("favicon.js" if js else "favicon.svg")).read_bytes(),
+                                 "text/javascript; charset=utf-8" if js else "image/svg+xml", {"Cache-Control": "max-age=3600"})
             if path == "/login":
                 if not auth.on:
                     return self.redirect("/")

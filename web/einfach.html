@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Looking Portrait</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<script src="favicon.js" defer></script>
 <script src="i18n.js"></script>
 <!--
   The light editor for customers: 4 steps (photo, wait, adjust, build in) and 3 questions.
@@ -532,7 +534,7 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
     const [h, j] = await Promise.all([api("/api/heads/info"), api("/api/jobs")]);
     heads = h.filter((x) => !x.preview); setJobs(j);
   }
-  function setJobs(j) { jobs = j.jobs.filter((x) => x.page === "editor"); allJobs = j.jobs; gpuOk = !!j.gpu?.available; drawBusy(); }
+  function setJobs(j) { jobs = j.jobs.filter((x) => x.page === "editor"); allJobs = j.jobs; gpuOk = !!j.gpu?.available; drawBusy(); dispatchEvent(new CustomEvent("lp-jobs", { detail: j })); }   // lp-jobs: the tab icon (favicon.js)
 
   // ---------- header: shows on every view when something is being made or uploaded ----------
   const isActive = (j) => j.state === "queued" || j.state === "running";
