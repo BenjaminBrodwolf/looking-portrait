@@ -59,8 +59,9 @@ class Task:
 
 
 class Jobs:
-    def __init__(self, pool=None, note: Path | None = None, cpu_slots: int = 1, on_end=None):
+    def __init__(self, pool=None, note: Path | None = None, cpu_slots: int = 1, on_end=None, before_run=None):
         self.pool = pool  # driver7x7.gpu.Pool or None
+        self.before_run = before_run  # called with (task) just before its program starts: get its files ready
         self.on_end = on_end  # called with (task, seconds, usd) when a job ends: usage per account
         self.note = note
         self.cpu_slots = cpu_slots
@@ -121,6 +122,11 @@ class Jobs:
             env["LP_JOB_GPU"] = t.pod.get("gpu") or ""
             self.pump()  # another GPU job may start on another free GPU now
         cmd = [sys.executable, "-u", str(ROOT / t.script), *t.args, "--work", t.work]
+        if self.before_run:
+            try:
+                self.before_run(t)
+            except Exception as e:  # noqa: BLE001
+                t.add_log(f"Dateien vorbereiten: {e}")
         with self.lock:
             if t.state != "running":  # stopped while the GPU was rented
                 return self._end(t, None)

@@ -11,6 +11,7 @@ import zipfile
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+from . import storage
 from .paths import WEB
 
 NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,59}$")
@@ -86,6 +87,7 @@ looking-portrait-3d{{width:min(100vw,calc(100vh*{meta["width"]}/{meta["height"]}
 
 def write_pages(d: Path, meta: dict):
     """Demo page + the player script next to the files, so the folder works on its own."""
+    storage.ensure(d)
     shutil.copyfile(WEB / "looking-portrait-3d.js", d / "looking-portrait-3d.js")
     esc = lambda s: str(s).replace("&", "&amp;").replace('"', "&quot;").replace("<", "&lt;")
     (d / "index.html").write_text(PAGE.format(name=esc(meta["name"]), alt=esc(meta.get("alt", "")), w=meta["width"], h=meta["height"]), encoding="utf-8")
@@ -116,7 +118,10 @@ class Api3D:
         if not NAME.match(name or ""):
             return None
         d = self.root / name
-        return d if (d / "head3d.json").is_file() else None
+        if not (d / "head3d.json").is_file():
+            return None
+        storage.ensure(d)  # files that live only in the bucket come back
+        return d
 
     def meta(self, d: Path) -> dict:
         return json.loads((d / "head3d.json").read_text(encoding="utf-8"))
@@ -211,6 +216,7 @@ class Api3D:
             if not found:
                 return h.send(400, "Foto fehlt.")
             photo = found[0]
+            storage.ensure(photo)
         try:
             with BUILD:
                 if self.builder:

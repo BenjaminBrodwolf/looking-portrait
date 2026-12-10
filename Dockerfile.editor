@@ -2,6 +2,7 @@
 #   docker build -f Dockerfile.editor -t lp-editor .
 #   docker run -p 8765:8765 -e EDITOR_PASSWORD=… -v lp-data:/data lp-editor
 # /data holds dist/ (exports), work/ (render cache) and fotos/ (uploads): keep it on a volume.
+# With S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY, S3_SECRET_KEY the customer files live in a bucket (docs/s3-speicher.md).
 FROM python:3.12-slim
 
 RUN apt-get update \
