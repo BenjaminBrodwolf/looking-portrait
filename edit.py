@@ -240,6 +240,10 @@ def make_handler(data: Path, auth: Auth):
             pass
 
         # ---- helpers
+        def end_headers(self):  # the editor and its share pages must never show up in search engines
+            self.send_header("X-Robots-Tag", "noindex, nofollow")
+            super().end_headers()
+
         def send(self, code, body=b"", ctype="text/plain; charset=utf-8", headers=None):
             if isinstance(body, str):
                 body = body.encode()
