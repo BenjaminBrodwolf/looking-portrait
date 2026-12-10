@@ -97,6 +97,9 @@ def main():
     dapi.VIDEO_SCRIPT = str(fakev)
     for k in ("PAYREXX_INSTANCE", "PAYREXX_API_KEY", "PAYREXX_WEBHOOK_KEY"):
         os.environ.pop(k, None)
+    from lookingportrait.billing import Billing
+    check(Billing(data, None, env={}).free_heads == 3, "Ohne Einstellung: 3 Gratis-Portraits gleichzeitig")
+    os.environ["FREE_HEADS"] = "1"  # the checks below are written for 1 free head
     auth = edit.Auth(te.PW, data / ".editor-secret")
     edit.ACCOUNTS = Accounts(data, auth.secret, Mail())
     mails = edit.ACCOUNTS.mail.sent
@@ -217,6 +220,8 @@ def main():
     check(code == 200 and r["head"] == "zwei", "Nach dem Freischalten: Platz für ein neues Gratis-Portrait")
     te.wait_jobs(lea)
     check(lea.json("GET", "/api/me")[1]["billing"]["unpaid"] == ["zwei"], "/api/me nennt das Portrait, das noch nicht bezahlt ist")
+    b = lea.json("GET", "/api/me")[1]["billing"]
+    check(b["jobs_limit"] == 6 + 10 * len(b["paid"]) and isinstance(b["jobs_used"], int), "/api/me nennt, wie oft diesen Monat erstellt wurde und wie oft es geht")
     lea.json("POST", "/api/heads/zwei/buy")
     oid2 = pay.gateways[102]["referenceId"]
     pay.pay(oid2)

@@ -4,7 +4,7 @@ What a trial account gets for free, and what a payment unlocks (per head, one-ti
 
   free (not unlocked)                         unlocked
   ------------------------------------------  -------------------------------------------
-  FREE_HEADS head(s) at a time (default 1)    this head no longer counts, so a new free one can be made
+  FREE_HEADS head(s) at a time (default 3)    this head no longer counts, so a new free one can be made
   demo link with a small watermark            demo link without watermark
   no embed code, no ZIP, no loading from      2 lines of embed code, ZIP, other web pages may load the
   other web pages (no CORS, no iframe)        files (CORS)
@@ -56,7 +56,7 @@ class Billing:
         self.key = (env.get("PAYREXX_API_KEY") or "").strip()
         self.hook_key = (env.get("PAYREXX_WEBHOOK_KEY") or "").strip()
         self.price = round(float(env.get("PRICE_HEAD_CHF") or 7), 2)
-        self.free_heads = int(env.get("FREE_HEADS") or 1)
+        self.free_heads = int(env.get("FREE_HEADS") or 3)
         self.trial_renders = int(env.get("TRIAL_RENDERS") or 6)
         self.lock = threading.RLock()
 
@@ -133,8 +133,11 @@ class Billing:
         if len(free) < self.free_heads:
             return None
         one = self.free_heads == 1
-        return (f"Gratis {'ist 1 Portrait' if one else f'sind {self.free_heads} Portraits'} dabei («{sorted(free)[0]}»). "
-                f"Schalte es frei (CHF {self.price_text}), dann kannst du ein neues machen. Oder lösche es zuerst.")
+        if one:
+            return (f"Gratis ist 1 Portrait dabei («{sorted(free)[0]}»). "
+                    f"Schalte es frei (CHF {self.price_text}), dann kannst du ein neues machen. Oder lösche es zuerst.")
+        return (f"Gratis sind {self.free_heads} Portraits zum Testen dabei. Du hast schon {len(free)}. "
+                f"Schalte eines frei (CHF {self.price_text}) oder lösche eines, dann kannst du ein neues machen.")
 
     def job_refused(self, u: dict | None, active: int = 0) -> str | None:
         """Why this account may not start one more job this month (None = ok). active = its waiting/running jobs."""
@@ -153,7 +156,11 @@ class Billing:
 
     def info(self, u: dict, dist: Path) -> dict:
         """For /api/me: what the page shows about trial and payment."""
-        return {"plan": u.get("plan"), "trial": self.limited(u), "paid": list(u.get("paid") or []),
+        jobs = {}
+        if self.limited(u):  # shown to the person, so the limits are no surprise
+            jobs = {"jobs_used": self.accounts.usage(month_start()).get(u["id"], {}).get("jobs", 0),
+                    "jobs_limit": self.trial_renders + PAID_RENDERS * len(u.get("paid") or [])}
+        return {**jobs, "plan": u.get("plan"), "trial": self.limited(u), "paid": list(u.get("paid") or []),
                 "free_heads": self.free_heads, "price_chf": self.price, "price": self.price_text, "pay": self.on,
                 "unpaid": self.unpaid_heads(u, dist) if self.limited(u) else []}
 

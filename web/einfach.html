@@ -72,6 +72,11 @@ h3{font-size:1rem;margin:0 0 2px}
 .tile .pic.round{background-size:auto 100%}
 .tile .body{padding:12px 14px;display:flex;flex-direction:column;gap:8px;flex:1}
 .tile b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.grp{grid-column:1/-1;margin:6px 0 -4px}.grp:first-child{margin-top:0}
+.grp h2{margin:0;font-size:1.05rem}.grp p{margin:.15rem 0 0;color:var(--muted);font-size:.9rem}
+.tile .tag{position:absolute;left:10px;top:10px;border-radius:99px;padding:.2rem .65rem;font-size:.8rem;font-weight:700;box-shadow:0 2px 8px rgba(0,0,0,.35)}
+.tile .tag.paid{background:#1f8f55;color:#fff}.tile .tag.test{background:#f2c14e;color:#2a2000}
+.tile .buy{align-self:stretch;text-align:center}
 .tile .new{flex:1;display:grid;place-items:center;text-align:center;padding:24px;min-height:220px;border:0;background:var(--soft);cursor:pointer;font-weight:650;color:var(--accent);font-size:1.05rem;width:100%}
 .tile .busy{position:absolute;inset:0;background:rgba(0,0,0,.45);color:#fff;display:grid;place-items:center;font-weight:650}
 /* photo */
@@ -194,6 +199,7 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
   <section class="view" id="v-home">
     <h1>Meine Portraits</h1>
     <p class="lead">Klick auf ein Portrait, um es anzupassen oder einzubauen.</p>
+    <div class="msg hidden" id="trialBox" style="margin-bottom:18px"></div>
     <div class="grid" id="tiles"></div>
   </section>
 
@@ -597,18 +603,44 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
     const active = jobs.filter((j) => j.state === "queued" || j.state === "running");
     if (!heads.length && !active.length) return go("neu");
     const names = new Set(heads.map((h) => h.name));
-    const tiles = heads.map((h) => {
-      const j = jobFor(h.name);
-      return `<div class="tile"><a href="#${j ? "warten" : "p"}=${enc(h.name)}" aria-label="${esc(h.name)} öffnen">${tilePic(h, j ? "Wird neu erstellt …" : "")}</a>
-        <div class="body"><b title="${esc(h.name)}">${esc(h.name)}</b>
+    // free trial (lookingportrait/billing.py): show clearly which portraits are unlocked and which are still a test
+    let bill = me.billing?.trial ? me.billing : null;
+    if (bill) { try { me = await api("/api/me"); bill = me.billing?.trial ? me.billing : null; } catch (e) { if (e.message === "login") return; } }
+    const unpaid = new Set(bill?.unpaid || []);
+    show($("#trialBox"), !!bill);
+    if (bill) {
+      const n = bill.free_heads || 1, used = (bill.unpaid || []).length, jl = bill.jobs_limit, ju = Math.min(jl ?? 0, bill.jobs_used || 0);
+      $("#trialBox").innerHTML = `<strong>Dein Gratis-Test</strong><ul style="margin:.3rem 0 0;padding-left:1.2rem">
+        <li>Gratis-Portraits: <b>${used} von ${n}</b> belegt. Ein freigeschaltetes Portrait braucht keinen Platz mehr.</li>
+        ${jl ? `<li>Erstellen in diesem Monat: <b>${ju} von ${jl}</b> gebraucht. Es zählt jedes neue Portrait, jedes «neu erstellen» und jedes Video.</li>` : ""}
+        <li>Freischalten kostet CHF ${esc(bill.price)} pro Portrait, einmal. Dazu gibt es 10 Mal Erstellen mehr pro Monat.</li></ul>`;
+    }
+    const tile = (h) => {
+      const j = jobFor(h.name), test = unpaid.has(h.name);
+      const tag = !bill ? "" : test ? `<span class="tag test">Test</span>` : `<span class="tag paid">✓ Freigeschaltet</span>`;
+      const buy = !bill || !test || j ? "" : bill.pay ? `<button class="btn primary small buy" data-buy="${esc(h.name)}">Freischalten für CHF ${esc(bill.price)}</button>`
+        : `<a class="btn primary small buy" href="#fertig=${enc(h.name)}">Freischalten</a>`;
+      return `<div class="tile" data-paid="${bill ? String(!test) : ""}"><a href="#${j ? "warten" : "p"}=${enc(h.name)}" aria-label="${esc(h.name)} öffnen">${tilePic(h, j ? "Wird neu erstellt …" : "").replace(/<\/span>$/, tag + "</span>")}</a>
+        <div class="body"><b title="${esc(h.name)}">${esc(h.name)}</b>${buy}
           <div class="row"><a class="btn small" href="#p=${enc(h.name)}">Anpassen</a><a class="btn small" href="#fertig=${enc(h.name)}">Einbauen</a><a class="btn small" href="#video=${enc(h.name)}">Video</a>
           <button class="btn small" data-rename="${esc(h.name)}">Name</button><button class="btn small" data-del="${esc(h.name)}">Löschen</button></div></div></div>`;
-    });
-    for (const j of active) if (!names.has(j.head))
-      tiles.unshift(`<div class="tile"><a href="#warten=${enc(j.head)}">${tilePic({}, "Wird gemacht …")}</a><div class="body"><b>${esc(j.head)}</b><a class="btn small" href="#warten=${enc(j.head)}" style="align-self:start">Ansehen</a></div></div>`);
-    tiles.push(`<div class="tile"><button class="new" id="newTile">＋ Neues Portrait</button></div>`);
+    };
+    const making = active.filter((j) => !names.has(j.head)).map((j) => `<div class="tile"><a href="#warten=${enc(j.head)}">${tilePic({}, "Wird gemacht …")}</a><div class="body"><b>${esc(j.head)}</b><a class="btn small" href="#warten=${enc(j.head)}" style="align-self:start">Ansehen</a></div></div>`);
+    const newTile = `<div class="tile"><button class="new" id="newTile">＋ Neues Portrait</button></div>`;
+    let tiles;
+    if (!bill) tiles = [...making, ...heads.map(tile), newTile];
+    else {
+      const paid = heads.filter((h) => !unpaid.has(h.name)), test = heads.filter((h) => unpaid.has(h.name));
+      const n = bill.free_heads || 1, left = Math.max(0, n - test.length - making.length);
+      tiles = [];
+      if (paid.length) tiles.push(`<div class="grp"><h2>Freigeschaltet</h2><p>Bezahlt. Mit Code für deine Webseite, ohne Schild auf dem Bild.</p></div>`, ...paid.map(tile));
+      const room = n === 1 ? (left ? "Du hast noch Platz für ein neues." : "Der Platz ist besetzt. Schalte es frei oder lösche es, dann kannst du ein neues machen.")
+        : left ? `Du hast noch Platz für ${left}.` : "Alle Plätze sind besetzt. Schalte eines frei oder lösche eines, dann kannst du ein neues machen.";
+      tiles.push(`<div class="grp"><h2>Zum Testen (gratis)</h2><p>${n === 1 ? "Gratis ist 1 Portrait zum Testen dabei." : `Gratis sind ${n} Portraits zum Testen dabei.`} ${room}</p></div>`, ...making, ...test.map(tile));
+      if (left) tiles.push(newTile);   // no free place left: the tile would only lead to a refusal
+    }
     $("#tiles").innerHTML = tiles.join("");
-    $("#newTile").onclick = () => go("neu");
+    if ($("#newTile")) $("#newTile").onclick = () => go("neu");
     view("home");
     if (active.length) waitTimer = setTimeout(() => { if (!location.hash.slice(1)) showHome(); }, 5000);
   }
@@ -624,8 +656,14 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
     });
   }
   $("#tiles").addEventListener("click", async (e) => {
-    const del = e.target.closest("[data-del]")?.dataset.del, ren = e.target.closest("[data-rename]")?.dataset.rename;
+    const del = e.target.closest("[data-del]")?.dataset.del, ren = e.target.closest("[data-rename]")?.dataset.rename, buy = e.target.closest("[data-buy]");
     try {
+      if (buy) {   // free trial: to the payment page; it comes back to step 4 of this portrait
+        buy.disabled = true;
+        const r = await post(`/api/heads/${enc(buy.dataset.buy)}/buy`);
+        if (r.link) location.href = r.link; else showHome();
+        return;
+      }
       if (del && await ask({ title: `«${del}» löschen?`, text: "Das Portrait ist dann weg. Ein Link zu ihm geht nicht mehr.", ok: "Löschen" })) {
         await api(`/api/heads/${enc(del)}`, { method: "DELETE" }); showHome();
       }

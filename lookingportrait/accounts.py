@@ -363,7 +363,7 @@ class Accounts:
         link = f"{base_url}/login/link?t={tok}"
         if lang == "en":
             self.mail.send(email, "Welcome to Looking Portrait",
-                           f"Hello\n\nGreat that you are trying Looking Portrait. Your first portrait is free. "
+                           f"Hello\n\nGreat that you are trying Looking Portrait. You can try 3 portraits for free. "
                            f"This link takes you into the editor:\n\n"
                            f"{link}\n\n"
                            f"The link is valid for {LINK_MIN} minutes and only once. Later you log in with your email address "
@@ -372,7 +372,7 @@ class Accounts:
                            f"Looking Portrait\n", button="Start now", lang=lang)
             return "signup"
         self.mail.send(email, "Willkommen bei Looking Portrait",
-                       f"Hallo\n\nSchön, dass du Looking Portrait testest. Dein erstes Portrait ist gratis. "
+                       f"Hallo\n\nSchön, dass du Looking Portrait testest. Du kannst 3 Portraits gratis testen. "
                        f"Mit diesem Link kommst du in den Editor:\n\n"
                        f"{link}\n\n"
                        f"Der Link gilt {LINK_MIN} Minuten und nur einmal. Später meldest du dich mit deiner E-Mail-Adresse an "

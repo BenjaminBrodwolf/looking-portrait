@@ -15,7 +15,7 @@ Code: `lookingportrait/billing.py`, `lookingportrait/accounts.py`, Routen in `ed
 
 | | Test (nicht freigeschaltet) | Freigeschaltet |
 |---|---|---|
-| Portraits | 1 gleichzeitig (`FREE_HEADS`) | zählt nicht mehr, ein neues Gratis-Portrait geht |
+| Portraits | 3 gleichzeitig (`FREE_HEADS`) | zählt nicht mehr, ein neues Gratis-Portrait geht |
 | Link zum Zeigen | ja, mit Schild «Test · lookingportrait.com» | ohne Schild |
 | Code für die Webseite, ZIP | nein (fremde Seiten können die Dateien nicht laden) | ja |
 | Video | mit kleinem Wasserzeichen | ohne (sofort, ohne neu zu rechnen) |
