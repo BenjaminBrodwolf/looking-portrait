@@ -51,6 +51,12 @@ const host = new URL(base).hostname;
   await page.waitForTimeout(700);
   const busy = () => page.$eval("#busy", (b) => (b.classList.contains("hidden") ? "" : b.textContent.trim() + " -> " + b.getAttribute("href")));
   check("Kopf der Seite zeigt: Portrait wird erstellt", /Portrait «mein-foto» (wird erstellt|wartet)/.test(await busy()) && (await busy()).endsWith("#warten=mein-foto"), await busy());
+  check("Warten: 3 Spiele zur Wahl", (await page.$$("#waitGame .lpg-tabs button")).length === 3);
+  await page.click('#waitGame [data-g="bart"]');
+  check("Spiel «Schnurrbart kleben» startet", !!(await page.$("#waitGame .lpm-pic .lpm-stache")));
+  await page.click('#waitGame [data-g="guckt"]');
+  check("Spiel «Wer guckt?» startet", (await page.$$("#waitGame .lpw-cell")).length === 9 && !!(await page.$("#waitGame .lpg-go")));
+  check("Tab: Icon lebt und der Titel zeigt den Stand", (await page.$eval('link[rel~="icon"]', (l) => l.href.startsWith("data:image/png"))) && /^(⏳ |\d+ % · )/.test(await page.title()), await page.title());
   await shot("2-warten");
   check("Hinweis E-Mail beim Warten", (await page.textContent("#waitMail")).includes("E-Mail"));
 

@@ -321,6 +321,7 @@ def _demo_html(name, title, base, tag, site, figs, hosted, sn) -> str:
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
 <title>{html.escape(title)} · Looking Portrait</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <script src="/i18n.js"></script>
 <meta name="description" content="Ein Porträt, das dich anschaut. Beweg die Maus – das Gesicht folgt dir.">
 <meta property="og:type" content="website">
@@ -404,6 +405,7 @@ def guide(name: str = "mein-kopf", man: dict | None = None, hosted: str | None =
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Anleitung: Looking Portrait einbauen</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <script src="{html.escape(lang_js)}"></script>
 <style>{_CSS}
 .wrap{{max-width:820px}}</style>
