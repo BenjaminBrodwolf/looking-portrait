@@ -228,6 +228,8 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
         <button class="btn primary" id="waitRetry">Anderes Foto nehmen</button>
         <a class="btn" href="#">Zu meinen Portraits</a>
       </div>
+      <div class="msg good hidden" id="waitReady">✓ Dein Portrait ist fertig. <button class="btn primary small" id="waitShow" style="margin-left:8px">Ansehen</button></div>
+      <div id="waitGame"></div>
       <p style="margin-top:18px"><button class="btn small" id="waitStop">Abbrechen</button></p>
     </div>
   </section>
@@ -390,6 +392,7 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
 
 <script src="looking-portrait.js"></script>
 <script src="camera-photo.js"></script>
+<script src="warte-spiel.js"></script>
 <script>
 (() => {
   const $ = (s) => document.querySelector(s);
@@ -594,7 +597,8 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
   async function showWait(name) {
     view("wait");
     waitSeen = false;
-    show($("#waitErr"), false); show($("#waitTools"), false); show($("#waitStop"), true);
+    show($("#waitErr"), false); show($("#waitTools"), false); show($("#waitStop"), true); show($("#waitReady"), false);
+    if (window.LPWaitGame && $("#waitGame").dataset.for !== name) { $("#waitGame").dataset.for = name; LPWaitGame.mount($("#waitGame")); }   // something to do while waiting
     $("#waitBar").style.width = "3%"; $("#waitState").textContent = "Startet …";
     const known = heads.find((h) => h.name === name);
     const pic = known?.poster ? `/dist/${enc(name)}/${enc(known.poster)}` : waitPic;
@@ -621,9 +625,17 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
       waitTimer = setTimeout(() => pollWait(name), 2500);
       return;
     }
-    if (heads.some((h) => h.name === name) && (!last || last.state === "done")) { cur = null; return go("p=" + name); }
+    if (heads.some((h) => h.name === name) && (!last || last.state === "done")) {
+      cur = null;
+      if (!window.LPWaitGame?.active()) return go("p=" + name);
+      // somebody is in the middle of the game: do not pull the page away, offer a button
+      $("#waitBar").style.width = "100%"; $("#waitState").textContent = ""; show($("#waitStop"), false); show($("#waitReady"), true);
+      $("#waitShow").onclick = () => go("p=" + name);
+      return;
+    }
     if (last && last.state !== "done") {
       show($("#waitStop"), false); show($("#waitTools"), true); show($("#waitErr"), true);
+      $("#waitGame").innerHTML = ""; delete $("#waitGame").dataset.for;
       $("#waitState").textContent = ""; $("#waitBar").style.width = "0";
       $("#waitErr").textContent = last.state === "stopped" ? "Abgebrochen."
         : "Das hat leider nicht geklappt. Oft liegt es am Foto: Das Gesicht muss gut zu sehen sein. Bitte versuch es mit einem anderen Foto.";

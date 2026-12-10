@@ -25,7 +25,9 @@ import smtplib
 import ssl
 import threading
 import time
+import html
 from email.message import EmailMessage
+from email.utils import formatdate, make_msgid
 from pathlib import Path
 
 EMAIL = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,190}\.[a-z]{2,}$", re.I)
@@ -46,6 +48,46 @@ def month_start(t=None) -> float:
     return time.mktime((lt.tm_year, lt.tm_mon, 1, 0, 0, 0, 0, 0, -1))
 
 
+def mail_html(subject: str, text: str, button: str) -> str:
+    """The HTML form of a mail, in the look of lookingportrait.com (paper, serif title, tomato button).
+    Tables and inline styles only: that is what mail programs show the same way."""
+    font = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif"
+    serif = "Georgia,'Times New Roman',serif"
+    eye = ('<span style="display:inline-block;width:20px;height:20px;border:2px solid #17131c;border-radius:50%;background:#ffffff;'
+           'text-align:center;line-height:20px;font-size:12px;color:#17131c;vertical-align:middle">&#9679;</span>')
+    parts = []
+    blocks = [b.strip() for b in text.strip().split("\n\n") if b.strip()]
+    if blocks and blocks[-1] == "Looking Portrait":
+        blocks.pop()  # the signature: the footer has it
+    for b in blocks:
+        if b.startswith(("http://", "https://")) and " " not in b and "\n" not in b:
+            url = html.escape(b, quote=True)
+            parts.append(f'<table role="presentation" cellpadding="0" cellspacing="0" style="margin:26px 0"><tr>'
+                         f'<td style="background:#ff4f2e;border:2px solid #17131c;border-radius:999px">'
+                         f'<a href="{url}" style="display:inline-block;padding:13px 30px;font:700 16px {font};color:#ffffff;'
+                         f'text-decoration:none">{html.escape(button)}</a></td></tr></table>'
+                         f'<p style="margin:0 0 18px;font:13px/1.5 {font};color:#5e5566">Geht der Knopf nicht? Kopiere diesen Link '
+                         f'in deinen Browser:<br><a href="{url}" style="color:#5e5566;word-break:break-all">{url}</a></p>')
+        else:
+            parts.append(f'<p style="margin:0 0 16px;font:16px/1.55 {font};color:#17131c">{html.escape(b).replace(chr(10), "<br>")}</p>')
+    return f"""<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light"><title>{html.escape(subject)}</title></head>
+<body style="margin:0;padding:0;background:#f5efe3">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f5efe3"><tr><td align="center" style="padding:32px 14px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px">
+<tr><td style="padding:0 6px 18px;font:700 21px {serif};color:#17131c">{eye}{eye}&nbsp; Looking Portrait</td></tr>
+<tr><td style="background:#fffdf8;border:2px solid #17131c;border-radius:18px;padding:30px 30px 14px">
+<h1 style="margin:0 0 18px;font:700 27px/1.15 {serif};color:#17131c;letter-spacing:-.01em">{html.escape(subject)}</h1>
+{"".join(parts)}
+</td></tr>
+<tr><td style="padding:18px 6px 0;font:13px/1.6 {font};color:#5e5566">Looking Portrait · Porträts, die zurückschauen<br>
+<a href="https://lookingportrait.com" style="color:#5e5566">lookingportrait.com</a> ·
+<a href="mailto:hello@lookingportrait.com" style="color:#5e5566">hello@lookingportrait.com</a></td></tr>
+</table></td></tr></table></body></html>
+"""
+
+
 class Mail:
     """Sends email over SMTP. Set SMTP_HOST, SMTP_USER, SMTP_PASSWORD (and SMTP_PORT, MAIL_FROM if needed)."""
 
@@ -61,12 +103,20 @@ class Mail:
     def on(self) -> bool:
         return bool(self.host and self.sender and (self.password or self.host == "test"))
 
-    def send(self, to: str, subject: str, text: str):
+    def send(self, to: str, subject: str, text: str, button: str = "Öffnen"):
+        """text = the plain mail. The same text also goes out as HTML in the look of the web site:
+        a line that is only a link becomes a button with the label `button`."""
         msg = EmailMessage()
         msg["From"] = f"Looking Portrait <{self.sender}>"
         msg["To"] = to
         msg["Subject"] = subject
+        # complete headers: mail without Date / Message-ID looks like spam to many filters
+        msg["Date"] = formatdate(localtime=True)
+        msg["Message-ID"] = make_msgid(domain=self.sender.rpartition("@")[2] or "lookingportrait.com")
+        msg["Reply-To"] = self.sender
+        msg["Auto-Submitted"] = "auto-generated"
         msg.set_content(text)
+        msg.add_alternative(mail_html(subject, text, button), subtype="html")
         if self.host == "test":
             self.sent.append(msg)
             return
@@ -266,12 +316,12 @@ class Accounts:
         if not u or not u["active"] or not self.mail.on:
             return False
         tok = self.link_token(u["id"], "login")
-        self.mail.send(u["email"], "Dein Login für den Portrait-Editor",
+        self.mail.send(u["email"], "Dein Login für Looking Portrait",
                        f"Hallo{(' ' + u['name']) if u['name'] else ''}\n\n"
-                       f"Hier ist dein Link zum Anmelden beim Portrait-Editor:\n\n{base_url}/login/link?t={tok}\n\n"
-                       f"Der Link gilt {LINK_MIN} Minuten und nur einmal.\n"
+                       f"Mit diesem Link meldest du dich im Portrait-Editor an:\n\n{base_url}/login/link?t={tok}\n\n"
+                       f"Der Link gilt {LINK_MIN} Minuten und nur einmal.\n\n"
                        f"Hast du das nicht angefordert? Dann kannst du diese E-Mail einfach löschen.\n\n"
-                       f"Looking Portrait\n")
+                       f"Looking Portrait\n", button="Anmelden")
         return True
 
     def send_start(self, email: str, base_url: str) -> str:
@@ -284,13 +334,14 @@ class Accounts:
         if u:
             return "login" if self.send_link(email, base_url) else ""
         tok = self.signup_token(email)
-        self.mail.send(email, "Dein Link für Looking Portrait",
-                       f"Hallo\n\nSchön, dass du Looking Portrait testest. Mit diesem Link kommst du in den Editor:\n\n"
+        self.mail.send(email, "Willkommen bei Looking Portrait",
+                       f"Hallo\n\nSchön, dass du Looking Portrait testest. Dein erstes Portrait ist gratis. "
+                       f"Mit diesem Link kommst du in den Editor:\n\n"
                        f"{base_url}/login/link?t={tok}\n\n"
                        f"Der Link gilt {LINK_MIN} Minuten und nur einmal. Später meldest du dich mit deiner E-Mail-Adresse an "
                        f"und bekommst jedes Mal einen neuen Link. Ein Passwort brauchst du nicht.\n\n"
                        f"Hast du das nicht angefordert? Dann kannst du diese E-Mail einfach löschen. Es wird kein Konto erstellt.\n\n"
-                       f"Looking Portrait\n")
+                       f"Looking Portrait\n", button="Jetzt starten")
         return "signup"
 
     def send_ready(self, uid: str, head: str, base_url: str) -> bool:
@@ -303,7 +354,7 @@ class Accounts:
                        f"Dein Portrait «{head}» ist fertig. Hier kannst du es ansehen und anpassen:\n\n"
                        f"{base_url}/web/einfach.html?head={head}\n\n"
                        f"Bist du nicht mehr angemeldet? Dann gib dort deine E-Mail-Adresse ein. Du bekommst einen neuen Link.\n\n"
-                       f"Looking Portrait\n")
+                       f"Looking Portrait\n", button="Portrait ansehen")
         return True
 
     def send_invite(self, u: dict, link: str, by_name: str = "Ben"):
@@ -313,7 +364,7 @@ class Accounts:
                        f"ein Portrait, das der Maus mit den Augen folgt.\n\n"
                        f"Hier anmelden:\n\n{link}\n\n"
                        f"Der Link gilt {INVITE_DAYS} Tage und nur einmal. Später meldest du dich mit deiner E-Mail-Adresse an "
-                       f"und bekommst jedes Mal einen neuen Link.\n\nLooking Portrait\n")
+                       f"und bekommst jedes Mal einen neuen Link.\n\nLooking Portrait\n", button="Einladung annehmen")
 
     # ---- sessions: cookie lp_session=u-<id>.<gen>.<exp>.<sig>
     def session(self, uid: str, days: int) -> str:

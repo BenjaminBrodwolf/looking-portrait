@@ -162,7 +162,7 @@ def main():
     heads = anna.json("GET", "/api/heads/info")[1]
     check([h["name"] for h in heads] == ["anna-muller", "anna-muller-2"] and heads[0]["poster"], "beide Portraits sind da, mit Bild für die Übersicht")
     ready = [m for m in mails[n:] if m["Subject"] == "Dein Portrait ist fertig"]
-    check(len(ready) == 2 and ready[0]["To"] == "anna@example.ch" and "/web/einfach.html?head=anna-muller" in ready[0].get_content(),
+    check(len(ready) == 2 and ready[0]["To"] == "anna@example.ch" and "/web/einfach.html?head=anna-muller" in ready[0].get_body(("plain",)).get_content(),
           "E-Mail «Dein Portrait ist fertig» mit Link")
     check(ben.json("GET", "/api/heads")[1] == [], "Admin sieht die Portraits der Freundin nicht bei sich")
     code, _, h = anna.req("GET", "/?head=anna-muller")

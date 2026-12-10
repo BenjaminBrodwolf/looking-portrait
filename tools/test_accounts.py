@@ -111,7 +111,7 @@ def main():
     # invite (mail goes out) + link
     code, inv = ben.json("POST", "/api/accounts", {"email": "Anna@Example.ch", "name": "Anna", "gpu_limit_usd": 1})
     check(code == 200 and inv["sent"] and "/login/link?t=" in inv["link"], "Einladen: Link + E-Mail")
-    check(len(mails) == 1 and mails[0]["To"] == "anna@example.ch" and inv["link"] in mails[0].get_content(), "Einladungs-Mail mit Link")
+    check(len(mails) == 1 and mails[0]["To"] == "anna@example.ch" and inv["link"] in mails[0].get_body(("plain",)).get_content(), "Einladungs-Mail mit Link")
     code, dup = ben.json("POST", "/api/accounts", {"email": "anna@example.ch"})
     check(code == 400, "gleiche E-Mail zweimal: abgelehnt")
     code, bad = ben.json("POST", "/api/accounts", {"email": "kein-mail"})
@@ -189,7 +189,7 @@ def main():
     n = len(mails)
     code, page, _ = Client(base).req("POST", "/login/email", form={"email": "anna@example.ch"})
     check(code == 200 and len(mails) == n + 1, "Login-Link per E-Mail angefordert")
-    link = re.search(r"/login/link\?t=\S+", mails[-1].get_content())[0]
+    link = re.search(r"/login/link\?t=\S+", mails[-1].get_body(("plain",)).get_content())[0]
     c2 = Client(base)
     tok2 = urllib.parse.parse_qs(urllib.parse.urlparse(link).query)["t"][0]
     check(c2.req("POST", "/login/link", form={"t": tok2})[0] == 303, "Login mit dem E-Mail-Link")
