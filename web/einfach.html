@@ -1,0 +1,1011 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Looking Portrait</title>
+<!--
+  The light editor for customers: 4 steps (photo, wait, adjust, build in) and 3 questions.
+  It uses the same server (edit.py) and the same files as the full editor (editor.html):
+  one answer here sets several of the full editor's values in manifest.json "player".
+-->
+<style>
+:root{--bg:#f3f2ee;--panel:#fff;--ink:#1c1f1d;--muted:#646b67;--line:#dedcd5;--accent:#5b3fd1;--accent-ink:#fff;--ok:#1f7a4a;--stage:#e6e4de;--soft:#efeafc;
+  --warn-bg:#fff4d6;--warn-ink:#6b4b00;--err-bg:#fde8e4;--err-ink:#8a1f0f;--shadow:0 1px 2px rgba(0,0,0,.06),0 8px 24px -12px rgba(0,0,0,.18);color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#141615;--panel:#1d201e;--ink:#eceeeb;--muted:#9ba29e;--line:#2f3431;--accent:#9d86ff;--accent-ink:#140d33;--ok:#5fd39a;--stage:#0f1110;--soft:#262040;
+  --warn-bg:#3a2f12;--warn-ink:#ffdf8a;--err-bg:#40201a;--err-ink:#ffb4a6;color-scheme:dark}}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+button,input,select{font:inherit;color:inherit}
+a{color:var(--accent)}
+.hidden{display:none!important}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:12px 24px;background:var(--panel);border-bottom:1px solid var(--line)}
+header .brand{font-size:1.05rem;font-weight:700;color:inherit;text-decoration:none}
+header .grow{flex:1}
+header .links{display:flex;gap:16px;font-size:.92rem}
+header .links a{color:var(--muted)}
+.steps{display:flex;gap:4px;align-items:center;font-size:.92rem;color:var(--muted);list-style:none;margin:0;padding:0}
+.steps li{display:flex;align-items:center;gap:6px;padding:4px 12px 4px 4px;border-radius:99px}
+.steps li+li::before{content:"›";margin:0 6px 0 -6px;color:var(--muted)}
+.steps i{font-style:normal;display:grid;place-items:center;width:1.7em;height:1.7em;border-radius:50%;background:var(--line);color:var(--ink);font-weight:650;font-size:.85rem}
+.steps .on{background:var(--soft);color:var(--accent);font-weight:650}
+.steps .on i{background:var(--accent);color:var(--accent-ink)}
+.steps .done i{background:var(--ok);color:#fff}
+main{max-width:1180px;margin:0 auto;padding:28px 24px 60px}
+h1{font-size:1.7rem;margin:0 0 4px;letter-spacing:-.01em;line-height:1.2}
+h2{font-size:1.1rem;margin:0 0 6px}
+h3{font-size:1rem;margin:0 0 2px}
+.lead{color:var(--muted);margin:0 0 22px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);padding:22px}
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:.6rem 1.1rem;cursor:pointer;font-weight:600;text-decoration:none;color:inherit;display:inline-block}
+.btn:hover{border-color:var(--muted)}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:transparent}
+.btn.big{padding:.8rem 1.5rem;font-size:1.05rem}
+.btn.small{padding:.3rem .7rem;font-size:.88rem;font-weight:500}
+.btn:disabled{opacity:.5;cursor:default}
+.hint{color:var(--muted);font-size:.9rem}
+.msg{border-radius:12px;padding:12px 14px;margin:14px 0 0;font-size:.95rem}
+.msg.warn{background:var(--warn-bg);color:var(--warn-ink)}
+.msg.err{background:var(--err-bg);color:var(--err-ink)}
+.msg.good{background:var(--soft)}
+.msg ul{margin:.3rem 0 0;padding-left:1.2em}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.view{display:none}.view.on{display:block}
+.card,.stage{min-width:0}
+/* home */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:16px}
+.tile{background:var(--panel);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow);overflow:hidden;display:flex;flex-direction:column}
+.tile .pic{aspect-ratio:4/3;background:var(--stage) center/cover no-repeat;display:block;position:relative}
+.tile .pic.round{background-size:auto 100%}
+.tile .body{padding:12px 14px;display:flex;flex-direction:column;gap:8px;flex:1}
+.tile b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tile .new{flex:1;display:grid;place-items:center;text-align:center;padding:24px;min-height:220px;border:0;background:var(--soft);cursor:pointer;font-weight:650;color:var(--accent);font-size:1.05rem;width:100%}
+.tile .busy{position:absolute;inset:0;background:rgba(0,0,0,.45);color:#fff;display:grid;place-items:center;font-weight:650}
+/* photo */
+.two{display:grid;grid-template-columns:1.25fr 1fr;gap:20px}
+.drop{border:2px dashed var(--accent);background:var(--soft);border-radius:16px;padding:40px 20px;text-align:center;transition:outline .1s}
+.drop.over{outline:4px solid var(--accent)}
+.drop .ico{font-size:2.4rem;line-height:1}
+.drop p{margin:.4rem 0 1rem}
+.chosen{display:flex;gap:16px;align-items:center;background:var(--soft);border-radius:16px;padding:14px}
+.chosen img{width:150px;height:150px;object-fit:cover;border-radius:12px;background:var(--stage)}
+.tips{list-style:none;padding:0;margin:0;display:grid;gap:10px}
+.tips li{display:flex;gap:10px;align-items:flex-start}
+.tips li::before{content:"✓";color:var(--ok);font-weight:700}
+.pick{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:10px}
+.opt{border:2px solid var(--line);border-radius:14px;padding:14px;background:var(--panel);cursor:pointer;text-align:left;display:grid;gap:8px}
+.opt[aria-pressed=true]{border-color:var(--accent);background:var(--soft)}
+.opt small{color:var(--muted)}
+.shape{height:70px;border-radius:10px;background:linear-gradient(135deg,#b9a6e6,#8f78d6);position:relative;overflow:hidden}
+.shape::after{content:"";position:absolute;width:34px;height:42px;border-radius:50%;background:#f3d2c1;right:26%;top:14px}
+.shape.round{width:70px;border-radius:50%}.shape.round::after{right:18px}
+/* wait */
+.wait{max-width:620px;margin:20px auto;text-align:center}
+.wait .pic{width:100%;max-height:46vh;object-fit:contain;border-radius:14px;filter:saturate(.7)}
+.bar{height:10px;background:var(--line);border-radius:99px;overflow:hidden;margin:18px 0 8px}
+.bar i{display:block;height:100%;width:3%;background:var(--accent);border-radius:99px;transition:width .6s}
+.mail{background:var(--soft);border-radius:12px;padding:12px 16px;margin-top:18px}
+/* adjust */
+.edit{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:20px;align-items:start}
+.stage{background:var(--stage);border-radius:16px;padding:14px;position:relative;min-height:240px}
+.stage looking-portrait{width:100%;border-radius:10px;display:block;margin-inline:auto}
+.stage.round looking-portrait{max-width:440px}
+.cta{position:absolute;left:30px;bottom:30px;background:var(--accent);color:var(--accent-ink);border:0;border-radius:99px;padding:.7em 1.3em;font-weight:650;box-shadow:var(--shadow);cursor:pointer}
+.q{margin:0 0 20px}
+.q p{margin:0 0 8px;color:var(--muted);font-size:.88rem}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.seg button{border:0;background:var(--panel);padding:.65rem .4rem;cursor:pointer;font-weight:600;font-size:.95rem}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink)}
+.saved{color:var(--ok);font-size:.9rem;font-weight:600}
+.saved.busy{color:var(--muted)}.saved.bad{color:var(--err-ink)}
+.foot{display:flex;justify-content:space-between;align-items:center;margin-top:8px;gap:10px}
+.help{border-top:1px solid var(--line);margin-top:16px;padding-top:12px;font-size:.92rem}
+.help button{display:block;border:0;background:none;color:var(--accent);text-decoration:underline;cursor:pointer;padding:.2rem 0;text-align:left}
+/* region */
+.paint{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:20px;align-items:start}
+#maskView{width:100%;display:block;border-radius:10px;touch-action:none;cursor:crosshair;max-height:72vh;object-fit:contain}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:.85rem;color:var(--muted);margin-top:.6rem}
+.legend i{display:inline-block;width:.9em;height:.9em;border-radius:3px;vertical-align:-.1em;margin-right:.35em}
+input[type=range]{width:100%;accent-color:var(--accent)}
+/* done */
+.done{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.videoGrid{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start}
+.copy{display:flex;gap:8px;margin:10px 0}
+.copy input{flex:1;border:1px solid var(--line);border-radius:10px;padding:.55rem .7rem;background:var(--bg);min-width:0}
+pre{background:#1c1f1d;color:#e8e6ff;border-radius:12px;padding:14px;font-size:.8rem;white-space:pre-wrap;word-break:break-all;margin:10px 0}
+details.how{border:1px solid var(--line);border-radius:10px;padding:.5rem .8rem;margin-top:8px;font-size:.92rem}
+details.how summary{cursor:pointer;font-weight:600}
+details.how p{margin:.4rem 0 .2rem;color:var(--muted)}
+/* video extra */
+.extra{display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-top:20px}
+.clips{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:10px 0}
+.clip{border:2px solid var(--line);border-radius:14px;padding:6px;background:var(--panel);cursor:pointer;text-align:left;display:grid;gap:6px}
+.clip[aria-pressed=true]{border-color:var(--accent);background:var(--soft)}
+.clip video{width:100%;aspect-ratio:1;object-fit:cover;border-radius:9px;background:var(--stage);display:block}
+.clip span{font-weight:600;font-size:.92rem;padding:0 4px 2px;line-height:1.25;overflow-wrap:anywhere}
+.vids{display:grid;gap:16px}
+.vid video{width:100%;border-radius:12px;background:#000;display:block;max-height:60vh}
+dialog{border:1px solid var(--line);border-radius:16px;background:var(--panel);color:var(--ink);padding:22px;width:min(460px,calc(100vw - 32px))}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+dialog form{display:grid;gap:12px}
+dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radius:10px;background:var(--bg);width:100%}
+@media (max-width:900px){
+  .two,.edit,.paint,.done,.videoGrid{grid-template-columns:1fr}
+  header{padding:10px 14px}main{padding:18px 14px 50px}
+  .steps span{display:none}.steps .on span{display:inline}
+  h1{font-size:1.4rem}
+  .chosen{flex-direction:column;align-items:flex-start}
+}
+</style>
+</head>
+<body>
+<header>
+  <a class="brand" href="#">Looking Portrait</a>
+  <ol class="steps hidden" id="steps" aria-label="Schritte">
+    <li data-s="1"><i>1</i><span>Foto</span></li>
+    <li data-s="2"><i>2</i><span>Warten</span></li>
+    <li data-s="3"><i>3</i><span>Anpassen</span></li>
+    <li data-s="4"><i>4</i><span>Einbauen</span></li>
+  </ol>
+  <span class="grow"></span>
+  <nav class="links">
+    <a href="#" id="homeLink">Meine Portraits</a>
+    <a href="editor.html" id="proLink" class="hidden" title="Der grosse Editor mit allen Reglern">Alle Einstellungen</a>
+    <a href="/logout" id="logoutLink" class="hidden">Abmelden</a>
+  </nav>
+</header>
+
+<main>
+  <div class="msg warn hidden" id="viewingMsg"></div>
+
+  <!-- home -->
+  <section class="view" id="v-home">
+    <h1>Meine Portraits</h1>
+    <p class="lead">Klick auf ein Portrait, um es anzupassen oder einzubauen.</p>
+    <div class="grid" id="tiles"></div>
+  </section>
+
+  <!-- 1 photo -->
+  <section class="view" id="v-photo">
+    <h1>Lade ein Foto hoch</h1>
+    <p class="lead">Mehr brauchst du nicht. Den Rest machen wir.</p>
+    <div class="two">
+      <div class="card">
+        <div class="drop" id="drop">
+          <div class="ico" aria-hidden="true">🖼️</div>
+          <p><strong>Foto hierher ziehen</strong></p>
+          <div class="row" style="justify-content:center">
+            <label class="btn primary big">Foto wählen<input type="file" id="file" accept="image/jpeg,image/png,image/webp" hidden></label>
+            <button class="btn big" id="camBtn" type="button">📷 Kamera</button>
+          </div>
+          <p class="hint" style="margin:1rem 0 0">JPG, PNG oder WebP</p>
+        </div>
+        <div class="chosen hidden" id="chosen">
+          <img id="thumb" alt="Dein Foto">
+          <div>
+            <strong id="fileName"></strong>
+            <p class="hint" id="checkState" style="margin:.2rem 0 .6rem"></p>
+            <button class="btn small" id="otherPhoto" type="button">Anderes Foto</button>
+          </div>
+        </div>
+        <div id="checkOut"></div>
+        <h2 style="margin:22px 0 0">Was soll man sehen?</h2>
+        <div class="pick" role="group" aria-label="Ausschnitt">
+          <button class="opt" data-full="1" aria-pressed="true" type="button"><div class="shape"></div><strong>Das ganze Foto</strong><small>Mit Schultern und Hintergrund.</small></button>
+          <button class="opt" data-full="0" aria-pressed="false" type="button"><div class="shape round"></div><strong>Nur der Kopf</strong><small>Rund. Gut für Team-Seiten.</small></button>
+        </div>
+        <div class="row" style="margin-top:20px">
+          <button class="btn primary big" id="go" disabled>Portrait erstellen</button>
+          <span class="hint" id="goHint"></span>
+        </div>
+        <div class="msg err hidden" id="goErr"></div>
+      </div>
+      <div class="card">
+        <h2>So wird es am besten</h2>
+        <ul class="tips">
+          <li>Das Gesicht schaut nach vorne.</li>
+          <li>Das Gesicht ist hell und scharf.</li>
+          <li>Die Augen sind offen, der Mund ist zu.</li>
+          <li>Keine Hand und keine Haare vor dem Gesicht.</li>
+        </ul>
+        <p class="hint" style="margin-top:16px">Wir prüfen dein Foto gleich nach dem Auswählen. Wenn etwas nicht passt, sagen wir es dir sofort und nicht erst nach dem Warten.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2 wait -->
+  <section class="view" id="v-wait">
+    <div class="wait">
+      <h1 id="waitTitle">Dein Portrait wird gemacht</h1>
+      <p class="lead" id="waitLead"></p>
+      <img class="pic hidden" id="waitPic" alt="">
+      <div class="bar"><i id="waitBar"></i></div>
+      <div class="hint" id="waitState">Startet …</div>
+      <div class="mail" id="waitMail"></div>
+      <div class="msg err hidden" id="waitErr"></div>
+      <div class="row hidden" id="waitTools" style="justify-content:center;margin-top:14px">
+        <button class="btn primary" id="waitRetry">Anderes Foto nehmen</button>
+        <a class="btn" href="#">Zu meinen Portraits</a>
+      </div>
+      <p style="margin-top:18px"><button class="btn small" id="waitStop">Abbrechen</button></p>
+    </div>
+  </section>
+
+  <!-- 3 adjust -->
+  <section class="view" id="v-edit">
+    <h1>So sieht es aus</h1>
+    <p class="lead" id="editLead">Beweg die Maus. Das Gesicht schaut dir nach.</p>
+    <div class="edit">
+      <div class="stage" id="stage"></div>
+      <div class="card">
+        <div class="q"><h3>Wie soll es sich bewegen?</h3><p>Probier alle drei. Du siehst es sofort im Bild.</p>
+          <div class="seg" data-q="move" role="group" aria-label="Bewegung"><button data-v="calm">Ruhig</button><button data-v="natural">Natürlich</button><button data-v="lively">Lebhaft</button></div>
+          <p class="hidden" id="ownMove" style="margin-top:6px">Jetzt: eigene Werte aus «Alle Einstellungen». Ein Klick auf einen Knopf ersetzt sie.</p></div>
+        <div class="q" id="qSmile"><h3>Wann soll es lächeln?</h3><p>Zum Beispiel, wenn die Maus auf deinem Knopf «Jetzt kaufen» ist. Hier zum Testen: «Dein Knopf» im Bild.</p>
+          <div class="seg" data-q="smile" role="group" aria-label="Lächeln"><button data-v="never">Nie</button><button data-v="hover">Bei deinem Knopf</button><button data-v="near">Maus ist nah</button></div></div>
+        <div class="q"><h3>Soll es blinzeln?</h3><p>Mit Blinzeln wirkt das Gesicht echter.</p>
+          <div class="seg" data-q="blink" role="group" aria-label="Blinzeln"><button data-v="on">Ja</button><button data-v="off">Nein</button></div></div>
+        <div class="foot"><span class="saved" id="saved" role="status"></span><button class="btn primary" id="toDone">Weiter: Einbauen ›</button></div>
+        <div class="help">
+          <strong>Etwas sieht komisch aus?</strong>
+          <button id="helpRegion">Der Hintergrund wackelt mit</button>
+          <button id="helpEyes">Die Augen sehen seltsam aus</button>
+          <button id="helpPhoto">Anderes Foto nehmen</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- region -->
+  <section class="view" id="v-region">
+    <h1>Was soll still bleiben?</h1>
+    <p class="lead">Male über alles, was sich nicht bewegen soll. Zum Beispiel den Hintergrund neben dem Kopf.</p>
+    <div class="paint">
+      <div class="stage"><canvas id="maskView" width="10" height="10" aria-label="Bild zum Malen"></canvas>
+        <div class="legend"><span><i style="background:rgba(60,200,120,.6)"></i>darf sich bewegen</span><span><i style="background:rgba(0,0,0,.6)"></i>bleibt still</span></div></div>
+      <div class="card">
+        <div class="q"><h3>Pinsel</h3>
+          <div class="seg" role="group" aria-label="Pinsel"><button id="toolErase" aria-pressed="true">Bleibt still</button><button id="toolAdd" aria-pressed="false">Darf sich bewegen</button></div></div>
+        <div class="q"><h3>Grösse vom Pinsel</h3><input type="range" id="brush" min="20" max="300" value="110" aria-label="Grösse vom Pinsel"></div>
+        <div class="row"><button class="btn small" id="undo">↶ Zurück</button><button class="btn small" id="maskAuto" title="Löscht deine Auswahl. Dann entscheidet wieder die KI.">Wieder automatisch</button></div>
+        <p class="hint">Danach erstellen wir das Portrait neu. Das dauert wieder ein paar Minuten.</p>
+        <div class="row"><button class="btn primary" id="maskGo">Speichern und neu erstellen</button><button class="btn" id="maskCancel">Abbrechen</button></div>
+        <div class="msg err hidden" id="maskErr"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4 done -->
+  <section class="view" id="v-done">
+    <h1>Fertig. Wohin damit?</h1>
+    <p class="lead">Zwei Wege. Du kannst beide nutzen.</p>
+    <div class="card" id="shareOff" style="max-width:620px">
+      <h2>Zuerst: Link erstellen</h2>
+      <p class="hint">Der Link führt zu einer Seite mit deinem Portrait. Wer den Link hat, sieht sie ohne Passwort. Du kannst den Link später wieder ausschalten.</p>
+      <div class="row"><button class="btn primary big" id="shareMake">Link erstellen</button><a class="btn" id="zipOnly" download>Nur den ZIP laden</a></div>
+    </div>
+    <div class="done hidden" id="shareOn">
+      <div class="card">
+        <h2>🔗 Link zum Zeigen</h2>
+        <p class="hint">Wer den Link hat, sieht dein Portrait. Ohne Passwort.</p>
+        <div class="copy"><input readonly id="shareUrl" aria-label="Link"><button class="btn primary" id="copyUrl">Kopieren</button></div>
+        <div class="row"><a class="btn small" id="shareWa" target="_blank" rel="noopener">WhatsApp</a><a class="btn small" id="shareMail">E-Mail</a><a class="btn small" id="shareOpen" target="_blank" rel="noopener">Öffnen</a></div>
+        <p class="hint" style="margin-top:18px">Änderst du das Portrait später, zeigt der Link sofort die neue Fassung.</p>
+        <button class="btn small" id="shareStop">Link ausschalten</button>
+      </div>
+      <div class="card">
+        <h2>🌐 Auf deine Webseite</h2>
+        <p class="hint">Füge diese 2 Zeilen dort ein, wo das Portrait sein soll.</p>
+        <pre id="code"></pre>
+        <div class="row"><button class="btn primary" id="copyCode">Code kopieren</button><a class="btn" id="zipBtn" download title="Alle Dateien, wenn du sie auf deinem eigenen Server haben willst">ZIP laden</a></div>
+        <p class="hint" style="margin:16px 0 0">So geht es bei:</p>
+        <details class="how"><summary>WordPress</summary><p>Seite bearbeiten. Block hinzufügen: «Individuelles HTML». Code einfügen. Aktualisieren.</p></details>
+        <details class="how"><summary>Squarespace</summary><p>Seite bearbeiten. Block «Code» hinzufügen. Code einfügen. Das geht nicht im kleinsten Abo.</p></details>
+        <details class="how"><summary>Webflow</summary><p>Element «Code Embed» auf die Seite ziehen. Code einfügen.</p></details>
+        <details class="how"><summary>Wix</summary><p>Hinzufügen, «Einbetten», «HTML einbetten», «Code». Dort einfügen. Achtung: Wix zeigt den Code in einem eigenen Rahmen. Das Gesicht folgt der Maus dann nur, wenn sie über dem Bild ist.</p></details>
+        <details class="how"><summary>Eigenes HTML</summary><p>Füge den Code an der Stelle in deine Seite ein, an der das Portrait sein soll.</p></details>
+        <p class="hint"><a href="/anleitung" target="_blank" rel="noopener">Ausführliche Anleitung</a> (auch: Knopf, bei dem das Gesicht lächelt)</p>
+      </div>
+    </div>
+    <div class="msg err hidden" id="shareErr"></div>
+    <div class="card extra">
+      <div><h2>🎬 Extra: als Video</h2>
+        <p class="hint" style="margin:0">Dein Portrait spielt ein kurzes Video nach: es staunt, lacht oder zwinkert. Du bekommst eine Video-Datei zum Herunterladen, zum Beispiel für Instagram oder WhatsApp.</p></div>
+      <button class="btn" id="toVideo">Video machen ›</button>
+    </div>
+    <p style="margin-top:20px"><button class="btn" id="backEdit">‹ Zurück zum Anpassen</button></p>
+  </section>
+
+  <!-- extra: video from a reference clip -->
+  <section class="view" id="v-video">
+    <h1>Dein Portrait als Video</h1>
+    <p class="lead">Wähle eine Vorlage. Dein Portrait macht die Bewegungen aus der Vorlage nach.</p>
+    <div class="videoGrid">
+      <div class="card">
+        <h2>1. Vorlage wählen</h2>
+        <div class="clips" id="clips"></div>
+        <details class="how" id="ownBox"><summary>Eigenes Video nehmen</summary>
+          <p>Film ein Gesicht von vorne, 5 bis 10 Sekunden lang. Das Gesicht bewegt sich: es schaut herum, lacht oder spricht. Gutes Licht, ruhige Kamera.</p>
+          <div class="row" style="margin:.5rem 0">
+            <label class="btn small">Video hochladen<input type="file" id="vidFile" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm" hidden></label>
+            <label class="btn small" id="vidRecBtn">📱 Mit dem Handy aufnehmen<input type="file" id="vidRec" accept="video/*" capture="user" hidden></label>
+          </div>
+          <p id="vidUpState"></p>
+        </details>
+        <h2 style="margin-top:20px">2. Video erstellen</h2>
+        <div class="row"><button class="btn primary big" id="vidGo" disabled>Video erstellen</button><span class="hint" id="vidHint">Wähle zuerst eine Vorlage.</span></div>
+        <div id="vidBusy" class="hidden">
+          <div class="bar"><i id="vidBar"></i></div>
+          <div class="hint" id="vidState"></div>
+          <p class="hint">Du kannst die Seite schliessen. Das Video ist danach hier unter «Deine Videos».</p>
+          <button class="btn small" id="vidStop">Abbrechen</button>
+        </div>
+        <div class="msg err hidden" id="vidErr"></div>
+      </div>
+      <div class="card">
+        <h2>Deine Videos</h2>
+        <div class="vids" id="vids"><p class="hint">Noch kein Video.</p></div>
+      </div>
+    </div>
+    <p style="margin-top:20px"><button class="btn" id="backDone">‹ Zurück</button></p>
+  </section>
+</main>
+
+<dialog id="eyesDlg">
+  <form method="dialog">
+    <h2>Die Augen sehen seltsam aus</h2>
+    <div id="eyesNew">
+      <p class="hint">Oft schauen die Augen zu weit zur Seite. Dieser Knopf macht den Blick ruhiger. Du siehst es sofort im Bild.</p>
+      <div class="row"><button class="btn primary" type="button" id="eyesCalm">Augen ruhiger machen</button><button class="btn" type="button" id="eyesReset">Wieder wie vorher</button></div>
+      <p class="hint">Hilft das nicht? Dann passt oft das Foto nicht: Die Augen sollten offen und gut zu sehen sein, ohne Schatten und ohne Spiegelung in einer Brille.</p>
+    </div>
+    <div id="eyesOld" class="hidden">
+      <p class="hint">Dieses Portrait ist mit einer älteren Art gemacht. Mit der neuen Art sind die Augen ruhiger und schärfer. Dafür erstellen wir es einmal neu. Das dauert ein paar Minuten.</p>
+      <button class="btn primary" type="button" id="eyesRedo">Neu erstellen</button>
+    </div>
+    <p class="msg err hidden" id="eyesErr"></p>
+    <div class="row"><button class="btn" value="close">Schliessen</button></div>
+  </form>
+</dialog>
+
+<dialog id="askDlg">
+  <form method="dialog">
+    <h2 id="askTitle"></h2>
+    <p class="hint" id="askText" style="margin:0"></p>
+    <input type="text" id="askInput" class="hidden" maxlength="60" aria-labelledby="askTitle">
+    <p class="msg err hidden" id="askErr" style="margin:0"></p>
+    <div class="row"><button class="btn" value="cancel" formnovalidate>Abbrechen</button><button class="btn primary" id="askOk" value="ok"></button></div>
+  </form>
+</dialog>
+
+<script src="looking-portrait.js"></script>
+<script src="camera-photo.js"></script>
+<script>
+(() => {
+  const $ = (s) => document.querySelector(s);
+  const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const enc = encodeURIComponent;
+  const show = (el, on) => el.classList.toggle("hidden", !on);
+
+  // ---------- the 3 questions -> values of the full editor ----------
+  // One answer to «Wie soll es sich bewegen?» sets all of these player values.
+  const MOVE = {
+    calm:    { ease: 0.035, smooth: 0.75, range: 0.6,  reach: 0.7,  body: 0.4, gaze: 1.6, breathe: 0 },
+    natural: { ease: 0.05,  smooth: 0.6,  range: 0.85, reach: 0.6,  body: 0.8, gaze: 2,   breathe: 0.15 },
+    lively:  { ease: 0.1,   smooth: 0.4,  range: 1,    reach: 0.45, body: 1.2, gaze: 2.4, breathe: 0.3 },
+  };
+  const MOVE_MATCH = ["ease", "smooth", "range", "reach", "body", "breathe"]; // gaze is left out: «Augen ruhiger» changes it
+  const BLINK_ON = "3.5 8";
+  const CALM_EYES = { gaze: 1.4, "gaze-limit": 0.5 };
+
+  let me = {}, heads = [], jobs = [], allJobs = [], gpuOk = false;
+  let cur = null;      // the open head: { name, manifest, v }
+  let player = {};     // its player values (saved to manifest.player)
+  let el = null;       // the <looking-portrait> in the stage
+
+  async function api(url, opt) {
+    const r = await fetch(url, opt);
+    if (r.status === 401) { location.href = "/login"; throw new Error("login"); }
+    if (!r.ok) throw new Error((await r.text()) || "Das hat nicht geklappt.");
+    return r.headers.get("content-type")?.includes("json") ? r.json() : r.text();
+  }
+  const post = (url, data) => api(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(data || {}) });
+
+  // ---------- views and steps ----------
+  const STEP = { home: 0, photo: 1, wait: 2, edit: 3, region: 3, done: 4, video: 4 };
+  function view(name) {
+    document.querySelectorAll(".view").forEach((v) => v.classList.toggle("on", v.id === "v-" + name));
+    const s = STEP[name];
+    show($("#steps"), s > 0);
+    document.querySelectorAll("#steps li").forEach((li) => {
+      const n = +li.dataset.s;
+      li.className = n === s ? "on" : n < s ? "done" : "";
+      li.querySelector("i").textContent = n < s ? "✓" : n;
+      if (n === s) li.setAttribute("aria-current", "step"); else li.removeAttribute("aria-current");
+    });
+    if (!["edit", "region", "done", "video"].includes(name)) closeHead();
+    scrollTo(0, 0);
+  }
+  // the address says where you are, so «back» and a reload work: #neu, #warten=name, #p=name, #bereich=name, #fertig=name, #video=name
+  const go = (hash) => { if (location.hash === "#" + hash) route(); else location.hash = hash; };
+  async function route() {
+    const [k, v] = decodeURIComponent(location.hash.slice(1)).split("=");
+    clearTimeout(waitTimer); clearTimeout(vidTimer);
+    try {
+      if (k === "neu") return showPhoto();
+      if (k === "warten" && v) return showWait(v);
+      if (["p", "bereich", "fertig", "video"].includes(k) && v) {
+        await refresh();
+        if (jobFor(v)) return go("warten=" + v);
+        if (!heads.some((h) => h.name === v)) return go("");
+        if (!cur || cur.name !== v) await openHead(v);
+        return k === "p" ? view("edit") : k === "bereich" ? showRegion() : k === "video" ? showVideo() : showDone();
+      }
+      await showHome();
+    } catch (e) { if (e.message !== "login") console.error(e); }
+  }
+  addEventListener("hashchange", route);
+  $("#homeLink").onclick = (e) => { e.preventDefault(); go(""); };
+  document.querySelector(".brand").onclick = (e) => { e.preventDefault(); go(""); };
+
+  // ---------- data ----------
+  const jobFor = (name) => jobs.find((j) => j.head === name && (j.state === "queued" || j.state === "running"));
+  async function refresh() {
+    const [h, j] = await Promise.all([api("/api/heads/info"), api("/api/jobs")]);
+    heads = h.filter((x) => !x.preview); jobs = j.jobs.filter((x) => x.page === "editor"); allJobs = j.jobs; gpuOk = !!j.gpu?.available;
+  }
+
+  // ---------- home: «Meine Portraits» ----------
+  function tilePic(h, busy) {
+    const base = `/dist/${enc(h.name)}/`;
+    if (!h.sprite && !h.poster) return `<span class="pic"><span class="busy">${busy || ""}</span></span>`;
+    // a head without a wide photo: show the middle frame of its sprite
+    const st = h.poster ? `background-image:url('${base}${enc(h.poster)}')`
+      : `background-image:url('${base}${enc(h.sprite)}');background-size:${h.grid * 100}% ${h.grid * 100}%;background-position:50% 50%`;
+    return `<span class="pic" style="${st}">${busy ? `<span class="busy">${busy}</span>` : ""}</span>`;
+  }
+  async function showHome() {
+    await refresh();
+    const active = jobs.filter((j) => j.state === "queued" || j.state === "running");
+    if (!heads.length && !active.length) return go("neu");
+    const names = new Set(heads.map((h) => h.name));
+    const tiles = heads.map((h) => {
+      const j = jobFor(h.name);
+      return `<div class="tile"><a href="#${j ? "warten" : "p"}=${enc(h.name)}" aria-label="${esc(h.name)} öffnen">${tilePic(h, j ? "Wird neu erstellt …" : "")}</a>
+        <div class="body"><b title="${esc(h.name)}">${esc(h.name)}</b>
+          <div class="row"><a class="btn small" href="#p=${enc(h.name)}">Anpassen</a><a class="btn small" href="#fertig=${enc(h.name)}">Einbauen</a><a class="btn small" href="#video=${enc(h.name)}">Video</a>
+          <button class="btn small" data-rename="${esc(h.name)}">Name</button><button class="btn small" data-del="${esc(h.name)}">Löschen</button></div></div></div>`;
+    });
+    for (const j of active) if (!names.has(j.head))
+      tiles.unshift(`<div class="tile"><a href="#warten=${enc(j.head)}">${tilePic({}, "Wird gemacht …")}</a><div class="body"><b>${esc(j.head)}</b><a class="btn small" href="#warten=${enc(j.head)}" style="align-self:start">Ansehen</a></div></div>`);
+    tiles.push(`<div class="tile"><button class="new" id="newTile">＋ Neues Portrait</button></div>`);
+    $("#tiles").innerHTML = tiles.join("");
+    $("#newTile").onclick = () => go("neu");
+    view("home");
+    if (active.length) waitTimer = setTimeout(() => { if (!location.hash.slice(1)) showHome(); }, 5000);
+  }
+  // a small question in the page's own style (no browser pop-up)
+  function ask({ title, text, ok, value }) {
+    return new Promise((done) => {
+      const d = $("#askDlg"), inp = $("#askInput");
+      $("#askTitle").textContent = title; $("#askText").textContent = text; $("#askOk").textContent = ok;
+      show(inp, value !== undefined); inp.value = value || ""; show($("#askErr"), false);
+      d.onclose = () => done(d.returnValue === "ok" ? (value !== undefined ? inp.value.trim() : true) : null);
+      d.returnValue = ""; d.showModal();
+      if (value !== undefined) inp.select();
+    });
+  }
+  $("#tiles").addEventListener("click", async (e) => {
+    const del = e.target.closest("[data-del]")?.dataset.del, ren = e.target.closest("[data-rename]")?.dataset.rename;
+    try {
+      if (del && await ask({ title: `«${del}» löschen?`, text: "Das Portrait ist dann weg. Ein Link zu ihm geht nicht mehr.", ok: "Löschen" })) {
+        await api(`/api/heads/${enc(del)}`, { method: "DELETE" }); showHome();
+      }
+      if (ren) {
+        const to = await ask({ title: "Neuer Name", text: "Den Namen siehst nur du.", ok: "Speichern", value: ren });
+        if (to && to !== ren) { await post(`/api/heads/${enc(ren)}/rename`, { to }); showHome(); }
+      }
+    } catch (err) { if (err.message !== "login") await ask({ title: "Das hat nicht geklappt", text: err.message, ok: "OK" }); }
+  });
+
+  // ---------- step 1: photo ----------
+  let photo = null, full = true, checkOk = false, checking = 0;
+  function showPhoto() {
+    setPhoto(null);
+    view("photo");
+  }
+  function setPhoto(f) {
+    photo = f; checkOk = false;
+    show($("#drop"), !f); show($("#chosen"), !!f); show($("#goErr"), false);
+    $("#checkOut").innerHTML = ""; $("#go").disabled = true; $("#goHint").textContent = "";
+    if ($("#thumb").src.startsWith("blob:")) URL.revokeObjectURL($("#thumb").src);
+    if (!f) { $("#file").value = ""; return; }
+    if (!/^image\/(jpeg|png|webp)$/.test(f.type)) {
+      $("#fileName").textContent = f.name; $("#checkState").textContent = "";
+      $("#checkOut").innerHTML = `<div class="msg err">Das ist kein JPG, PNG oder WebP. Bitte ein anderes Foto nehmen.</div>`;
+      return;
+    }
+    $("#thumb").src = URL.createObjectURL(f);
+    $("#fileName").textContent = f.name;
+    checkPhoto(f);
+  }
+  async function checkPhoto(f) {
+    const id = ++checking;
+    $("#checkState").textContent = "Wir prüfen dein Foto …";
+    let c;
+    try { c = await api("/api/photo-check", { method: "POST", body: f }); }
+    catch (e) { if (e.message === "login") return; c = { checked: false, ok: true, problems: [], tips: [] }; }
+    if (id !== checking) return;
+    const list = (a) => `<ul>${a.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>`;
+    if (!c.ok) {
+      $("#checkState").textContent = "Dieses Foto geht nicht.";
+      $("#checkOut").innerHTML = `<div class="msg err"><strong>Bitte nimm ein anderes Foto.</strong>${list(c.problems)}</div>`;
+      return;
+    }
+    checkOk = true; $("#go").disabled = false;
+    $("#checkState").textContent = !c.checked ? "Foto gewählt." : c.tips.length ? "Das Foto geht. Es gibt aber einen Tipp." : "✓ Das Foto passt gut.";
+    $("#checkOut").innerHTML = c.tips.length ? `<div class="msg warn"><strong>Tipp für ein besseres Ergebnis</strong>${list(c.tips)}Du kannst trotzdem weitermachen.</div>` : "";
+    $("#goHint").textContent = "Dauert etwa " + (gpuOk ? "5" : full ? "20" : "10") + " Minuten.";
+  }
+  $("#file").onchange = () => { const f = $("#file").files[0]; if (f) setPhoto(f); };
+  $("#otherPhoto").onclick = () => setPhoto(null);
+  $("#camBtn").onclick = () => window.CameraPhoto?.open($("#file"), { name: "kamera" });
+  const drop = $("#drop");
+  for (const t of ["dragenter", "dragover"]) addEventListener(t, (e) => { if ($("#v-photo").classList.contains("on")) { e.preventDefault(); drop.classList.add("over"); } });
+  for (const t of ["dragleave", "drop"]) addEventListener(t, (e) => { if (t === "drop" || !e.relatedTarget) drop.classList.remove("over"); });
+  addEventListener("drop", (e) => {
+    if (!$("#v-photo").classList.contains("on")) return;
+    e.preventDefault();
+    const f = e.dataTransfer?.files?.[0]; if (f) setPhoto(f);
+  });
+  document.querySelectorAll(".opt").forEach((b) => (b.onclick = () => {
+    full = b.dataset.full === "1";
+    document.querySelectorAll(".opt").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    if (checkOk) $("#goHint").textContent = "Dauert etwa " + (gpuOk ? "5" : full ? "20" : "10") + " Minuten.";
+  }));
+  $("#go").onclick = async () => {
+    if (!photo || !checkOk) return;
+    $("#go").disabled = true; $("#goHint").textContent = "Lädt hoch …"; show($("#goErr"), false);
+    // the name comes from the file name; the server makes it free of clashes (anna, anna-2 …)
+    const name = photo.name.replace(/\.[^.]+$/, "").toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "portrait";
+    const q = new URLSearchParams({ name, auto: "1", full: full ? "1" : "0", device: "auto", alt: "" });
+    try {
+      const r = await api("/api/heads?" + q, { method: "POST", body: photo });
+      sessionStorage.setItem("lp-wait-pic", ""); waitPic = $("#thumb").src; // shown while waiting (this visit only)
+      go("warten=" + r.head);
+    } catch (e) {
+      if (e.message === "login") return;
+      $("#goErr").textContent = e.message; show($("#goErr"), true); $("#go").disabled = false; $("#goHint").textContent = "";
+    }
+  };
+
+  // ---------- step 2: wait ----------
+  let waitTimer = 0, waitPic = "", waitSeen = false;
+  async function showWait(name) {
+    view("wait");
+    waitSeen = false;
+    show($("#waitErr"), false); show($("#waitTools"), false); show($("#waitStop"), true);
+    $("#waitBar").style.width = "3%"; $("#waitState").textContent = "Startet …";
+    const known = heads.find((h) => h.name === name);
+    const pic = known?.poster ? `/dist/${enc(name)}/${enc(known.poster)}` : waitPic;
+    show($("#waitPic"), !!pic); if (pic) $("#waitPic").src = pic;
+    $("#waitTitle").textContent = known ? "Dein Portrait wird neu erstellt" : "Dein Portrait wird gemacht";
+    $("#waitMail").textContent = me.mail ? "✉️ Du kannst die Seite schliessen. Wir schreiben dir eine E-Mail, wenn es fertig ist."
+      : "Du kannst die Seite schliessen. Es geht von selbst weiter. Komm später wieder: das Portrait ist dann unter «Meine Portraits».";
+    pollWait(name);
+  }
+  async function pollWait(name) {
+    clearTimeout(waitTimer);
+    if (decodeURIComponent(location.hash) !== "#warten=" + name) return;
+    try { await refresh(); } catch (e) { if (e.message === "login") return; waitTimer = setTimeout(() => pollWait(name), 4000); return; }
+    const j = jobFor(name), last = jobs.filter((x) => x.head === name).pop();
+    if (j) {
+      waitSeen = true;
+      const pct = Math.round((j.progress || 0) * 100);
+      $("#waitBar").style.width = Math.max(3, pct) + "%";
+      $("#waitLead").textContent = j.device === "gpu" ? "Das dauert etwa 5 Minuten." : "Das dauert etwa 10 bis 25 Minuten.";
+      $("#waitState").textContent = j.state === "queued"
+        ? (j.ahead ? `Wartet in der Reihe: ${j.ahead} ${j.ahead === 1 ? "anderes Portrait ist" : "andere Portraits sind"} vor dir.` : "Startet gleich …")
+        : `${pct} % ${j.eta || ""}`.trim();
+      $("#waitStop").dataset.id = j.id;
+      waitTimer = setTimeout(() => pollWait(name), 2500);
+      return;
+    }
+    if (heads.some((h) => h.name === name) && (!last || last.state === "done")) { cur = null; return go("p=" + name); }
+    if (last && last.state !== "done") {
+      show($("#waitStop"), false); show($("#waitTools"), true); show($("#waitErr"), true);
+      $("#waitState").textContent = ""; $("#waitBar").style.width = "0";
+      $("#waitErr").textContent = last.state === "stopped" ? "Abgebrochen."
+        : "Das hat leider nicht geklappt. Oft liegt es am Foto: Das Gesicht muss gut zu sehen sein. Bitte versuch es mit einem anderen Foto.";
+      return;
+    }
+    if (!waitSeen && !pollWait.tries) pollWait.tries = 0;
+    if (++pollWait.tries > 6) { pollWait.tries = 0; return go(""); } // nothing known under this name
+    waitTimer = setTimeout(() => pollWait(name), 1500);
+  }
+  $("#waitStop").onclick = async () => {
+    if (!await ask({ title: "Abbrechen?", text: "Das Portrait wird dann nicht fertig gemacht.", ok: "Ja, abbrechen" })) return;
+    try { await post(`/api/jobs/${$("#waitStop").dataset.id}/stop`); } catch {}
+  };
+  $("#waitRetry").onclick = () => go("neu");
+
+  // ---------- step 3: adjust ----------
+  function closeHead() {
+    if (el) { el.remove(); el = null; }
+    $("#stage").innerHTML = "";
+    cur = null;
+  }
+  async function openHead(name) {
+    closeHead();
+    const v = Date.now();
+    const m = await api(`/dist/${enc(name)}/manifest.json?v=${v}`);
+    cur = { name, manifest: m, v };
+    const u = (f) => `/dist/${enc(name)}/${enc(f)}?v=${v}`, ex = m.extras || {};
+    el = document.createElement("looking-portrait");
+    const at = { src: u(m.sprite), grid: m.grid, "eye-x": m.eye[0], "eye-y": m.eye[1], alt: m.alt || "Portrait" };
+    if (m.poster) { at.poster = u(m.poster); at.ratio = m.ratio.join("/"); at.patch = m.patch.join(" "); }
+    if (ex.blink) { at.blink = u(ex.blink); at["blink-box"] = ex["blink-box"]; }
+    if (ex.smile) at.smile = u(ex.smile);
+    if (ex.flow) { at.flow = u(ex.flow); at["flow-max"] = ex["flow-max"]; }
+    if (ex["smile-flow"]) { at["smile-flow"] = u(ex["smile-flow"]); at["smile-flow-max"] = ex["smile-flow-max"]; }
+    if (ex.lids) at.lids = ex.lids;
+    if (m.body) { at["body-src"] = u(m.body.meta); at["body-patch"] = m.body.patch.join(" "); at["body-gaze"] = m.body.gaze ? 1 : 0; }
+    for (const [k, val] of Object.entries(at)) el.setAttribute(k, val);
+    $("#stage").classList.toggle("round", !m.poster);
+    $("#stage").append(el);
+    $("#stage").insertAdjacentHTML("beforeend", `<button class="cta" data-look-here>Dein Knopf</button>`);
+    show($("#qSmile"), !!ex.smile);
+
+    player = { ...(m.player || {}) };
+    const fresh = !m.player;   // never adjusted: start with «Natürlich» and save it, so the link shows the same
+    if (fresh) Object.assign(player, MOVE.natural, { "smile-on": "hover", "blink-every": BLINK_ON });
+    if (player.morph === undefined && ex.flow) player.morph = "flow";
+    applyPlayer(); showAnswers();
+    setSaved(fresh ? "" : "ok");
+    if (fresh) save();
+  }
+  function applyPlayer() {
+    if (!el) return;
+    for (const [k, v] of Object.entries(player)) if (el.getAttribute(k) !== String(v)) el.setAttribute(k, v);
+  }
+  const answers = () => ({
+    move: Object.keys(MOVE).find((k) => MOVE_MATCH.every((a) => Math.abs(Number(player[a] ?? NaN) - MOVE[k][a]) < 1e-6)) || "",
+    smile: ["never", "hover", "near"].includes(player["smile-on"]) ? player["smile-on"] : player["smile-on"] === undefined ? "hover" : "",
+    blink: /^0?(\s|$)/.test(String(player["blink-every"] ?? BLINK_ON).trim()) && !parseFloat(player["blink-every"]) ? "off" : "on",
+  });
+  function showAnswers() {
+    const a = answers();
+    document.querySelectorAll("#v-edit .seg").forEach((g) => g.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === a[g.dataset.q]))));
+    show($("#ownMove"), !a.move);
+  }
+  document.querySelectorAll("#v-edit .seg").forEach((g) => g.addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b || !cur) return;
+    const q = g.dataset.q, v = b.dataset.v;
+    if (q === "move") Object.assign(player, MOVE[v], calmEyes() ? CALM_EYES : {});
+    if (q === "smile") player["smile-on"] = v;
+    if (q === "blink") player["blink-every"] = v === "off" ? "0" : (parseFloat(cur.manifest.player?.["blink-every"]) ? cur.manifest.player["blink-every"] : BLINK_ON);
+    applyPlayer(); showAnswers(); save();
+    if (q === "blink" && v === "on") el.blinkNow?.();
+  }));
+
+  // saving: by itself, a moment after every change
+  let saveTimer = 0, saving = null;
+  function setSaved(state) {
+    const s = $("#saved");
+    s.className = "saved" + (state === "busy" ? " busy" : state === "bad" ? " bad" : "");
+    s.textContent = state === "ok" ? "✓ Gespeichert" : state === "busy" ? "Speichert …" : state === "bad" ? "Nicht gespeichert. Wir versuchen es nochmal." : "";
+  }
+  function save() {
+    clearTimeout(saveTimer); setSaved("busy");
+    saveTimer = setTimeout(saveNow, 500);
+  }
+  async function saveNow() {
+    clearTimeout(saveTimer); saveTimer = 0;
+    if (!cur) return;
+    const name = cur.name, body = { player: { ...player } };
+    saving = (async () => {
+      try { const m = await post(`/api/heads/${enc(name)}/manifest`, body); if (cur?.name === name) cur.manifest = m; setSaved("ok"); }
+      catch (e) { if (e.message !== "login") { setSaved("bad"); saveTimer = setTimeout(saveNow, 4000); } }
+    })();
+    return saving;
+  }
+  const flush = async () => { if (saveTimer) await saveNow(); else await saving; };
+  addEventListener("pagehide", () => {   // leaving with a change that is not sent yet: send it now
+    if (saveTimer && cur) fetch(`/api/heads/${enc(cur.name)}/manifest`, { method: "POST", keepalive: true, headers: { "content-type": "application/json" }, body: JSON.stringify({ player }) });
+  });
+  $("#toDone").onclick = async () => { await flush(); go("fertig=" + cur.name); };
+  $("#backEdit").onclick = () => go("p=" + cur.name);
+
+  // help: eyes
+  const calmEyes = () => Number(player["gaze-limit"]) === CALM_EYES["gaze-limit"];
+  $("#helpEyes").onclick = () => {
+    const browserGaze = !!cur.manifest.body?.gaze;
+    show($("#eyesNew"), browserGaze); show($("#eyesOld"), !browserGaze); show($("#eyesErr"), false);
+    $("#eyesDlg").showModal();
+  };
+  $("#eyesCalm").onclick = () => { Object.assign(player, CALM_EYES); applyPlayer(); save(); };
+  $("#eyesReset").onclick = () => { delete player["gaze-limit"]; el.removeAttribute("gaze-limit"); player.gaze = (MOVE[answers().move] || MOVE.natural).gaze; applyPlayer(); save(); };
+  async function rerender(next) {
+    await flush();
+    const name = cur.name;
+    if (next) await post(`/api/heads/${enc(name)}/manifest`, { player, next_render: { ...(cur.manifest.next_render || {}), ...next } });
+    await post(`/api/heads/${enc(name)}/render`, { preview: false, device: "auto" });
+    go("warten=" + name);
+  }
+  $("#eyesRedo").onclick = async () => {
+    try { await rerender({ eyes: "browser" }); $("#eyesDlg").close(); }
+    catch (e) { if (e.message !== "login") { $("#eyesErr").textContent = e.message; show($("#eyesErr"), true); } }
+  };
+  $("#helpPhoto").onclick = () => go("neu");
+  $("#helpRegion").onclick = () => go("bereich=" + cur.name);
+
+  // ---------- region: paint what must stay still ----------
+  const region = (() => {
+    const view_ = $("#maskView"), vctx = view_.getContext("2d");
+    let W = 0, H = 0, pic = null, mask = null, mctx = null, undo = [], tool = "erase", painting = false, last = null, hover = null, had = false;
+    const img = (src) => new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; });
+    const u = (f) => `/dist/${enc(cur.name)}/${enc(f)}?v=${cur.v}`;
+
+    // where the last render moved pixels (middle frame against the outer frames), grown a little and soft: the start
+    function moved(sprite, m) {
+      const n = m.grid, fw = sprite.naturalWidth / n, fh = sprite.naturalHeight / n, mid = (n - 1) / 2;
+      const s = Math.min(1, 480 / Math.max(fw, fh)), w = Math.round(fw * s), h = Math.round(fh * s);
+      const c = document.createElement("canvas"); c.width = w; c.height = h;
+      const x = c.getContext("2d", { willReadFrequently: true });
+      const read = (r, col) => { x.clearRect(0, 0, w, h); x.drawImage(sprite, col * fw, r * fh, fw, fh, 0, 0, w, h); return x.getImageData(0, 0, w, h).data; };
+      const base = read(mid, mid), acc = new Float32Array(w * h), e = n - 1;
+      for (const [r, col] of [[0, 0], [0, mid], [0, e], [mid, 0], [mid, e], [e, 0], [e, mid], [e, e]]) {
+        const d = read(r, col);
+        for (let i = 0, p = 0; i < acc.length; i++, p += 4) acc[i] = Math.max(acc[i], Math.abs(d[p] - base[p]) + Math.abs(d[p + 1] - base[p + 1]) + Math.abs(d[p + 2] - base[p + 2]));
+      }
+      const out = x.createImageData(w, h);
+      for (let i = 0, p = 0; i < acc.length; i++, p += 4) {
+        const px = i % w, py = (i / w) | 0, edge = px < 2 || py < 2 || px >= w - 2 || py >= h - 2;
+        out.data[p] = out.data[p + 1] = out.data[p + 2] = 255; out.data[p + 3] = edge ? 0 : Math.min(255, Math.max(0, (acc[i] - 15) * 4));
+      }
+      x.putImageData(out, 0, 0);
+      const [px, py, pw, ph] = m.poster ? m.patch : [0, 0, 1, 1];
+      mctx.clearRect(0, 0, W, H);
+      mctx.filter = `blur(${Math.round(Math.max(W, H) * 0.02)}px)`;
+      for (let i = 0; i < 4; i++) mctx.drawImage(c, px * W, py * H, pw * W, ph * H);
+      mctx.filter = "none";
+      const d = mctx.getImageData(0, 0, W, H);
+      for (let p = 3; p < d.data.length; p += 4) d.data[p] = Math.min(255, d.data[p] * 2.2);
+      mctx.putImageData(d, 0, 0);
+    }
+    async function load() {
+      const m = cur.manifest;
+      [W, H] = m.ratio;
+      mask = document.createElement("canvas"); mask.width = W; mask.height = H;
+      mctx = mask.getContext("2d", { willReadFrequently: true });
+      view_.width = W; view_.height = H; undo = []; pic = null;
+      const sprite = await img(u(m.sprite));
+      if (m.poster) pic = await img(u(m.poster));
+      else { const n = m.grid, fw = sprite.naturalWidth / n, fh = sprite.naturalHeight / n, mid = (n - 1) / 2; pic = document.createElement("canvas"); pic.width = W; pic.height = H; pic.getContext("2d").drawImage(sprite, mid * fw, mid * fh, fw, fh, 0, 0, W, H); }
+      had = false;
+      if (m.mask) {
+        try {  // own selection from before: grey PNG, white = may move
+          const mi = await img(u(m.mask));
+          mctx.drawImage(mi, 0, 0, W, H);
+          const d = mctx.getImageData(0, 0, W, H);
+          for (let p = 0; p < d.data.length; p += 4) { d.data[p + 3] = d.data[p]; d.data[p] = d.data[p + 1] = d.data[p + 2] = 255; }
+          mctx.putImageData(d, 0, 0); had = true;
+        } catch { /* file missing */ }
+      }
+      if (!had) moved(sprite, m);
+      show($("#maskAuto"), had);
+      setTool("erase"); draw();
+    }
+    const scale = () => W / view_.getBoundingClientRect().width;
+    function dab(x, y) {
+      const r = +$("#brush").value / 2 * scale();
+      const g = mctx.createRadialGradient(x, y, r * 0.35, x, y, r);
+      g.addColorStop(0, "rgba(255,255,255,1)"); g.addColorStop(1, "rgba(255,255,255,0)");
+      mctx.globalCompositeOperation = tool === "add" ? "source-over" : "destination-out";
+      mctx.fillStyle = g; mctx.beginPath(); mctx.arc(x, y, r, 0, Math.PI * 2); mctx.fill();
+      mctx.globalCompositeOperation = "source-over";
+    }
+    function stroke(a, b) {
+      const r = +$("#brush").value / 2 * scale(), steps = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / (r * 0.25)));
+      for (let i = 1; i <= steps; i++) dab(a.x + (b.x - a.x) * i / steps, a.y + (b.y - a.y) * i / steps);
+    }
+    const pos = (e) => { const r = view_.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H }; };
+    view_.addEventListener("pointerdown", (e) => {
+      if (!mctx) return;
+      view_.setPointerCapture(e.pointerId);
+      undo.push(mctx.getImageData(0, 0, W, H)); if (undo.length > 12) undo.shift();
+      painting = true; last = pos(e); dab(last.x, last.y); draw();
+    });
+    view_.addEventListener("pointermove", (e) => { hover = pos(e); if (painting) { stroke(last, hover); last = hover; } draw(); });
+    for (const t of ["pointerup", "pointercancel"]) view_.addEventListener(t, () => { painting = false; });
+    view_.addEventListener("pointerleave", () => { hover = null; draw(); });
+    let queued = false;
+    function draw() {
+      if (queued || !pic) return; queued = true;
+      requestAnimationFrame(() => {
+        queued = false;
+        vctx.drawImage(pic, 0, 0, W, H);
+        const veil = document.createElement("canvas"); veil.width = W; veil.height = H;
+        const v = veil.getContext("2d");
+        v.fillStyle = "rgba(0,0,0,.6)"; v.fillRect(0, 0, W, H); v.globalCompositeOperation = "destination-out"; v.drawImage(mask, 0, 0);
+        vctx.drawImage(veil, 0, 0);
+        v.globalCompositeOperation = "source-over"; v.clearRect(0, 0, W, H); v.drawImage(mask, 0, 0);
+        v.globalCompositeOperation = "source-in"; v.fillStyle = "rgba(60,200,120,.3)"; v.fillRect(0, 0, W, H);
+        vctx.drawImage(veil, 0, 0);
+        if (hover) {
+          const r = +$("#brush").value / 2 * scale(), lw = 2 * scale();
+          vctx.lineWidth = lw * 1.5; vctx.strokeStyle = "rgba(0,0,0,.6)"; vctx.beginPath(); vctx.arc(hover.x, hover.y, r, 0, Math.PI * 2); vctx.stroke();
+          vctx.lineWidth = lw; vctx.strokeStyle = tool === "add" ? "#7dffb0" : "#fff"; vctx.beginPath(); vctx.arc(hover.x, hover.y, r, 0, Math.PI * 2); vctx.stroke();
+        }
+      });
+    }
+    function setTool(t) { tool = t; $("#toolAdd").setAttribute("aria-pressed", String(t === "add")); $("#toolErase").setAttribute("aria-pressed", String(t === "erase")); }
+    $("#toolAdd").onclick = () => setTool("add");
+    $("#toolErase").onclick = () => setTool("erase");
+    $("#undo").onclick = () => { const d = undo.pop(); if (d) { mctx.putImageData(d, 0, 0); draw(); } };
+    $("#brush").oninput = draw;
+    const empty = () => { const d = mctx.getImageData(0, 0, W, H).data; for (let p = 3; p < d.length; p += 64) if (d[p] > 2) return false; return true; };
+    function png() {   // for the renderer: white = may move, black = stays still
+      const c = document.createElement("canvas"); c.width = W; c.height = H;
+      const x = c.getContext("2d"); x.fillStyle = "#000"; x.fillRect(0, 0, W, H); x.drawImage(mask, 0, 0);
+      return new Promise((ok) => c.toBlob(ok, "image/png"));
+    }
+    return { load, png, empty };
+  })();
+  async function showRegion() {
+    show($("#maskErr"), false);
+    view("region");
+    await region.load();
+  }
+  const maskFail = (e) => { if (e.message !== "login") { $("#maskErr").textContent = e.message; show($("#maskErr"), true); } };
+  $("#maskGo").onclick = async () => {
+    if (region.empty()) return maskFail(new Error("So bewegt sich gar nichts mehr. Lass mindestens das Gesicht grün."));
+    $("#maskGo").disabled = true;
+    try { await api(`/api/heads/${enc(cur.name)}/mask`, { method: "PUT", body: await region.png() }); await rerender(); }
+    catch (e) { maskFail(e); }
+    $("#maskGo").disabled = false;
+  };
+  $("#maskAuto").onclick = async () => {
+    try { await api(`/api/heads/${enc(cur.name)}/mask`, { method: "DELETE" }); await rerender(); } catch (e) { maskFail(e); }
+  };
+  $("#maskCancel").onclick = () => go("p=" + cur.name);
+
+  // ---------- step 4: link and code ----------
+  const shareApi = () => `/api/heads/${enc(cur.name)}/share`;
+  function showShare(d) {
+    show($("#shareOff"), !d.url); show($("#shareOn"), !!d.url);
+    $("#zipBtn").href = $("#zipOnly").href = `/api/heads/${enc(cur.name)}/zip`;
+    if (!d.url) return;
+    $("#shareUrl").value = d.url; $("#shareOpen").href = d.url; $("#code").textContent = d.code;
+    const text = "Schau mal, das Portrait schaut dich an: " + d.url;
+    $("#shareWa").href = "https://wa.me/?text=" + enc(text);
+    $("#shareMail").href = "mailto:?subject=" + enc("Ein Portrait, das dich anschaut") + "&body=" + enc(text);
+  }
+  async function showDone() {
+    view("done"); show($("#shareErr"), false);
+    try { showShare(await api(shareApi())); } catch (e) { shareFail(e); }
+  }
+  const shareFail = (e) => { if (e.message !== "login") { $("#shareErr").textContent = e.message; show($("#shareErr"), true); } };
+  $("#shareMake").onclick = async () => { try { showShare(await api(shareApi(), { method: "POST" })); } catch (e) { shareFail(e); } };
+  $("#shareStop").onclick = async () => {
+    if (!await ask({ title: "Link ausschalten?", text: "Wer den Link hat, sieht das Portrait dann nicht mehr. Auf Webseiten mit dem Code verschwindet es auch.", ok: "Ausschalten" })) return;
+    try { await api(shareApi(), { method: "DELETE" }); showShare({ url: null }); } catch (e) { shareFail(e); }
+  };
+  async function copy(text, btn, label) {
+    try { await navigator.clipboard.writeText(text); } catch { const t = document.createElement("textarea"); t.value = text; document.body.append(t); t.select(); document.execCommand("copy"); t.remove(); }
+    btn.textContent = "Kopiert ✓"; setTimeout(() => (btn.textContent = label), 1600);
+  }
+  $("#copyUrl").onclick = () => copy($("#shareUrl").value, $("#copyUrl"), "Kopieren");
+  $("#copyCode").onclick = () => copy($("#code").textContent, $("#copyCode"), "Code kopieren");
+
+  // ---------- extra: the portrait plays a reference video, result = a video file to download ----------
+  // Same server part as the full editor's page «Referenzvideo» (driver.html), with fixed good values.
+  let vidTimer = 0, vidPick = null, vidList = null;   // vidPick: { name, sample, seconds }
+  const slug = (t) => t.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  const photoName = () => (cur.manifest.settings?.photo || cur.name).split(/[\\/]/).pop().replace(/\.[^.]+$/, "");
+  const seriesName = (video) => slug(`${cur.name}-${video}`).slice(0, 60).replace(/-+$/, "");
+  const vidJob = () => allJobs.find((j) => j.page === "driver" && (j.state === "queued" || j.state === "running") && vidList?.mine.has(j.name.replace(/^Video /, "")));
+  $("#toVideo").onclick = () => go("video=" + cur.name);
+  $("#backDone").onclick = () => go("fertig=" + cur.name);
+  async function showVideo() {
+    view("video"); show($("#vidErr"), false);
+    vidPick = null;
+    await loadVideos();
+    pollVideo();
+  }
+  async function loadVideos() {
+    const d = await api("/api/driver");
+    const photo = photoName();
+    const series = d.series.filter((x) => x.video && x.video.settings?.photo === photo);
+    // names of the series this head can make: one per clip
+    const clips = [...d.samples.map((c) => ({ ...c, sample: true })), ...d.videos.map((c) => ({ ...c, label: c.name }))];
+    vidList = { clips, series, mine: new Set(clips.map((c) => seriesName(c.name))) };
+    $("#clips").innerHTML = clips.length ? clips.map((c, i) => `<button class="clip" type="button" data-i="${i}" aria-pressed="${vidPick?.name === c.name && !!vidPick?.sample === !!c.sample}">
+      <video src="${esc(c.url)}#t=0.5" muted loop playsinline preload="metadata"></video><span title="${esc(c.label)}">${esc(c.label)}</span></button>`).join("")
+      : `<p class="hint">Keine Vorlage da. Nimm ein eigenes Video.</p>`;
+    $("#vids").innerHTML = series.length ? series.map((x) => `<div class="vid"><video src="${esc(x.video.url)}" poster="${esc(x.video.poster)}" controls loop playsinline preload="none"></video>
+      <div class="row" style="margin-top:8px"><a class="btn primary small" href="${esc(x.video.url)}" download="${esc(x.name)}.${esc((x.video.file || "v.mp4").split(".").pop())}">Herunterladen</a>
+      <span class="hint">${esc(x.video.seconds)} s · ${esc(x.video.size_mb)} MB</span></div></div>`).join("") : `<p class="hint">Noch kein Video.</p>`;
+    showPick();
+  }
+  function showPick() {
+    const busy = !!vidJob();
+    $("#vidGo").disabled = !vidPick || busy;
+    $("#vidHint").textContent = busy ? "" : !vidPick ? "Wähle zuerst eine Vorlage."
+      : `Dauert etwa ${gpuOk ? "5 bis 8" : "15 bis 30"} Minuten.` + (vidPick.seconds > 10 ? " Wir nehmen die ersten 10 Sekunden." : "");
+  }
+  $("#clips").addEventListener("click", (e) => {
+    const b = e.target.closest(".clip"); if (!b) return;
+    const c = vidList.clips[+b.dataset.i];
+    vidPick = { name: c.name, sample: !!c.sample, seconds: c.seconds || 10 };
+    document.querySelectorAll(".clip").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    showPick();
+  });
+  // the small previews play while the mouse is on them
+  $("#clips").addEventListener("pointerover", (e) => e.target.closest(".clip")?.querySelector("video")?.play().catch(() => {}));
+  $("#clips").addEventListener("pointerout", (e) => { const c = e.target.closest(".clip"); if (c && !c.contains(e.relatedTarget)) c.querySelector("video")?.pause(); });
+  async function uploadVideo(f) {
+    if (!f) return;
+    const st = $("#vidUpState");
+    if (f.size > 800e6) { st.textContent = "Das Video ist zu gross (höchstens 800 MB). Bitte ein kürzeres nehmen."; return; }
+    const name = slug(f.name.replace(/\.[^.]+$/, "")).slice(0, 30) || "mein-video";
+    st.textContent = "Lädt hoch …";
+    try {
+      const v = await api("/api/driver/video?name=" + enc(name), { method: "POST", body: f });
+      st.textContent = "✓ Hochgeladen. Es ist oben bei den Vorlagen gewählt.";
+      vidPick = { name: v.name, sample: false, seconds: v.seconds || 10 };
+      await loadVideos();
+    } catch (e) { if (e.message !== "login") st.textContent = e.message; }
+    $("#vidFile").value = $("#vidRec").value = "";
+  }
+  $("#vidFile").onchange = () => uploadVideo($("#vidFile").files[0]);
+  $("#vidRec").onchange = () => uploadVideo($("#vidRec").files[0]);
+  show($("#vidRecBtn"), matchMedia("(pointer:coarse)").matches);   // recording through the file dialog only works on phones
+  $("#vidGo").onclick = async () => {
+    if (!vidPick) return;
+    show($("#vidErr"), false); $("#vidGo").disabled = true;
+    try {
+      await post("/api/driver/run", { mode: "video", series: seriesName(vidPick.name), photo: photoName(), video: vidPick.name, sample: vidPick.sample,
+        exp_mode: "full", seconds: Math.min(10, Math.max(1, vidPick.seconds || 10)), device: "auto" });
+      pollVideo();
+    } catch (e) { if (e.message !== "login") { $("#vidErr").textContent = e.message; show($("#vidErr"), true); showPick(); } }
+  };
+  async function pollVideo() {
+    clearTimeout(vidTimer);
+    if (!cur || decodeURIComponent(location.hash) !== "#video=" + cur.name) return;
+    try { await refresh(); } catch (e) { if (e.message === "login") return; }
+    const j = vidJob(), was = pollVideo.id;
+    show($("#vidBusy"), !!j);
+    if (j) {
+      pollVideo.id = j.id;
+      const pct = Math.round((j.progress || 0) * 100);
+      $("#vidBar").style.width = Math.max(3, pct) + "%";
+      $("#vidState").textContent = j.state === "queued" ? (j.ahead ? `Wartet in der Reihe: ${j.ahead} davor.` : "Startet gleich …") : `${pct} % ${j.eta || ""}`.trim();
+      $("#vidStop").dataset.id = j.id;
+      vidTimer = setTimeout(pollVideo, 2500);
+    } else if (was) {   // the job of this page ended: show the result, or say that it failed
+      pollVideo.id = null;
+      const end = allJobs.find((x) => x.id === was);
+      if (end && end.state === "error") { $("#vidErr").textContent = "Das Video hat leider nicht geklappt. Im Video muss ein Gesicht gut zu sehen sein. Bitte versuch eine andere Vorlage."; show($("#vidErr"), true); }
+      await loadVideos();
+    }
+    showPick();
+  }
+  $("#vidStop").onclick = async () => { try { await post(`/api/jobs/${$("#vidStop").dataset.id}/stop`); } catch {} pollVideo(); };
+
+  if (matchMedia("(pointer:coarse)").matches) $("#editLead").textContent = "Zieh den Finger über die Seite. Das Gesicht schaut ihm nach.";
+
+  // ---------- start ----------
+  (async () => {
+    try { me = await api("/api/me"); } catch { return; }
+    show($("#proLink"), !!me.pro); show($("#logoutLink"), !!me.auth);
+    if (me.viewing) { $("#viewingMsg").textContent = `Du siehst die Portraits von ${me.viewing.name || me.viewing.email}.`; show($("#viewingMsg"), true); }
+    const head = new URLSearchParams(location.search).get("head");   // link from the «fertig» e-mail
+    if (head && !location.hash) { history.replaceState(null, "", location.pathname + "#p=" + enc(head)); }
+    route();
+  })();
+})();
+</script>
+</body>
+</html>

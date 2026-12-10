@@ -154,6 +154,8 @@ class Accounts:
                 u["gpu"] = bool(data["gpu"])
             if "gpu_limit_usd" in data:
                 u["gpu_limit_usd"] = self._limit(data["gpu_limit_usd"])
+            if "pro" in data:  # «Profi-Modus»: may open the full editor, not only the light one
+                u["pro"] = bool(data["pro"])
             if data.get("plan") and re.match(r"^[a-z0-9_-]{1,30}$", str(data["plan"])):
                 u["plan"] = data["plan"]
             if data.get("logout"):
@@ -228,6 +230,19 @@ class Accounts:
                        f"Hier ist dein Link zum Anmelden beim Portrait-Editor:\n\n{base_url}/login/link?t={tok}\n\n"
                        f"Der Link gilt {LINK_MIN} Minuten und nur einmal.\n"
                        f"Hast du das nicht angefordert? Dann kannst du diese E-Mail einfach löschen.\n\n"
+                       f"Looking Portrait\n")
+        return True
+
+    def send_ready(self, uid: str, head: str, base_url: str) -> bool:
+        """«Dein Portrait ist fertig»: to the account that started the render. False = nothing sent."""
+        u = self.user(uid)
+        if not u or not u["active"] or not u["email"] or not self.mail.on or not base_url:
+            return False
+        self.mail.send(u["email"], "Dein Portrait ist fertig",
+                       f"Hallo{(' ' + u['name']) if u['name'] else ''}\n\n"
+                       f"Dein Portrait «{head}» ist fertig. Hier kannst du es ansehen und anpassen:\n\n"
+                       f"{base_url}/web/einfach.html?head={head}\n\n"
+                       f"Bist du nicht mehr angemeldet? Dann gib dort deine E-Mail-Adresse ein. Du bekommst einen neuen Link.\n\n"
                        f"Looking Portrait\n")
         return True
 
