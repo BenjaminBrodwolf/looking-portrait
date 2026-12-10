@@ -256,6 +256,7 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
       <img class="pic hidden" id="waitPic" alt="">
       <div class="bar"><i id="waitBar"></i></div>
       <div class="hint" id="waitState">Startet …</div>
+      <p style="margin:10px 0 0"><button class="btn small" id="waitStop">Portrait-Erstellung abbrechen</button></p>
       <div class="mail" id="waitMail"></div>
       <div class="msg err hidden" id="waitErr"></div>
       <div class="row hidden" id="waitTools" style="justify-content:center;margin-top:14px">
@@ -264,7 +265,6 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
       </div>
       <div class="msg good hidden" id="waitReady">✓ Dein Portrait ist fertig. <button class="btn primary small" id="waitShow" style="margin-left:8px">Ansehen</button></div>
       <div id="waitGame"></div>
-      <p style="margin-top:18px"><button class="btn small" id="waitStop">Abbrechen</button></p>
     </div>
   </section>
 
@@ -412,7 +412,7 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
           <div class="bar"><i id="vidBar"></i></div>
           <div class="hint" id="vidState"></div>
           <p class="hint">Du kannst die Seite schliessen. Das Video ist danach hier unter «Deine Videos».</p>
-          <button class="btn small" id="vidStop">Abbrechen</button>
+          <button class="btn small" id="vidStop">Video-Erstellung abbrechen</button>
         </div>
         <div class="msg err hidden" id="vidErr"></div>
       </div>
@@ -768,7 +768,7 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
     waitTimer = setTimeout(() => pollWait(name), 1500);
   }
   $("#waitStop").onclick = async () => {
-    if (!await ask({ title: "Abbrechen?", text: "Das Portrait wird dann nicht fertig gemacht.", ok: "Ja, abbrechen" })) return;
+    if (!await ask({ title: "Portrait-Erstellung abbrechen?", text: "Das Portrait wird dann nicht fertig gemacht.", ok: "Ja, abbrechen" })) return;
     try { await post(`/api/jobs/${$("#waitStop").dataset.id}/stop`); } catch {}
   };
   $("#waitRetry").onclick = () => go("neu");

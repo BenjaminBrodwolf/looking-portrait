@@ -3,7 +3,8 @@
  * All use the old-master portraits (public domain, the same as in the web site's gallery; pictures in web/spiel/).
  *   «Paare finden»       12 cards, 6 portraits. The backs of the cards have eyes that follow the pointer.
  *   «Wer guckt?»         9 paintings. One at a time gets big googly eyes for a moment: catch it. 30 seconds.
- *   «Schnurrbart kleben» a moustache flies over the painting: click to stick it under the nose. 5 paintings.
+ *   «Verkleiden»         a moustache, glasses or a red nose slides left and right above the painting. A click drops it:
+ *                        it always lands at the right height, only the moment counts. 5 paintings.
  *
  *   LPWaitGame.mount(element)   builds the game into the element (again = a new round)
  *   LPWaitGame.active()         true while somebody is playing (a move in the last 25 s, round not finished)
@@ -65,8 +66,13 @@
 .lpm-pic{position:relative;width:min(300px,78vw);aspect-ratio:1;margin:12px auto 10px;padding:14px;background:#b8863b;border:0;border-radius:8px;box-shadow:inset 0 0 0 2px #17131c,inset 0 0 0 7px #e3bd6c,0 10px 24px -12px rgba(0,0,0,.5);cursor:crosshair;display:block;box-sizing:border-box;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 .lpm-pic:focus-visible{outline:3px solid #2f3dff;outline-offset:3px}
 .lpm-area{position:absolute;inset:14px;overflow:hidden;border-radius:3px}
-.lpm-stache{position:absolute;left:0;top:0;width:34%;margin:-6.8% 0 0 -17%;pointer-events:none;filter:drop-shadow(0 2px 2px rgba(0,0,0,.45));will-change:transform}
-.lpm-stache.stuck{transition:transform .12s cubic-bezier(.3,1.9,.5,1)}
+.lpm-prop{position:absolute;left:0;top:0;width:34%;pointer-events:none;filter:drop-shadow(0 2px 3px rgba(0,0,0,.55));will-change:transform}
+.lpm-prop svg{display:block;width:100%;transform:translate(-50%,-50%)}
+.lpm-prop.fall{transition:transform .38s cubic-bezier(.5,0,.9,.6)}
+.lpm-prop.stuck svg{animation:lpm-land .3s}
+.lpm-line{position:absolute;top:0;bottom:0;width:0;border-left:2px dashed rgba(255,255,255,.55);pointer-events:none}
+.lpm-go{font:inherit;font-weight:700;border:2px solid #17131c;background:#ff4f2e;color:#fff;border-radius:999px;padding:.45em 1.5em;cursor:pointer}
+@keyframes lpm-land{40%{transform:translate(-50%,-50%) scale(1.25,.8)}}
 .lpm-dots{display:flex;gap:6px;justify-content:center;margin-top:6px}
 .lpm-dots i{width:9px;height:9px;border-radius:50%;background:rgba(120,120,120,.35)}
 .lpm-dots i.done{background:#17131c}
@@ -74,7 +80,7 @@
 @media (prefers-reduced-motion:reduce){.lpg-card{transition:none}.lpg-card.won{animation:none}}
 `;
   let lastMove = 0, done = true, styled = false, stop = null;
-  const GAMES = [["paare", "Paare finden"], ["guckt", "Wer guckt?"], ["bart", "Schnurrbart kleben"]];
+  const GAMES = [["paare", "Paare finden"], ["guckt", "Wer guckt?"], ["bart", "Verkleiden"]];
   const again = (row, fn) => { const b = document.createElement("button"); b.type = "button"; b.textContent = "Nochmal"; b.onclick = fn; row.append(b); };
 
   // the frame around every game: tabs to pick one. The choice is kept for the next visit.
@@ -148,51 +154,71 @@
     stop = () => { running = false; clearTimeout(timer); cancelAnimationFrame(frame); };
   }
 
-  // ---------- game 3: «Schnurrbart kleben» ----------
-  const STACHE = `<svg viewBox="0 0 100 40" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M50 13c-5-9-19-11-27-4-6 6-14 8-21 2 1 15 16 23 31 17 8-3 13-8 17-14 4 6 9 11 17 14 15 6 30-2 31-17-7 6-15 4-21-2-8-7-22-5-27 4z" fill="#17131c"/></svg>`;
+  // ---------- game 3: «Verkleiden» ----------
+  // The thing slides left and right above the head, at a steady speed. A click drops it straight down;
+  // it stops at the right height by itself. So every round can be won: only the moment counts.
+  const OUT = `stroke="#fff6dc" stroke-width="2.5" stroke-linejoin="round" paint-order="stroke"`;
+  const PROPS = {
+    bart: { name: "Schnurrbart", where: "unter die Nase", w: 0.3,
+      svg: `<svg viewBox="-4 -4 108 48" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M50 13c-5-9-19-11-27-4-6 6-14 8-21 2 1 15 16 23 31 17 8-3 13-8 17-14 4 6 9 11 17 14 15 6 30-2 31-17-7 6-15 4-21-2-8-7-22-5-27 4z" fill="#2a1a12" ${OUT}/></svg>`,
+      at: (f) => [f[4], f[5] - 0.04] },
+    brille: { name: "Brille", where: "auf die Augen", w: 0.42,
+      svg: `<svg viewBox="-4 -4 108 44" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><g fill="rgba(160,220,255,.35)" stroke="#fff6dc" stroke-width="9"><circle cx="24" cy="18" r="17"/><circle cx="76" cy="18" r="17"/></g><g fill="none" stroke="#17131c" stroke-width="5"><circle cx="24" cy="18" r="17"/><circle cx="76" cy="18" r="17"/><path d="M41 16q9-7 18 0"/></g></svg>`,
+      at: (f) => [(f[0] + f[2]) / 2, (f[1] + f[3]) / 2] },
+    nase: { name: "rote Nase", where: "auf die Nase", w: 0.15,
+      svg: `<svg viewBox="-4 -4 48 48" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><circle cx="20" cy="20" r="19" fill="#e8281e" ${OUT}/><ellipse cx="13" cy="12" rx="6" ry="4" fill="#fff" opacity=".65"/></svg>`,
+      at: (f) => [((f[0] + f[2]) / 2 + f[4]) / 2, (f[1] + f[3]) / 4 + f[5] / 2 + 0.03] },
+  };
   function bart(root) {
-    const list = shuffle(ART).slice(0, 5);
-    root.innerHTML = `<h2>Schnurrbart kleben</h2><p class="lpg-say">Der Schnurrbart fliegt. Klick, wenn er unter der Nase ist.</p>
-      <button type="button" class="lpm-pic" aria-label="Schnurrbart kleben"><span class="lpm-area"><img alt="" draggable="false"><span class="lpm-stache">${STACHE}</span></span></button>
+    const list = shuffle(ART).slice(0, 5), kinds = ["bart", ...shuffle(["brille", "nase", "bart", "brille"])];
+    root.innerHTML = `<h2>Verkleide die alten Meister</h2><p class="lpg-say"></p>
+      <button type="button" class="lpm-pic" aria-label="Fallen lassen"><span class="lpm-area"><img alt="" draggable="false"><span class="lpm-line"></span><span class="lpm-prop"></span></span></button>
       <div class="lpm-dots">${list.map(() => "<i></i>").join("")}</div>
-      <div class="lpg-row"><span class="lpg-count">0 Punkte</span></div>`;
-    const say = root.querySelector(".lpg-say"), count = root.querySelector(".lpg-count"), row = root.querySelector(".lpg-row");
-    const pic = root.querySelector(".lpm-pic"), area = root.querySelector(".lpm-area"), img = root.querySelector("img"), st = root.querySelector(".lpm-stache"), dots = [...root.querySelectorAll(".lpm-dots i")];
-    let n = 0, total = 0, x = 0.5, y = 0.5, t0 = performance.now(), frame = 0, flying = false, ph = 0, wait = 0;
-    const place = (extra) => { const w = area.clientWidth; st.style.transform = `translate(${x * w}px,${y * w}px)${extra || ""}`; };
-    const fly = (now) => {
-      if (!flying) return;
-      const t = (now - t0) / 1000, sp = 1 + n * 0.22;   // every painting a bit faster
-      x = 0.5 + 0.4 * Math.sin(t * 1.9 * sp + ph); y = 0.5 + 0.36 * Math.sin(t * 1.3 * sp + ph * 2.3);
-      place(` rotate(${Math.sin(t * 3) * 8}deg)`);
-      frame = requestAnimationFrame(fly);
+      <div class="lpg-row"><span class="lpg-count">0 Punkte</span><button type="button" class="lpm-go">Fallen lassen!</button></div>`;
+    const say = root.querySelector(".lpg-say"), count = root.querySelector(".lpg-count"), row = root.querySelector(".lpg-row"), goBtn = root.querySelector(".lpm-go");
+    const pic = root.querySelector(".lpm-pic"), area = root.querySelector(".lpm-area"), img = root.querySelector("img"), el = root.querySelector(".lpm-prop"), line = root.querySelector(".lpm-line"), dots = [...root.querySelectorAll(".lpm-dots i")];
+    const TOP = 0.1;
+    let n = 0, total = 0, x = 0.5, t0 = 0, frame = 0, sliding = false, wait = 0, prop = null, goal = [0.5, 0.5];
+    const place = (y) => { const w = area.clientWidth; el.style.transform = `translate(${x * w}px,${y * w}px)`; line.style.left = x * 100 + "%"; };
+    const slide = (now) => {
+      if (!sliding) return;
+      const period = 3.2 - n * 0.3, u = ((now - t0) / 1000 / period) % 1;   // once across and back; every painting a bit faster
+      x = 0.12 + 0.76 * (u < 0.5 ? u * 2 : 2 - u * 2);
+      place(TOP);
+      frame = requestAnimationFrame(slide);
     };
     const show = () => {
+      prop = PROPS[kinds[n]]; goal = prop.at(list[n][3]);
       img.src = `spiel/${list[n][0]}.webp`;
-      st.classList.remove("stuck"); ph = Math.random() * 6; t0 = performance.now(); flying = true;
-      say.textContent = n ? `Jetzt: ${list[n][1]}.` : "Der Schnurrbart fliegt. Klick, wenn er unter der Nase ist.";
-      frame = requestAnimationFrame(fly);
+      el.className = "lpm-prop"; el.style.width = prop.w * 100 + "%"; el.innerHTML = prop.svg;
+      line.style.display = "";
+      t0 = performance.now() - Math.random() * 3000; sliding = true;
+      say.textContent = `${list[n][1]} bekommt: ${prop.name}. Klick, wenn es genau ${prop.where} fällt.`;
+      frame = requestAnimationFrame(slide);
     };
-    pic.onclick = () => {
-      if (!flying) return;
-      flying = false; done = false; lastMove = Date.now(); cancelAnimationFrame(frame);
-      const f = list[n][3], tx = f[4], ty = f[5] - 0.035, eyeY = (f[1] + f[3]) / 2;
-      const d = Math.hypot(x - tx, y - ty), pts = Math.max(0, Math.round(100 - d * 420));
+    const drop = () => {
+      if (!sliding) return;
+      sliding = false; done = false; lastMove = Date.now(); cancelAnimationFrame(frame);
+      line.style.display = "none";
+      el.classList.add("fall"); place(goal[1]);
+      const off = x - goal[0], d = Math.abs(off), pts = d < 0.025 ? 100 : Math.max(0, Math.round(100 - (d - 0.025) * 450));
       total += pts; count.textContent = `${total} Punkte`;
-      st.classList.add("stuck"); place(" scale(1.12)");
       dots[n].classList.add("done");
-      const who = list[n][1];
-      say.textContent = `+${pts}. ` + (pts >= 90 ? "Sitzt perfekt. Marcel Duchamp wäre stolz." : pts >= 70 ? `Steht ${who} ausgezeichnet.` : y < eyeY - 0.12 ? "Das ist jetzt eine Frisur." : y < ty - 0.07 ? "Das ist eher eine Augenbraue."
-        : y > ty + 0.2 ? "Als Fliege am Kragen auch hübsch." : y > ty + 0.07 ? "Ein Kinnbart. Auch eine Idee." : Math.abs(x - tx) > 0.18 ? "Das ist ein Ohrring aus Haaren." : "Knapp daneben. Kunst ist frei.");
-      n++;
       wait = setTimeout(() => {
-        if (n < list.length) return show();
-        done = true;
-        say.textContent = `Fertig: ${total} von 500 Punkten.` + (total >= 400 ? " Du bist der Barbier der alten Meister." : total >= 250 ? " Ein solider Barbier." : " Das Museum hat Fragen.");
-        again(row, () => mount(root.closest(".lpg").parentNode, "bart"));
-      }, 1700);
+        el.classList.add("stuck");
+        say.textContent = `+${pts}. ` + (pts === 100 ? "Sitzt perfekt. Marcel Duchamp wäre stolz." : pts >= 75 ? "Das sieht ausgezeichnet aus." : pts >= 45 ? "Ein bisschen schief. Das ist jetzt Mode."
+          : pts > 0 ? "Das hängt jetzt am Ohr." : off < 0 ? "Das klebt jetzt an der Wand links." : "Das klebt jetzt an der Wand rechts.");
+        n++;
+        wait = setTimeout(() => {
+          if (n < list.length) return show();
+          done = true; goBtn.remove();
+          say.textContent = `Fertig: ${total} von 500 Punkten.` + (total >= 400 ? " Du bist der Kostümbildner der alten Meister." : total >= 250 ? " Ein solider Kostümbildner." : " Das Museum hat Fragen.");
+          again(row, () => mount(root.closest(".lpg").parentNode, "bart"));
+        }, 1600);
+      }, 400);
     };
-    stop = () => { flying = false; cancelAnimationFrame(frame); clearTimeout(wait); };
+    pic.onclick = drop; goBtn.onclick = drop;
+    stop = () => { sliding = false; cancelAnimationFrame(frame); clearTimeout(wait); };
     show();
   }
 
