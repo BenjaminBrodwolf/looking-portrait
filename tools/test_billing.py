@@ -125,8 +125,8 @@ def main():
     code, _, h = lea.req("GET", "/")
     check(code == 303 and h["Location"] == "/web/einfach.html", "Test-Konto landet im leichten Editor")
     me = lea.json("GET", "/api/me")[1]
-    check(me["billing"]["trial"] and me["billing"]["price"] == "12" and me["billing"]["pay"] is False and not me["pro"],
-          "/api/me: Test-Konto, Preis 12, Bezahlen noch nicht eingerichtet")
+    check(me["billing"]["trial"] and me["billing"]["price"] == "7" and me["billing"]["pay"] is False and not me["pro"],
+          "/api/me: Test-Konto, Preis 7, Bezahlen noch nicht eingerichtet")
     anon.req("POST", "/login/email", form={"email": "lea@example.ch", "from": "start"})
     check(len(mails) == 2 and "Login" in mails[-1]["Subject"], "Bekannte E-Mail auf /start: normaler Login-Link")
     check(len(edit.ACCOUNTS.db["users"]) == 1, "Kein zweites Konto für die gleiche E-Mail")
@@ -172,8 +172,8 @@ def main():
     check(lea.json("GET", "/api/me")[1]["billing"]["pay"] is True, "Mit Schlüsseln: Bezahlen ist an")
     code, r = lea.json("POST", "/api/heads/lea/buy")
     g = pay.gateways[101]
-    check(code == 200 and r["link"] == g["link"] and g["amount"] == 1200 and g["body"]["currency"] == "CHF"
-          and g["body"]["fields"]["email"]["value"] == "lea@example.ch", "Kaufen: Bezahl-Seite für CHF 12.00 mit der E-Mail")
+    check(code == 200 and r["link"] == g["link"] and g["amount"] == 700 and g["body"]["currency"] == "CHF"
+          and g["body"]["fields"]["email"]["value"] == "lea@example.ch", "Kaufen: Bezahl-Seite für CHF 7.00 mit der E-Mail")
     oid = g["referenceId"]
     back = urllib.parse.urlparse(g["body"]["successRedirectUrl"])
     check(back.path == "/pay/back" and f"o={oid}" in back.query, "Rückweg führt zu /pay/back")
@@ -182,7 +182,7 @@ def main():
     code, _, h = lea.req("GET", f"/pay/back?o={oid}")
     check("pay=wait" in h["Location"] and lea.json("GET", "/api/heads/lea/share")[1]["paid"] is False,
           "Rückweg ohne Zahlung schaltet nichts frei")
-    check(anon.req("POST", "/pay/hook", body={"transaction": {"status": "confirmed", "referenceId": oid, "amount": 1200}}, origin=False)[0] == 200
+    check(anon.req("POST", "/pay/hook", body={"transaction": {"status": "confirmed", "referenceId": oid, "amount": 700}}, origin=False)[0] == 200
           and lea.json("GET", "/api/heads/lea/share")[1]["paid"] is False, "Gefälschter Webhook schaltet nichts frei")
     check(anon.req("GET", "/pay/back?o=lp-0000000000000000")[0] == 404, "Unbekannte Bestellung: 404")
     pay.pay(oid)
@@ -223,7 +223,7 @@ def main():
     lea.json("POST", "/api/heads/drei/buy")
     oid3 = pay.gateways[103]["referenceId"]
     bill.hook_key = "hook-key"
-    raw = json.dumps({"transaction": {"status": "confirmed", "referenceId": oid3, "amount": 1200}}).encode()
+    raw = json.dumps({"transaction": {"status": "confirmed", "referenceId": oid3, "amount": 700}}).encode()
     check(anon.req("POST", "/pay/hook", body=raw, origin=False)[0] == 403, "Webhook mit Schlüssel: ohne Signatur abgelehnt")
     n = len(pay.calls)
     r = urllib.request.Request(base + "/pay/hook", data=raw, method="POST", headers={
