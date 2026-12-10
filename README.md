@@ -185,6 +185,7 @@ HTML-Datei mit dem Kopf drin. Speichern lädt dort `manifest.json` und die Maske
 - E-Mail-Versand: in den Umgebungsvariablen `SMTP_HOST`, `SMTP_PORT` (465 oder 587), `SMTP_USER`, `SMTP_PASSWORD`,
   optional `MAIL_FROM` und `PUBLIC_URL` (Adresse in den Links, Standard `https://editor.lookingportrait.com`).
 - Test: `python tools/test_accounts.py`.
+- Kundendateien im S3-Bucket (Infomaniak), damit die Server-Platte klein bleibt: siehe [docs/s3-speicher.md](docs/s3-speicher.md). Test: `python tools/test_storage.py`.
 - Support-Chat: Knopf «Hilfe» im Editor, du antwortest auf `/web/support.html`. Siehe [docs/support.md](docs/support.md). Test: `python tools/test_support.py`.
 
 ## 4. Der Export

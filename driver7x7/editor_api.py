@@ -23,6 +23,7 @@ import cv2
 from PIL import Image
 
 from . import gpu
+from lookingportrait import storage
 
 NAME = re.compile(r"^[a-z0-9][a-z0-9_-]{0,60}$")
 PHOTO_TYPES = {b"\xff\xd8\xff": ".jpg", b"\x89PNG": ".png", b"RIFF": ".webp"}
@@ -91,6 +92,7 @@ class DriverAPI:
         return out
 
     def photo_obj(self, p: Path):
+        storage.ensure(p)  # the page needs the real size of the picture
         try:
             with Image.open(p) as im:
                 w, h = im.size
@@ -103,6 +105,9 @@ class DriverAPI:
 
     def video_obj(self, p: Path):
         key = (p.name, p.stat().st_mtime)
+        if storage.read_marker(p):  # the video is only in the bucket: it comes back when it is played or used
+            return {"name": p.stem, "url": f"/driver-files/videos/{p.name}", "size_mb": round(storage.size(p) / 1e6, 1),
+                    "seconds": self._vinfo.get(key)}
         if key not in self._vinfo:
             cap = cv2.VideoCapture(str(p))
             fps = cap.get(cv2.CAP_PROP_FPS) or 30
@@ -126,7 +131,7 @@ class DriverAPI:
                 pass
             if kind == "full":
                 o["zip"] = f"/api/driver/series/{d.name}/zip"
-                o["size_mb"] = round(sum(f.stat().st_size for f in (k / "demo" / "assets" / "frames").glob("*.webp")) / 1e6, 1)
+                o["size_mb"] = round(sum(storage.size(f) for f in (k / "demo" / "assets" / "frames").glob("*.webp")) / 1e6, 1)
             return o
         video = None
         try:
@@ -134,7 +139,7 @@ class DriverAPI:
             f = d / "video" / vs["file"]
             base = f"/driver-files/series/{d.name}/video"
             video = {"url": f"{base}/{f.name}?t={int(f.stat().st_mtime)}", "poster": f"{base}/poster.jpg?t={int(f.stat().st_mtime)}",
-                     "file": f.name, "size_mb": round(f.stat().st_size / 1e6, 1), "seconds": vs.get("out_seconds"),
+                     "file": f.name, "size_mb": round(storage.size(f) / 1e6, 1), "seconds": vs.get("out_seconds"),
                      "fps": vs.get("out_fps"), "settings": {k: v for k, v in vs.items() if k != "clean"}}
         except (OSError, ValueError, KeyError):
             pass
@@ -178,6 +183,7 @@ class DriverAPI:
             d = self.series / m[1] / "full" / "demo"
             if not NAME.match(m[1]) or not d.is_dir():
                 return h.send(404, "nicht gefunden") or True
+            storage.ensure(d)
             buf = io.BytesIO()
             with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
                 for f in sorted(d.rglob("*")):
@@ -259,6 +265,7 @@ class DriverAPI:
             vi = next((p for p in vdir.glob(video + ".*") if p.suffix.lower() in VIDEO_EXT), None)
             if not ph or not vi:
                 return h.send(404, "Foto oder Video nicht gefunden.") or True
+            storage.ensure(ph), storage.ensure(vi)
             refused = getattr(jobs, "gpu_refused", lambda: None)
             if b.get("device") == "auto":  # light editor: the fast way when this account may use it
                 b["device"] = "gpu" if gpu.available() and not refused() else "cpu"

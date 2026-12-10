@@ -16,6 +16,9 @@ Support chat (lookingportrait/support.py): «Hilfe» in the editor, the admin an
 Anybody can sign up on /start (email link, plan "trial"): 1 free head with a watermark; a payment over Payrexx
 unlocks a head (lookingportrait/billing.py; PAYREXX_INSTANCE, PAYREXX_API_KEY). SIGNUP=0 turns sign-up off.
 
+Customer files can live in an S3 bucket (lookingportrait/storage.py; S3_ENDPOINT, S3_BUCKET, S3_ACCESS_KEY,
+S3_SECRET_KEY): the disk keeps only what was used lately. Without these values all files stay on the disk.
+
 Saving writes into <dist>/<name>/: manifest.json (values), <name>-mask.png (region), and refreshes
 index.html / embed.html / standalone.html.
 """
@@ -46,7 +49,7 @@ from lookingportrait.export import BODY_SCRIPTS, write_pages
 from lookingportrait.jobs import Jobs
 from lookingportrait.paths import ROOT, WEB
 from lookingportrait.support import Support
-from lookingportrait import share
+from lookingportrait import share, storage
 
 NAME = re.compile(r"^[a-z0-9][a-z0-9_-]{0,60}$")
 PLAYER_KEYS = {"body", "gaze", "gaze-limit", "breathe", "ease", "damping", "smooth", "reach", "range", "idle", "look-at", "morph", "fade-ms", "blink-every",
@@ -438,12 +441,17 @@ def make_handler(data: Path, auth: Auth):
             if not NAME.match(name or ""):
                 return None
             d = self.dist / name
-            return d if (d / "manifest.json").is_file() else None
+            if not (d / "manifest.json").is_file():
+                return None
+            storage.ensure(d)  # files that live only in the bucket come back (lookingportrait/storage.py)
+            return d
 
         def file(self, base: Path, rel: str):
             p = (base / rel).resolve()
             if base.resolve() not in p.parents or not p.is_file():
                 return self.send(404, "nicht gefunden")
+            if not storage.ensure(p):
+                return self.send(503, "Die Datei wird gerade geholt. Bitte gleich nochmals versuchen.", headers={"Retry-After": "5"})
             ctype = mimetypes.guess_type(p.name)[0] or "application/octet-stream"
             if p.suffix == ".webp":
                 ctype = "image/webp"
@@ -551,7 +559,7 @@ def make_handler(data: Path, auth: Auth):
                 self.json([self.head_info(p.parent) for p in sorted(self.dist.glob("*/manifest.json")) if NAME.match(p.parent.name)])
             elif path == "/api/info":
                 self.json({"auth": auth.on, "cpus": os.cpu_count(), **(machine() if self.admin else {}),
-                           **({"versions": versions()} if self.admin else {})})
+                           **({"versions": versions(), "s3": storage.STORE.status()} if self.admin else {})})
             elif path == "/api/render":
                 page = parse_qs(urlparse(self.path).query).get("page", [None])[0]
                 self.json(self.jobs.legacy(page))
@@ -658,11 +666,15 @@ def make_handler(data: Path, auth: Auth):
             if f == f"{d.name}.zip":
                 if not paid:
                     return self.send(402, "Den ZIP gibt es nach dem Freischalten.")
+                storage.ensure(d)
                 return self.send(200, share.zip_export(d, d.name, self.share_url(m[1])), "application/zip",
                                  {"Content-Disposition": f'attachment; filename="{d.name}.zip"'})
             if f == "vorschau.jpg":
+                storage.ensure(d)
                 return self.send(200, share.preview_image(d, man), "image/jpeg", cors)
             if f in share.public_files(man) and (d / f).is_file():
+                if not storage.ensure(d / f):
+                    return self.send(503, "Die Datei wird gerade geholt. Bitte gleich nochmals versuchen.", headers={"Retry-After": "5"})
                 ctype = {".png": "image/png", ".json": "application/json; charset=utf-8"}.get(Path(f).suffix, "image/webp")
                 return self.send(200, (d / f).read_bytes(), ctype, cors)
             self.send(404, "nicht gefunden")
@@ -783,6 +795,7 @@ def make_handler(data: Path, auth: Auth):
             if what == "render":
                 st = man.get("settings") or {}
                 photo = Path(st.get("photo", ""))
+                storage.ensure(photo)
                 if not photo.is_file():
                     return self.send(409, f"Foto nicht gefunden: {photo.name}. Bitte das Foto mit «Neues Portrait» "
                                           f"nochmal hochladen, mit dem gleichen Namen.")
@@ -1082,6 +1095,7 @@ def make_handler(data: Path, auth: Auth):
             d = ACCOUNTS.space(u["id"]) / "dist" / m[2]
             if not NAME.match(m[2]) or not (d / "manifest.json").is_file():
                 return self.send(404, "nicht gefunden")
+            storage.ensure(d)
             return self.send(200, share.preview_image(d, json.loads((d / "manifest.json").read_text(encoding="utf-8"))), "image/jpeg")
 
         def support_post(self, path):
@@ -1224,7 +1238,10 @@ def main():
     local = a.host in ("127.0.0.1", "localhost")
     PUBLIC_URL = (os.environ.get("PUBLIC_URL") or ("" if local else "https://editor.lookingportrait.com")).rstrip("/")
     POOL = gpu.Pool(data / ".gpu-pods.json")
+    store = storage.init(data)  # customer files in an S3 bucket, when S3_* is set (lookingportrait/storage.py)
+
     def job_end(t, secs, usd):
+        store.kick()  # new files: copy them to the bucket soon
         ACCOUNTS.record(t.owner, t.label, t.device, secs, usd)
         if t.owner != ADMIN and t.page == "editor" and t.state == "done" and t.head:
             try:
@@ -1232,7 +1249,7 @@ def main():
             except Exception as e:  # noqa: BLE001
                 print("Mail-Fehler:", e, flush=True)
 
-    JOBS = Jobs(POOL, data / ".render-jobs.json", on_end=job_end)
+    JOBS = Jobs(POOL, data / ".render-jobs.json", on_end=job_end, before_run=lambda t: store.ensure_args(t.args))
     Settings.path = data / ".editor-settings.json"
     Settings.apply(Settings.load())
     if gpu.available():
@@ -1242,7 +1259,7 @@ def main():
     threading.Thread(target=empty_trash, args=(data,), daemon=True).start()
     srv = ThreadingHTTPServer((a.host, a.port), make_handler(data, auth))
     url = f"http://localhost:{a.port}/"
-    print(f"Editor: {url}  Daten: {data}  Passwort: {'ja' if auth.on else 'nein'}  E-Mail: {'ja' if ACCOUNTS.mail.on else 'nein'}  Selbst anmelden: {'ja' if signup_on() else 'nein'}  Bezahlen: {'ja' if BILLING.on else 'nein'}   (Ctrl+C zum Beenden)", flush=True)
+    print(f"Editor: {url}  Daten: {data}  Passwort: {'ja' if auth.on else 'nein'}  E-Mail: {'ja' if ACCOUNTS.mail.on else 'nein'}  Selbst anmelden: {'ja' if signup_on() else 'nein'}  Bezahlen: {'ja' if BILLING.on else 'nein'}  S3: {'ja' if store.on else 'nein'}   (Ctrl+C zum Beenden)", flush=True)
     if not a.no_browser:
         threading.Timer(0.5, lambda: webbrowser.open(url)).start()
     try:

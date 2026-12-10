@@ -17,3 +17,5 @@ huggingface_hub
 # 3D variant (generate3d.py): Depth Anything V2 Small via transformers, MODNet via onnxruntime
 transformers>=4.45
 onnxruntime
+# customer files in an S3 bucket (lookingportrait/storage.py); only used when S3_* is set
+boto3>=1.36

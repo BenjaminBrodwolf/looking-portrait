@@ -7,6 +7,7 @@ from pathlib import Path
 
 from PIL import Image
 
+from . import storage
 from .paths import WEB
 
 
@@ -322,6 +323,7 @@ def write_pages(out_dir: Path, manifest: dict) -> None:
     manifest.json, looking-portrait.js and the three HTML files, from the manifest and the images
     next to it. The editor calls this after saving, so index.html and embed.html carry the tuned values.
     """
+    storage.ensure(out_dir)  # standalone.html packs the images: they must be the real files
     js = (WEB / "looking-portrait.js").read_text(encoding="utf-8")
     inline_js = js.replace("</script", "<\\/script")  # safe inside an inline <script> block
     (out_dir / "looking-portrait.js").write_text(js, encoding="utf-8")
