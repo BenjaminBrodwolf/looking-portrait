@@ -159,12 +159,13 @@ LOGIN = """<!doctype html><html lang="de"><head><meta charset="utf-8">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml"><script src="/favicon.js" defer></script>
 <style>
 :root{--bg:#f3f2ee;--panel:#fff;--ink:#1c1f1d;--muted:#646b67;--line:#dedcd5;--accent:#5b3fd1;--accent-ink:#fff;--bad:#a3261b;--ok:#1f7a4a}
-@media (prefers-color-scheme:dark){:root{--bg:#141615;--panel:#1d201e;--ink:#eceeeb;--muted:#9ba29e;--line:#2f3431;--accent:#9d86ff;--accent-ink:#140d33;--bad:#ff8a7a;--ok:#6fd49a}}
+@media (prefers-color-scheme:dark){:root{--bg:#141615;--panel:#1d201e;--ink:#eceeeb;--muted:#c3c9c5;--line:#3a403c;--accent:#b7a6ff;--accent-ink:#140d33;--bad:#ff8a7a;--ok:#6fd49a}}
 *{box-sizing:border-box}html,body{margin:0;min-height:100%;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
 body{display:grid;place-items:center;padding:16px;min-height:100vh}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:28px;width:min(380px,100%);display:grid;gap:14px}
 form{display:grid;gap:12px}
-h1{margin:0;font-size:1.2rem}p{margin:0;color:var(--muted);font-size:.92rem}
+h1{margin:0;font-size:1.2rem}p{margin:0;color:var(--ink);font-size:.95rem}p.small{color:var(--muted);font-size:.85rem}
+a{color:var(--accent);font-weight:600;text-underline-offset:2px}input::placeholder{color:var(--muted);opacity:.8}
 input{font:inherit;padding:.65rem .75rem;border:1px solid var(--line);border-radius:9px;background:var(--bg);color:var(--ink)}
 button{font:inherit;font-weight:650;padding:.7rem;border:0;border-radius:9px;background:var(--accent);color:var(--accent-ink);cursor:pointer}
 details summary{cursor:pointer;color:var(--muted);font-size:.88rem}details form{margin-top:10px}
@@ -192,7 +193,7 @@ Du brauchst kein Passwort und keine Kreditkarte.</p>
 <input type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px">
 <button>Gratis testen</button></form>
 <p>Wir schicken dir einen Link. Mit dem Link bist du drin. Hast du schon ein Konto? Dann geht es genau gleich.</p>
-<p style="font-size:.82rem">Mit der Anmeldung akzeptierst du die <a href="https://lookingportrait.com/agb.html" target="_blank" rel="noopener">AGB</a>
+<p class="small">Mit der Anmeldung akzeptierst du die <a href="https://lookingportrait.com/agb.html" target="_blank" rel="noopener">AGB</a>
 und die <a href="https://lookingportrait.com/datenschutz.html" target="_blank" rel="noopener">Datenschutzerklärung</a>.
 Lade nur Fotos hoch, die du verwenden darfst. Deine Fotos siehst nur du.
 Fragen: <a href="mailto:hello@lookingportrait.com">hello@lookingportrait.com</a></p>"""
