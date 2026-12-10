@@ -141,7 +141,9 @@ def zip_export(d: Path, name: str, hosted: str | None = None) -> bytes:
         for f in sorted(d.iterdir()):
             if f.is_file() and not f.name.startswith("."):
                 z.write(f, f"{name}/{f.name}")
-        z.writestr(f"{name}/ANLEITUNG.html", guide(name, man, hosted))
+        # the guide in the ZIP is German; opened in a non-German browser it loads the English texts from the editor
+        m = re.match(r"https?://[^/]+", hosted or "")
+        z.writestr(f"{name}/ANLEITUNG.html", guide(name, man, hosted, (m[0] if m else "https://editor.lookingportrait.com") + "/i18n.js"))
         z.writestr(f"{name}/GERECHNET-MIT.txt", render_note(man))
     return buf.getvalue()
 
@@ -319,6 +321,7 @@ def _demo_html(name, title, base, tag, site, figs, hosted, sn) -> str:
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
 <title>{html.escape(title)} · Looking Portrait</title>
+<script src="/i18n.js"></script>
 <meta name="description" content="Ein Porträt, das dich anschaut. Beweg die Maus – das Gesicht folgt dir.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="{html.escape(base)}">
@@ -390,7 +393,7 @@ document.getElementById("share").onclick = async (e) => {{
 """
 
 
-def guide(name: str = "mein-kopf", man: dict | None = None, hosted: str | None = None) -> str:
+def guide(name: str = "mein-kopf", man: dict | None = None, hosted: str | None = None, lang_js: str = "/i18n.js") -> str:
     """The guide for the user, in simple German. In every ZIP (with the right name) and at /anleitung."""
     man = man or {}
     sn = snippets(name, man, hosted or "https://editor.lookingportrait.com/p/DEIN-LINK/")
@@ -401,6 +404,7 @@ def guide(name: str = "mein-kopf", man: dict | None = None, hosted: str | None =
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Anleitung: Looking Portrait einbauen</title>
+<script src="{html.escape(lang_js)}"></script>
 <style>{_CSS}
 .wrap{{max-width:820px}}</style>
 </head>

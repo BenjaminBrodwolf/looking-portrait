@@ -43,6 +43,42 @@ SEO = {
     },
 }
 SKIP = {"_build", "Dockerfile", "nginx.conf", "README.md"}
+# pages that exist in both languages: German at /x, English at /en/x (the legal pages are written by hand in site/en/)
+BOTH = ["", "agb.html", "datenschutz.html", "impressum.html", "galerie/QUELLEN.html"]
+EDITOR = "https://editor.lookingportrait.com/start"
+
+# Language choice, put into every page that exists in both languages (LANG_JS).
+# A person who chose a language (button, kept in the cookie lp_lang that the editor shares, and in localStorage)
+# gets that language. Without a choice, the browser's language decides: German browser = German, every other = English.
+# Search engines and link previews are never moved: they must see every address as it is.
+LANG_JS = """<script>
+(function () {
+  var here = document.documentElement.lang === "en" ? "en" : "de", want = null;
+  var m = document.cookie.match(/(?:^|;\\s*)lp_lang=(de|en)/);
+  if (m) want = m[1];
+  try { var s = localStorage.getItem("lp-lang"); if (!want && (s === "de" || s === "en")) want = s; } catch (e) {}
+  function keep(l) {
+    try { localStorage.setItem("lp-lang", l); } catch (e) {}
+    var c = "lp_lang=" + l + "; Path=/; Max-Age=31536000; SameSite=Lax";
+    document.cookie = c;
+    if (/(^|\\.)lookingportrait\\.com$/.test(location.hostname)) document.cookie = c + "; Domain=lookingportrait.com; Secure";
+  }
+  if (!want) {
+    if (navigator.webdriver || /bot|crawl|spider|slurp|preview|lighthouse|headless|facebookexternalhit|whatsapp|telegram|slack|embedly/i.test(navigator.userAgent)) want = here;
+    else want = /^de\\b/i.test(navigator.language || "de") ? "de" : "en";
+  }
+  if (want !== here) {
+    var p = location.pathname;
+    location.replace((want === "en" ? "/en" + p : p.replace(/^\\/en\\//, "/")) + location.search + location.hash);
+    return;
+  }
+  document.addEventListener("click", function (e) {
+    var a = e.target.closest ? e.target.closest("a.lang[hreflang]") : null;
+    if (a) keep(a.getAttribute("hreflang"));
+  });
+})();
+</script>"""
+
 REL = re.compile(r'\b(src|href|poster|data-portrait|manifest)="(?!#|/|https?:|mailto:|data:)')
 
 
@@ -144,6 +180,12 @@ def page(src, lang):
         for de, en in (("Frau mit lila Mütze", "Woman with a purple beanie"), ("Die Prinzessin spricht", "The princess speaks"),
                        ("Madame Leblanc zwinkert", "Madame Leblanc winks"), ("Mona Lisa staunt", "Mona Lisa is amazed")):
             p = p.replace(f'="{de}"', f'="{en}"')
+    if lang == "en":  # the links go to the English pages; the editor opens in English
+        for f in BOTH[1:]:
+            p = p.replace(f'href="/{f}"', f'href="/en/{f}"')
+        p = p.replace(f'href="{EDITOR}"', f'href="{EDITOR}?lang=en"')
+    else:
+        p = p.replace(f'href="{EDITOR}"', f'href="{EDITOR}?lang=de"')
     if f'<span lang="{other}"' in p:
         raise SystemExit(f"{lang}: text of the other language is left")
     return p
@@ -159,6 +201,13 @@ def main(src_dir, out_dir):
         target = out_dir / path.strip("/") / "index.html"
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(page(src, lang), encoding="utf-8")
+    for f in BOTH:  # the language choice in every page that has both languages
+        for pre in ("", "en/"):
+            t = out_dir / pre / (f or "index.html")
+            h = t.read_text(encoding="utf-8")
+            if "</head>" not in h:
+                raise SystemExit(f"{t}: no </head>")
+            t.write_text(h.replace("</head>", LANG_JS + "\n</head>", 1), encoding="utf-8")
     today = datetime.date.today().isoformat()
     alts = "".join(f'    <xhtml:link rel="alternate" hreflang="{h}" href="{ORIGIN}{PATHS[l]}"/>\n'
                    for h, l in (("de", "de"), ("en", "en"), ("x-default", "en")))

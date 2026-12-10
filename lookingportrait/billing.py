@@ -183,7 +183,7 @@ class Billing:
         except (urllib.error.URLError, TimeoutError, ValueError) as e:
             raise RuntimeError(f"Payrexx nicht erreichbar: {e}") from e
 
-    def buy(self, u: dict, head: str, base_url: str) -> str:
+    def buy(self, u: dict, head: str, base_url: str, lang: str = "de") -> str:
         """Starts the payment for one head. Returns the address of the payment page."""
         if not self.on:
             raise Refused("Bezahlen ist noch nicht eingerichtet. Schreib uns: hello@lookingportrait.com")
@@ -192,9 +192,10 @@ class Billing:
         back = f"{base_url}/pay/back?o={oid}"
         res = self.http("POST", "Gateway/", {
             "amount": cents, "currency": "CHF", "referenceId": oid, "sku": "head",
-            "purpose": f"Looking Portrait: Portrait «{head}» freischalten",
+            "purpose": (f"Looking Portrait: unlock portrait «{head}»" if lang == "en"
+                        else f"Looking Portrait: Portrait «{head}» freischalten"),
             "successRedirectUrl": back, "failedRedirectUrl": back + "&r=failed", "cancelRedirectUrl": back + "&r=cancel",
-            "validity": 60, "language": "DE", "fields": {"email": {"value": u.get("email") or ""}}})
+            "validity": 60, "language": "EN" if lang == "en" else "DE", "fields": {"email": {"value": u.get("email") or ""}}})
         try:
             g = res["data"][0]
             link, gid = g["link"], g["id"]

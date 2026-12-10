@@ -1,0 +1,124 @@
+#!/usr/bin/env python3
+"""
+Test of the English version of the editor pages (web/i18n.js + web/i18n-en.js) and of the mails.
+Starts the editor server with fake renders (as tools/test_einfach.py), then opens the pages in a real browser.
+
+    python tools/test_i18n.py            (needs: pip install opencv-python-headless pillow; node + playwright)
+
+The browser part lists every German text that is still on an English page: add it to web/i18n-en.js.
+"""
+import subprocess
+import sys
+import tempfile
+import threading
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tools"))
+import test_einfach as te  # noqa: E402  (sets the test environment: mail kept in a list, no GPU)
+from test_einfach import Client, check, edit, jpeg, wait_jobs  # noqa: E402
+from lookingportrait.accounts import Accounts, Mail  # noqa: E402
+from lookingportrait.jobs import Jobs  # noqa: E402
+import driver7x7.editor_api as dapi  # noqa: E402
+
+
+def body(msg) -> str:
+    return msg.get_body(("plain",)).get_content()
+
+
+def main():
+    tmp = Path(tempfile.mkdtemp())
+    data = tmp / "data"
+    data.mkdir()
+    fake, fakev = tmp / "fake_render.py", tmp / "fake_video.py"
+    fake.write_text(te.FAKE_RENDER)
+    fakev.write_text(te.FAKE_VIDEO)
+    edit.SCRIPTS = {"cpu": str(fake), "gpu": str(fake)}
+    dapi.VIDEO_SCRIPT = str(fakev)
+    auth = edit.Auth(te.PW, data / ".editor-secret")
+    edit.ACCOUNTS = Accounts(data, auth.secret, Mail())
+    edit.SIGNUP = True
+    mails = edit.ACCOUNTS.mail.sent
+
+    def job_end(t, secs, usd):  # as in edit.main()
+        edit.ACCOUNTS.record(t.owner, t.label, t.device, secs, usd)
+        if t.owner != edit.ADMIN and t.page == "editor" and t.state == "done" and t.head:
+            edit.ACCOUNTS.send_ready(t.owner, t.head, edit.PUBLIC_URL)
+
+    edit.JOBS = Jobs(None, None, on_end=job_end)
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), edit.make_handler(data, auth))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{srv.server_port}"
+    edit.PUBLIC_URL = base
+
+    def post_email(email, headers):
+        c = Client(base)
+        for k, v in headers.items():
+            c.op.addheaders.append((k, v))
+        return c.req("POST", "/login/email", form={"email": email, "from": "start"})
+
+    # ---- the language script is public, the mails follow the language of the page
+    anon = Client(base)
+    check(anon.req("GET", "/i18n.js")[0] == 200 and anon.req("GET", "/i18n-en.js")[0] == 200, "i18n.js und i18n-en.js ohne Login")
+    check('src="/i18n.js"' in anon.req("GET", "/start")[1], "Seite /start lädt das Sprach-Skript")
+    post_email("emma@example.com", {"Accept-Language": "en-GB,en;q=0.9"})
+    check(mails[-1]["Subject"] == "Welcome to Looking Portrait" and "Your first portrait is free" in body(mails[-1])
+          and mails[-1]["Content-Language"] == "en", "Englischer Browser: Willkommens-Mail auf Englisch")
+    html = mails[-1].get_body(("html",)).get_content()
+    check("Start now" in html and "Does the button not work?" in html and "Portraits that look back" in html
+          and "Geht der Knopf" not in html, "HTML-Mail auf Englisch (Knopf, Fusszeile)")
+    emma = Client(base)
+    tok = body(mails[-1]).split("t=")[1].split()[0]
+    check(emma.req("POST", "/login/link", form={"t": tok})[0] == 303, "Emma meldet sich an")
+    eu = edit.ACCOUNTS.by_email("emma@example.com")
+    check(eu.get("lang") == "en", "Neues Konto merkt sich Englisch")
+    post_email("hans@example.ch", {"Accept-Language": "de-CH,de;q=0.9"})
+    check(mails[-1]["Subject"] == "Willkommen bei Looking Portrait", "Deutscher Browser: Mail auf Deutsch")
+    post_email("lea@example.ch", {"Accept-Language": "de-CH", "Cookie": "lp_lang=en"})
+    check(mails[-1]["Subject"] == "Welcome to Looking Portrait", "Gewählte Sprache (Cookie) gilt vor der Browser-Sprache")
+    post_email("emma@example.com", {"Accept-Language": "de-CH"})
+    check(mails[-1]["Subject"] == "Dein Login für Looking Portrait", "Login-Mail: Sprache der Seite, auf der man ist")
+    post_email("emma@example.com", {"Cookie": "lp_lang=en"})
+    check(mails[-1]["Subject"] == "Your login for Looking Portrait" and "valid for" in body(mails[-1]), "Login-Mail auf Englisch")
+
+    # ---- «portrait is ready» in the language of the account; the page's choice updates the account
+    photo = jpeg(tmp / "p.jpg").read_bytes()
+    code, r = emma.json("POST", "/api/heads?name=Emma&auto=1&device=auto", photo)
+    check(code == 200, "Emma: neues Portrait")
+    wait_jobs(emma)
+    check(mails[-1]["Subject"] == "Your portrait is ready" and "«emma» is ready" in body(mails[-1]), "Fertig-Mail auf Englisch")
+    emma.op.addheaders.append(("Cookie", "lp_lang=de; " + "; ".join(f"{c.name}={c.value}" for c in emma.jar)))
+    emma.json("GET", "/api/me")
+    check(edit.ACCOUNTS.by_email("emma@example.com")["lang"] == "de", "Sprache gewechselt: das Konto merkt es sich")
+    emma.op.addheaders.pop()
+    edit.ACCOUNTS.update(eu["id"], {"lang": "en"})
+
+    # ---- invitation in a chosen language
+    ben = Client(base)
+    check(ben.req("POST", "/login", form={"password": te.PW})[0] == 303, "Admin-Login")
+    ben.json("POST", "/api/accounts", {"email": "joe@example.com", "name": "Joe", "lang": "en"})
+    check(mails[-1]["Subject"] == "Invitation to the portrait editor" and "Hello Joe" in body(mails[-1]), "Einladung auf Englisch")
+    ben.json("POST", "/api/accounts", {"email": "uli@example.ch", "name": "Uli"})
+    check(mails[-1]["Subject"] == "Einladung zum Portrait-Editor", "Einladung: Deutsch ist der Standard")
+
+    # ---- heads for the browser part: one for the admin (full editor), with a share link
+    code, r = ben.json("POST", "/api/heads?name=Chef&full=1&device=cpu", photo)
+    check(code == 200, "Admin: neues Portrait")
+    wait_jobs(ben)
+    code, sh = ben.json("POST", "/api/heads/chef/share", {})
+    token = (sh.get("url") or "").rstrip("/").split("/")[-1] if isinstance(sh, dict) else ""
+    check(code == 200 and bool(token), "Link zum Zeigen")
+    print(f"\n{check.__globals__['ok_count']} Server-Prüfungen ok")
+    if "--no-browser" in sys.argv:
+        return
+    cookie = next(c.value for c in emma.jar if c.name == "lp_session")
+    admin = next(c.value for c in ben.jar if c.name == "lp_session")
+    r = subprocess.run(["node", str(ROOT / "tools" / "test_i18n.js"), base, cookie, admin, token,
+                        *[a.split("=", 1)[1] for a in sys.argv if a.startswith("--shots=")]])
+    if r.returncode:
+        raise SystemExit("FEHLER im Browser-Test")
+
+
+if __name__ == "__main__":
+    main()
