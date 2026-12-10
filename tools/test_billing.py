@@ -70,7 +70,7 @@ class FakePayrexx:
 
 
 def link_path(mail) -> str:
-    u = urllib.parse.urlparse(re.search(r"https?://\S+/login/link\?t=\S+", mail.get_content())[0])
+    u = urllib.parse.urlparse(re.search(r"https?://\S+/login/link\?t=\S+", mail.get_body(("plain",)).get_content())[0])
     return u.path + "?" + u.query
 
 
@@ -118,6 +118,9 @@ def main():
     code, page, _ = anon.req("POST", "/login/email", form={"email": "Lea@Example.ch", "from": "start"})
     check(code == 200 and "unterwegs" in page and len(mails) == 1 and mails[0]["To"] == "lea@example.ch", "Neue E-Mail: Link kommt per E-Mail")
     check(not edit.ACCOUNTS.by_email("lea@example.ch"), "Vor dem Klick gibt es noch kein Konto")
+    h = mails[-1].get_body(("html",)).get_content()
+    check("/login/link?t=" in h and "Jetzt starten" in h and "#ff4f2e" in h and mails[-1]["Message-ID"] and mails[-1]["Date"],
+          "E-Mail: auch als HTML mit Knopf, mit Datum und Message-ID")
     lea = login(base, mails[-1])
     u = edit.ACCOUNTS.by_email("lea@example.ch")
     check(u and u["plan"] == "trial" and u["gpu_limit_usd"] == 0.5 and u["role"] == "user", "Klick macht ein Test-Konto (GPU-Grenze 0.50 USD)")
