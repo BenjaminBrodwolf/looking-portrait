@@ -280,6 +280,15 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
   <section class="view" id="v-done">
     <h1>Fertig. Wohin damit?</h1>
     <p class="lead">Zwei Wege. Du kannst beide nutzen.</p>
+    <!-- free trial (lookingportrait/billing.py): shown while this portrait is not unlocked -->
+    <div class="card hidden" id="payBox" style="max-width:620px;margin-bottom:18px">
+      <h2>🔓 Portrait freischalten</h2>
+      <p class="hint">Das ist deine Test-Fassung. Der Link unten geht schon, mit einem kleinen Schild «Test» auf dem Bild.</p>
+      <p style="margin:.4rem 0">Mit dem Freischalten bekommst du:</p>
+      <ul style="margin:.2rem 0 1rem;padding-left:1.2rem"><li>den Code für deine Webseite und den ZIP</li><li>kein Schild mehr auf dem Bild und im Video</li><li>Platz für ein neues Gratis-Portrait</li></ul>
+      <div class="row" id="payRow"><button class="btn primary big" id="payGo">Freischalten für CHF <span id="payPrice"></span></button><span class="hint">Einmal zahlen. Kein Abo.</span></div>
+    </div>
+    <div class="msg hidden" id="payMsg" style="max-width:620px;margin-bottom:18px"></div>
     <div class="card" id="shareOff" style="max-width:620px">
       <h2>Zuerst: Link erstellen</h2>
       <p class="hint">Der Link führt zu einer Seite mit deinem Portrait. Wer den Link hat, sieht sie ohne Passwort. Du kannst den Link später wieder ausschalten.</p>
@@ -294,7 +303,7 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
         <p class="hint" style="margin-top:18px">Änderst du das Portrait später, zeigt der Link sofort die neue Fassung.</p>
         <button class="btn small" id="shareStop">Link ausschalten</button>
       </div>
-      <div class="card">
+      <div class="card" id="webCard">
         <h2>🌐 Auf deine Webseite</h2>
         <p class="hint">Füge diese 2 Zeilen dort ein, wo das Portrait sein soll.</p>
         <pre id="code"></pre>
@@ -875,6 +884,12 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
   const shareApi = () => `/api/heads/${enc(cur.name)}/share`;
   function showShare(d) {
     show($("#shareOff"), !d.url); show($("#shareOn"), !!d.url);
+    const locked = d.paid === false;   // free trial: code and ZIP come with the payment
+    show($("#payBox"), locked); show($("#webCard"), !locked); show($("#zipOnly"), !locked);
+    $("#payPrice").textContent = me.billing?.price || "";
+    $("#payGo").disabled = false; show($("#payRow"), !!me.billing?.pay);
+    if (locked && !me.billing?.pay) payNote("Das Freischalten kommt in ein paar Tagen. Bis dann kannst du alles testen. Eilt es? Schreib uns: hello@lookingportrait.com");
+    if (d.paid && payWait) { payWait = 0; payNote("✓ Danke! Dein Portrait ist freigeschaltet."); }
     $("#zipBtn").href = $("#zipOnly").href = `/api/heads/${enc(cur.name)}/zip`;
     if (!d.url) return;
     $("#shareUrl").value = d.url; $("#shareOpen").href = d.url; $("#code").textContent = d.code;
@@ -882,9 +897,37 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
     $("#shareWa").href = "https://wa.me/?text=" + enc(text);
     $("#shareMail").href = "mailto:?subject=" + enc("Ein Portrait, das dich anschaut") + "&body=" + enc(text);
   }
+  // ---------- free trial: pay for this portrait (Payrexx page), then come back with ?pay=ok|wait|cancel|failed ----------
+  let payWait = 0, payTimer = 0;
+  let payBack = new URLSearchParams(location.search).get("pay");
+  function payNote(text, kind) {
+    const m = $("#payMsg"); m.textContent = text || ""; m.className = "msg " + (kind || "good") + (text ? "" : " hidden");
+  }
+  $("#payGo").onclick = async () => {
+    $("#payGo").disabled = true; payNote("");
+    try {
+      const r = await post(`/api/heads/${enc(cur.name)}/buy`);
+      if (r.link) location.href = r.link; else showDone();
+    } catch (e) { if (e.message !== "login") payNote(e.message, "err"); $("#payGo").disabled = false; }
+  };
   async function showDone() {
     view("done"); show($("#shareErr"), false);
-    try { showShare(await api(shareApi())); } catch (e) { shareFail(e); }
+    clearTimeout(payTimer);
+    if (payBack) {
+      history.replaceState(null, "", location.pathname + location.hash);
+      if (payBack === "cancel") payNote("Du hast das Bezahlen abgebrochen. Es wurde nichts abgebucht.", "warn");
+      else if (payBack === "failed") payNote("Das Bezahlen hat nicht geklappt. Es wurde nichts abgebucht. Bitte versuch es nochmals.", "err");
+      else { payWait = 12; payNote("Wir warten auf die Bestätigung der Zahlung …"); }
+      payBack = null;
+    }
+    try {
+      const d = await api(shareApi());
+      showShare(d);
+      if (payWait && d.paid === false) {   // the confirmation can take some seconds
+        if (--payWait) payTimer = setTimeout(() => { if (decodeURIComponent(location.hash) === "#fertig=" + cur.name) showDone(); }, 3000);
+        else payNote("Die Bestätigung ist noch nicht da. Lade die Seite in einer Minute neu. Ist dann noch nichts da? Schreib uns: hello@lookingportrait.com");
+      }
+    } catch (e) { shareFail(e); }
   }
   const shareFail = (e) => { if (e.message !== "login") { $("#shareErr").textContent = e.message; show($("#shareErr"), true); } };
   $("#shareMake").onclick = async () => { try { showShare(await api(shareApi(), { method: "POST" })); } catch (e) { shareFail(e); } };
@@ -926,7 +969,8 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
       : `<p class="hint">Keine Vorlage da. Nimm ein eigenes Video.</p>`;
     $("#vids").innerHTML = series.length ? series.map((x) => `<div class="vid"><video src="${esc(x.video.url)}" poster="${esc(x.video.poster)}" controls loop playsinline preload="none"></video>
       <div class="row" style="margin-top:8px"><a class="btn primary small" href="${esc(x.video.url)}" download="${esc(x.name)}.${esc((x.video.file || "v.mp4").split(".").pop())}">Herunterladen</a>
-      <span class="hint">${esc(x.video.seconds)} s · ${esc(x.video.size_mb)} MB</span></div></div>`).join("") : `<p class="hint">Noch kein Video.</p>`;
+      <span class="hint">${esc(x.video.seconds)} s · ${esc(x.video.size_mb)} MB</span></div>
+      ${x.video.settings?.watermark ? `<p class="hint">Test-Fassung mit kleinem Schild. Ohne Schild: <a href="#fertig=${enc(cur.name)}">Portrait freischalten</a>. Das Video musst du dann nicht neu machen.</p>` : ""}</div>`).join("") : `<p class="hint">Noch kein Video.</p>`;
     showPick();
   }
   function showPick() {

@@ -1,0 +1,281 @@
+"""Free trial and payment for accounts that signed up themselves (plan "trial").
+
+What a trial account gets for free, and what a payment unlocks (per head, one-time, PRICE_HEAD_CHF):
+
+  free (not unlocked)                         unlocked
+  ------------------------------------------  -------------------------------------------
+  FREE_HEADS head(s) at a time (default 1)    this head no longer counts, so a new free one can be made
+  demo link with a small watermark            demo link without watermark
+  no embed code, no ZIP, no loading from      2 lines of embed code, ZIP, other web pages may load the
+  other web pages (no CORS, no iframe)        files (CORS)
+  video with a watermark                      video without watermark (made at once from the kept clean file)
+  TRIAL_RENDERS jobs per month (default 6)    +10 jobs per month and +1 USD GPU per month for each unlocked head
+
+Accounts the admin invited (plan "friend") and the admin have no limits: nothing changes for them.
+The admin can also unlock heads by hand (accounts page) or set the plan of an account to "friend".
+
+Payment runs over Payrexx (https://developers.payrexx.com): we make a "Gateway" (a payment page) for one order and
+send the person there. Payrexx then calls POST /pay/hook (webhook) and sends the person back to /pay/back. In both
+cases we ask the Payrexx API for the state of the gateway, so a faked call unlocks nothing.
+
+Env: PAYREXX_INSTANCE (the name in <name>.payrexx.com), PAYREXX_API_KEY (API secret), optional PAYREXX_WEBHOOK_KEY
+(signing key of the webhook), PRICE_HEAD_CHF, FREE_HEADS, TRIAL_RENDERS, TRIAL_GPU_USD.
+
+File under --data:  .orders.json  {id: {"uid", "head", "chf", "gateway", "state": "open"|"paid", "created", "paid_at"}}
+"""
+import hashlib
+import hmac
+import json
+import os
+import re
+import secrets
+import threading
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+from .accounts import HEAD, month_start
+
+ORDER = re.compile(r"lp-[0-9a-f]{16}")
+API = "https://api.payrexx.com/v1.19"
+PAID_RENDERS = 10  # more jobs per month for each unlocked head
+PAID_GPU_USD = 1.0  # more GPU money per month for each unlocked head
+WATERMARK = "lookingportrait.com"
+
+
+class Refused(Exception):
+    """A limit of the free trial was reached. The text goes to the person (HTTP 402)."""
+
+
+class Billing:
+    def __init__(self, data: Path, accounts, env=os.environ):
+        self.data, self.accounts = data, accounts
+        self.path = data / ".orders.json"
+        self.instance = (env.get("PAYREXX_INSTANCE") or "").strip()
+        self.key = (env.get("PAYREXX_API_KEY") or "").strip()
+        self.hook_key = (env.get("PAYREXX_WEBHOOK_KEY") or "").strip()
+        self.price = round(float(env.get("PRICE_HEAD_CHF") or 12), 2)
+        self.free_heads = int(env.get("FREE_HEADS") or 1)
+        self.trial_renders = int(env.get("TRIAL_RENDERS") or 6)
+        self.lock = threading.RLock()
+
+    @property
+    def on(self) -> bool:
+        return bool(self.instance and self.key)
+
+    # ---- who is limited, what is unlocked
+    @staticmethod
+    def limited(u: dict | None) -> bool:
+        return bool(u) and u.get("role") != "admin" and u.get("plan") == "trial"
+
+    def head_paid(self, u: dict | None, name: str, variant_of: str | None = None) -> bool:
+        if not self.limited(u):
+            return True
+        paid = u.get("paid") or []
+        return name.removesuffix("-preview") in paid or bool(variant_of and variant_of in paid)
+
+    def owner_of(self, d: Path) -> dict | None:
+        """The account a folder under data/users/<id>/ belongs to (None: the admin's own folder, or a deleted account)."""
+        try:
+            parts = d.resolve().relative_to(self.data.resolve()).parts
+        except ValueError:
+            return None
+        return self.accounts.user(parts[1]) if len(parts) > 2 and parts[0] == "users" else None
+
+    def dir_paid(self, d: Path) -> bool:
+        """Is the head in this export folder unlocked? (For the public demo link, where nobody is logged in.)"""
+        u = self.owner_of(d)
+        if not self.limited(u):
+            return True
+        try:
+            v = json.loads((d / "manifest.json").read_text(encoding="utf-8")).get("variant_of")
+        except (OSError, ValueError):
+            v = None
+        return self.head_paid(u, d.name, v)
+
+    @staticmethod
+    def photo_of(dist: Path, head: str) -> str:
+        """The photo name (file name without ending) a head was made from. Variants share the photo of their first head."""
+        try:
+            photo = (json.loads((dist / head / "manifest.json").read_text(encoding="utf-8")).get("settings") or {}).get("photo")
+        except (OSError, ValueError):
+            photo = None
+        return Path(photo).stem if photo else head
+
+    def photo_paid(self, u: dict | None, dist: Path, photo: str) -> bool:
+        """Is a head made from this photo unlocked? (Videos are made from the photo.)"""
+        if not self.limited(u):
+            return True
+        paid = u.get("paid") or []
+        return photo in paid or any(self.photo_of(dist, h) == photo for h in paid)
+
+    def unpaid_heads(self, u: dict, dist: Path) -> list[str]:
+        out = []
+        for m in sorted(dist.glob("*/manifest.json")):
+            n = m.parent.name
+            if not HEAD.match(n) or n.endswith("-preview"):
+                continue
+            try:
+                v = json.loads(m.read_text(encoding="utf-8")).get("variant_of")
+            except (OSError, ValueError):
+                v = None
+            if not self.head_paid(u, n, v):
+                out.append(n)
+        return out
+
+    # ---- limits of the trial
+    def new_head_refused(self, u: dict | None, dist: Path, name: str, making: set[str] = frozenset()) -> str | None:
+        """Why this account may not make one more head now (None = ok). making = heads of its waiting/running jobs."""
+        if not self.limited(u) or (dist / name).exists() or self.head_paid(u, name):
+            return None
+        free = set(self.unpaid_heads(u, dist)) | {h.removesuffix("-preview") for h in making if h and not self.head_paid(u, h)}
+        if len(free) < self.free_heads:
+            return None
+        one = self.free_heads == 1
+        return (f"Gratis {'ist 1 Portrait' if one else f'sind {self.free_heads} Portraits'} dabei («{sorted(free)[0]}»). "
+                f"Schalte es frei (CHF {self.price_text}), dann kannst du ein neues machen. Oder lösche es zuerst.")
+
+    def job_refused(self, u: dict | None, active: int = 0) -> str | None:
+        """Why this account may not start one more job this month (None = ok). active = its waiting/running jobs."""
+        if not self.limited(u):
+            return None
+        limit = self.trial_renders + PAID_RENDERS * len(u.get("paid") or [])
+        used = self.accounts.usage(month_start()).get(u["id"], {}).get("jobs", 0) + active
+        if used < limit:
+            return None
+        return (f"Du hast diesen Monat schon {used} Mal etwas erstellt. Mehr geht im Gratis-Test nicht. "
+                f"Schalte ein Portrait frei, dann geht es weiter. Oder schreib uns: hello@lookingportrait.com")
+
+    @property
+    def price_text(self) -> str:
+        return f"{self.price:.2f}".replace(".00", "")
+
+    def info(self, u: dict, dist: Path) -> dict:
+        """For /api/me: what the page shows about trial and payment."""
+        return {"plan": u.get("plan"), "trial": self.limited(u), "paid": list(u.get("paid") or []),
+                "free_heads": self.free_heads, "price_chf": self.price, "price": self.price_text, "pay": self.on,
+                "unpaid": self.unpaid_heads(u, dist) if self.limited(u) else []}
+
+    # ---- orders
+    def _orders(self) -> dict:
+        try:
+            return json.loads(self.path.read_text())
+        except (OSError, ValueError):
+            return {}
+
+    def _write(self, d: dict):
+        tmp = self.path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(d, indent=1))
+        os.replace(tmp, self.path)
+
+    def http(self, method: str, path: str, body: dict | None = None) -> dict:
+        """One call to the Payrexx API. A test swaps this for a fake."""
+        req = urllib.request.Request(f"{API}/{path}?instance={self.instance}", method=method,
+                                     data=json.dumps(body).encode() if body is not None else None,
+                                     headers={"X-API-KEY": self.key, "Content-Type": "application/json",
+                                              "Accept": "application/json", "User-Agent": "looking-portrait-editor"})
+        try:
+            with urllib.request.urlopen(req, timeout=20) as r:
+                return json.loads(r.read().decode() or "{}")
+        except urllib.error.HTTPError as e:
+            raise RuntimeError(f"Payrexx {e.code}: {e.read().decode(errors='replace')[:300]}") from e
+        except (urllib.error.URLError, TimeoutError, ValueError) as e:
+            raise RuntimeError(f"Payrexx nicht erreichbar: {e}") from e
+
+    def buy(self, u: dict, head: str, base_url: str) -> str:
+        """Starts the payment for one head. Returns the address of the payment page."""
+        if not self.on:
+            raise Refused("Bezahlen ist noch nicht eingerichtet. Schreib uns: hello@lookingportrait.com")
+        oid = "lp-" + secrets.token_hex(8)
+        cents = round(self.price * 100)
+        back = f"{base_url}/pay/back?o={oid}"
+        res = self.http("POST", "Gateway/", {
+            "amount": cents, "currency": "CHF", "referenceId": oid, "sku": "head",
+            "purpose": f"Looking Portrait: Portrait «{head}» freischalten",
+            "successRedirectUrl": back, "failedRedirectUrl": back + "&r=failed", "cancelRedirectUrl": back + "&r=cancel",
+            "validity": 60, "language": "DE", "fields": {"email": {"value": u.get("email") or ""}}})
+        try:
+            g = res["data"][0]
+            link, gid = g["link"], g["id"]
+        except (KeyError, IndexError, TypeError) as e:
+            raise RuntimeError(f"Payrexx: unerwartete Antwort {str(res)[:200]}") from e
+        with self.lock:
+            d = self._orders()
+            d[oid] = {"uid": u["id"], "head": head, "chf": self.price, "cents": cents, "gateway": gid, "state": "open",
+                      "created": round(time.time())}
+            self._write(d)
+        return link
+
+    def order(self, oid: str) -> dict | None:
+        return self._orders().get(oid) if ORDER.fullmatch(oid or "") else None
+
+    def confirm(self, oid: str, trusted: bool = False) -> bool:
+        """True when this order is paid. Asks Payrexx (or trusted=True: a signed webhook said so) and unlocks the head once."""
+        o = self.order(oid)
+        if not o:
+            return False
+        if o["state"] == "paid":
+            return True
+        if not trusted:
+            try:
+                g = self.http("GET", f"Gateway/{o['gateway']}/")["data"][0]
+            except (RuntimeError, KeyError, IndexError, TypeError) as e:
+                print("Payrexx-Fehler:", e, flush=True)
+                return False
+            if g.get("status") != "confirmed" or int(g.get("amount") or 0) < o["cents"]:
+                return False
+        with self.lock:
+            d = self._orders()
+            if d[oid]["state"] == "paid":
+                return True
+            d[oid].update(state="paid", paid_at=round(time.time()))
+            self._write(d)
+        self.unlock(o["uid"], o["head"])
+        return True
+
+    def unlock(self, uid: str, head: str):
+        self.accounts.add_paid(uid, head, gpu_plus=PAID_GPU_USD)
+        try:
+            space = self.accounts.space(uid)
+            clean_videos(space, self.photo_of(space / "dist", head))
+        except OSError as e:
+            print("Video ohne Wasserzeichen ging nicht:", e, flush=True)
+
+    def hook(self, raw: bytes, signature: str | None) -> bool | None:
+        """A webhook call from Payrexx. None = wrong signature. Else True (something was unlocked) or False."""
+        signed = False
+        if self.hook_key:
+            want = hmac.new(self.hook_key.encode(), raw, hashlib.sha256).hexdigest()
+            if not hmac.compare_digest(want, (signature or "").strip().lower()):
+                return None
+            signed = True
+        text = raw.decode(errors="replace")
+        trusted = set()
+        if signed:  # the signed JSON itself says what is paid
+            try:
+                t = json.loads(text).get("transaction") or {}
+                ref = t.get("referenceId") or (t.get("invoice") or {}).get("referenceId") or ""
+                o = self.order(ref)
+                if o and t.get("status") == "confirmed" and int(t.get("amount") or 0) >= o["cents"]:
+                    trusted.add(ref)
+            except (ValueError, AttributeError, TypeError):
+                pass
+        # sorted: plain list() must give the same order on every run
+        return any([self.confirm(oid, oid in trusted) for oid in sorted(set(ORDER.findall(text)))])
+
+
+def clean_videos(space: Path, photo: str):
+    """After the payment: every video made from this photo that has a watermark gets its kept clean file."""
+    for s in (space / "driver" / "series").glob("*/video/settings.json"):
+        try:
+            v = json.loads(s.read_text())
+        except (OSError, ValueError):
+            continue
+        clean = Path(v.get("clean") or "")
+        if v.get("photo") != photo or not v.get("clean") or not clean.is_file():
+            continue
+        os.replace(clean, s.parent / v["file"])
+        v.pop("clean")
+        v["watermark"] = False
+        s.write_text(json.dumps(v, indent=1))

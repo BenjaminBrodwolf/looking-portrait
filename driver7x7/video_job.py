@@ -52,6 +52,25 @@ def encode(frames: Path, fps: float, out: Path, sound_from: Path | None, start: 
     return dst
 
 
+def stamp(frames: Path, dst: Path, text: str) -> Path:
+    """Copies of the frames with a small watermark (bottom right). For accounts that have not paid for the head."""
+    shutil.rmtree(dst, ignore_errors=True)
+    dst.mkdir(parents=True)
+    for f in sorted(frames.glob("f_*.jpg")):
+        im = cv2.imread(str(f))
+        h, w = im.shape[:2]
+        scale = max(0.45, w / 900)
+        thick = max(1, round(scale * 1.6))
+        (tw, th), _ = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, scale, thick)
+        x, y = w - tw - round(w * 0.03), h - round(h * 0.03)
+        over = im.copy()
+        cv2.rectangle(over, (x - th // 2, y - th - th // 2), (x + tw + th // 2, y + th // 2), (0, 0, 0), -1)
+        im = cv2.addWeighted(over, 0.35, im, 0.65, 0)
+        cv2.putText(im, text, (x, y), cv2.FONT_HERSHEY_SIMPLEX, scale, (255, 255, 255), thick, cv2.LINE_AA)
+        cv2.imwrite(str(dst / f.name), im, [cv2.IMWRITE_JPEG_QUALITY, 95])
+    return dst
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--photo", required=True)
@@ -69,6 +88,7 @@ def main():
     ap.add_argument("--fast", action="store_true", help="no sharp-detail step: about 3x faster, softer")
     ap.add_argument("--mask", default="")
     ap.add_argument("--device", choices=("cpu", "gpu"), default="cpu")
+    ap.add_argument("--watermark", default="", help="text drawn on the video; the clean video is kept in the work folder")
     ap.add_argument("--ref", default=os.environ.get("LP_GPU_REF", "main"), help="git branch the GPU pod runs")
     a = ap.parse_args()
 
@@ -104,8 +124,20 @@ def main():
     tmp = out.with_name("video.new")
     shutil.rmtree(tmp, ignore_errors=True)
     tmp.mkdir(parents=True)
-    f = encode(frames, meta["fps"], tmp, Path(a.video), meta["start"], meta["seconds"])
-    shutil.copy(frames / "f_00001.jpg", tmp / "poster.jpg")
+    if a.watermark:  # the person sees the video with a watermark; the clean one waits (lookingportrait/billing.py)
+        keep = work / "clean"
+        shutil.rmtree(keep, ignore_errors=True)
+        keep.mkdir(parents=True)
+        clean = encode(frames, meta["fps"], keep, Path(a.video), meta["start"], meta["seconds"])
+        marked = stamp(frames, work / "vframes-wm", a.watermark)
+        f = encode(marked, meta["fps"], tmp, Path(a.video), meta["start"], meta["seconds"])
+        shutil.copy(marked / "f_00001.jpg", tmp / "poster.jpg")
+        shutil.rmtree(marked, ignore_errors=True)
+        if clean.suffix == f.suffix:
+            settings.update(clean=str(clean.resolve()), watermark=True)
+    else:
+        f = encode(frames, meta["fps"], tmp, Path(a.video), meta["start"], meta["seconds"])
+        shutil.copy(frames / "f_00001.jpg", tmp / "poster.jpg")
     settings.update(file=f.name, frames=meta["n"], out_fps=meta["fps"], out_seconds=meta["seconds"])
     size_mb = f.stat().st_size / 1e6
     (tmp / "settings.json").write_text(json.dumps(settings, indent=1))

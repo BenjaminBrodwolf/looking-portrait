@@ -6,6 +6,8 @@
 - The admin invites people (accounts page). An invite is a link (valid 7 days). If SMTP is set up, the link is also sent
   by email; else the admin copies it and sends it himself (e.g. WhatsApp).
 - Login later: type the email on /login, get a new link by email (valid 30 min). Links work once.
+- Self sign-up (SIGNUP, on by default when email works): anybody types an email on /start, gets a link, and the first
+  click makes a "trial" account (lookingportrait/billing.py holds its limits and the payment).
 - Usage (CPU time, GPU time and cost) is written per account to data/.usage.jsonl. Each account has a GPU switch and a
   GPU limit in USD per month. Later a subscription (e.g. Stripe) only has to set "plan", "gpu" and "gpu_limit_usd".
 
@@ -31,6 +33,8 @@ ADMIN = "admin"  # the id of the password login
 INVITE_DAYS = 7
 LINK_MIN = 30
 DEFAULT_GPU_LIMIT = 3.0  # USD per month for a new account
+TRIAL_GPU_LIMIT = float(os.environ.get("TRIAL_GPU_USD") or 0.5)  # USD per month for an account that signed up itself
+HEAD = re.compile(r"^[a-z0-9][a-z0-9_-]{0,60}$")
 
 
 def now():
@@ -119,7 +123,7 @@ class Accounts:
         return next((self.user(k) for k, u in self.db["users"].items() if u["email"] == email), None)
 
     def create(self, email: str, name: str = "", role: str = "user", by: str = ADMIN, gpu: bool = True,
-               gpu_limit_usd: float = DEFAULT_GPU_LIMIT) -> dict:
+               gpu_limit_usd: float = DEFAULT_GPU_LIMIT, plan: str = "friend") -> dict:
         email = (email or "").strip().lower()
         if not EMAIL.match(email):
             raise ValueError("Bitte eine gültige E-Mail-Adresse eingeben.")
@@ -129,7 +133,7 @@ class Accounts:
             uid = secrets.token_hex(6)
             self.db["users"][uid] = {"email": email, "name": (name or "").strip()[:80], "role": "admin" if role == "admin" else "user",
                                      "active": True, "gpu": bool(gpu), "gpu_limit_usd": self._limit(gpu_limit_usd),
-                                     "plan": "friend", "created": now(), "invited_by": by, "last_login": None, "gen": 1}
+                                     "plan": plan, "paid": [], "created": now(), "invited_by": by, "last_login": None, "gen": 1}
             self._save()
             return self.user(uid)
 
@@ -158,6 +162,8 @@ class Accounts:
                 u["pro"] = bool(data["pro"])
             if data.get("plan") and re.match(r"^[a-z0-9_-]{1,30}$", str(data["plan"])):
                 u["plan"] = data["plan"]
+            if isinstance(data.get("paid"), list):  # heads that are unlocked (bought, or a gift from the admin)
+                u["paid"] = sorted({str(h) for h in data["paid"] if HEAD.match(str(h))})[:500]
             if data.get("logout"):
                 u["gen"] += 1
             self._save()
@@ -170,6 +176,26 @@ class Accounts:
                 raise KeyError(uid)
             self.db["tokens"] = {k: v for k, v in self.db["tokens"].items() if v["uid"] != uid}
             self._save()
+
+    # ---- unlocked heads (lookingportrait/billing.py)
+    def add_paid(self, uid: str, head: str, gpu_plus: float = 0.0) -> bool:
+        """Marks a head as unlocked. True when it was not unlocked before."""
+        with self.lock:
+            u = self.db["users"].get(uid)
+            if not u or head in u.setdefault("paid", []):
+                return False
+            u["paid"].append(head)
+            if gpu_plus and u.get("gpu_limit_usd"):  # 0 = no limit: stays
+                u["gpu_limit_usd"] = self._limit(u["gpu_limit_usd"] + gpu_plus)
+            self._save()
+            return True
+
+    def rename_paid(self, uid: str, old: str, new: str):
+        with self.lock:
+            u = self.db["users"].get(uid)
+            if u and old in u.get("paid", []):
+                u["paid"] = [new if h == old else h for h in u["paid"]]
+                self._save()
 
     def space(self, uid: str) -> Path:
         """The data folder of an account. Admins work in the data folder itself."""
@@ -187,10 +213,21 @@ class Accounts:
             self._save()
         return tok
 
+    def signup_token(self, email: str) -> str:
+        """A link for an email that has no account yet. The account is made when the link is used."""
+        tok = secrets.token_urlsafe(32)
+        with self.lock:
+            self.db["tokens"][hashlib.sha256(tok.encode()).hexdigest()] = {"uid": "", "email": email, "kind": "signup",
+                                                                           "exp": now() + LINK_MIN * 60}
+            self._save()
+        return tok
+
     def peek(self, tok: str) -> dict | None:
         t = self.db["tokens"].get(hashlib.sha256((tok or "").encode()).hexdigest())
         if not t or t["exp"] < now():
             return None
+        if t.get("kind") == "signup":
+            return self.by_email(t["email"]) or {"id": "", "email": t["email"], "name": "", "active": True, "new": True}
         u = self.user(t["uid"])
         return u if u and u["active"] else None
 
@@ -202,6 +239,10 @@ class Accounts:
             if not t or t["exp"] < now():
                 self._save()
                 return None
+            if t.get("kind") == "signup":  # first click: the account is made now (the email is proven)
+                old = self.by_email(t["email"])
+                t["uid"] = old["id"] if old else self.create(t["email"], by="signup", gpu_limit_usd=TRIAL_GPU_LIMIT,
+                                                             plan="trial")["id"]
             u = self.db["users"].get(t["uid"])
             if not u or not u["active"]:
                 self._save()
@@ -232,6 +273,25 @@ class Accounts:
                        f"Hast du das nicht angefordert? Dann kannst du diese E-Mail einfach löschen.\n\n"
                        f"Looking Portrait\n")
         return True
+
+    def send_start(self, email: str, base_url: str) -> str:
+        """Login or sign-up by email: a known address gets a login link, a new one a link that makes a trial account.
+        Returns "login", "signup" or "" (nothing sent: bad address, locked account)."""
+        email = (email or "").strip().lower()
+        if not self.mail.on or not EMAIL.match(email):
+            return ""
+        u = self.by_email(email)
+        if u:
+            return "login" if self.send_link(email, base_url) else ""
+        tok = self.signup_token(email)
+        self.mail.send(email, "Dein Link für Looking Portrait",
+                       f"Hallo\n\nSchön, dass du Looking Portrait testest. Mit diesem Link kommst du in den Editor:\n\n"
+                       f"{base_url}/login/link?t={tok}\n\n"
+                       f"Der Link gilt {LINK_MIN} Minuten und nur einmal. Später meldest du dich mit deiner E-Mail-Adresse an "
+                       f"und bekommst jedes Mal einen neuen Link. Ein Passwort brauchst du nicht.\n\n"
+                       f"Hast du das nicht angefordert? Dann kannst du diese E-Mail einfach löschen. Es wird kein Konto erstellt.\n\n"
+                       f"Looking Portrait\n")
+        return "signup"
 
     def send_ready(self, uid: str, head: str, base_url: str) -> bool:
         """«Dein Portrait ist fertig»: to the account that started the render. False = nothing sent."""
