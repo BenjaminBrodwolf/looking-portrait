@@ -87,11 +87,28 @@ h3{font-size:1rem;margin:0 0 2px}
 .mail{background:var(--soft);border-radius:12px;padding:12px 16px;margin-top:18px}
 /* adjust */
 .edit{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:20px;align-items:start}
+@media (min-width:901px){.edit .stage{position:sticky;top:72px}}
 .stage{background:var(--stage);border-radius:16px;padding:14px;position:relative;min-height:240px}
 .stage looking-portrait{width:100%;border-radius:10px;display:block;margin-inline:auto}
 .stage.round looking-portrait{max-width:440px}
 .cta{position:absolute;left:30px;bottom:30px;background:var(--accent);color:var(--accent-ink);border:0;border-radius:99px;padding:.7em 1.3em;font-weight:650;box-shadow:var(--shadow);cursor:pointer}
+.cta small{display:block;font-weight:500;font-size:.68rem;opacity:.8;line-height:1.1}
+.cta.flash{animation:ctaflash 1.1s ease 2}
+@keyframes ctaflash{50%{box-shadow:0 0 0 10px color-mix(in srgb,var(--accent) 45%,transparent);transform:scale(1.07)}}
+@media (prefers-reduced-motion:reduce){.cta.flash{animation:none;outline:3px solid var(--ink)}}
 .q{margin:0 0 20px}
+.how2{border:1px solid var(--line);border-radius:12px;padding:.7rem .85rem;margin-top:10px;font-size:.88rem;background:var(--bg)}
+.how2 ol{margin:.3rem 0 0;padding-left:1.2rem}.how2 li{margin:.15rem 0}
+.how2 code,.knopf code{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:.05em .35em;font-size:.92em}
+.sl{margin-top:12px}.sl label{display:block;font-weight:600;font-size:.9rem;margin-bottom:2px}
+.sl .ends{display:flex;justify-content:space-between;color:var(--muted);font-size:.8rem}
+.fine{border-top:1px solid var(--line);padding-top:12px;margin-bottom:16px}
+.fine summary{cursor:pointer;font-weight:650}
+.fine>p{color:var(--muted);font-size:.88rem;margin:.4rem 0 0}
+.namerow{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 16px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.namerow span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.namef{display:block;margin-top:20px}.namef strong{display:block;margin-bottom:6px}
+.namef input{padding:.6rem .7rem;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:inherit;font:inherit;width:100%;max-width:340px}
 .q p{margin:0 0 8px;color:var(--muted);font-size:.88rem}
 .seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;border:1px solid var(--line);border-radius:12px;overflow:hidden}
 .seg button{border:0;background:var(--panel);padding:.65rem .4rem;cursor:pointer;font-weight:600;font-size:.95rem}
@@ -190,6 +207,9 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
           </div>
         </div>
         <div id="checkOut"></div>
+        <label class="namef"><strong>Wie heisst das Portrait?</strong>
+          <input type="text" id="headName" maxlength="40" placeholder="Zum Beispiel: Anna" autocomplete="off"></label>
+        <p class="hint" style="margin:.3rem 0 0">So findest du es später wieder. Den Namen siehst nur du.</p>
         <h2 style="margin:22px 0 0">Was soll man sehen?</h2>
         <div class="pick" role="group" aria-label="Ausschnitt">
           <button class="opt" data-full="1" aria-pressed="true" type="button"><div class="shape"></div><strong>Das ganze Foto</strong><small>Mit Schultern und Hintergrund.</small></button>
@@ -241,13 +261,35 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
     <div class="edit">
       <div class="stage" id="stage"></div>
       <div class="card">
+        <div class="namerow"><span>Name: <b id="editName"></b></span><button class="btn small" id="editRename" type="button">Name ändern</button></div>
         <div class="q"><h3>Wie soll es sich bewegen?</h3><p>Probier alle drei. Du siehst es sofort im Bild.</p>
           <div class="seg" data-q="move" role="group" aria-label="Bewegung"><button data-v="calm">Ruhig</button><button data-v="natural">Natürlich</button><button data-v="lively">Lebhaft</button></div>
-          <p class="hidden" id="ownMove" style="margin-top:6px">Jetzt: eigene Werte aus «Alle Einstellungen». Ein Klick auf einen Knopf ersetzt sie.</p></div>
-        <div class="q" id="qSmile"><h3>Wann soll es lächeln?</h3><p>Zum Beispiel, wenn die Maus auf deinem Knopf «Jetzt kaufen» ist. Hier zum Testen: «Dein Knopf» im Bild.</p>
-          <div class="seg" data-q="smile" role="group" aria-label="Lächeln"><button data-v="never">Nie</button><button data-v="hover">Bei deinem Knopf</button><button data-v="near">Maus ist nah</button></div></div>
-        <div class="q"><h3>Soll es blinzeln?</h3><p>Mit Blinzeln wirkt das Gesicht echter.</p>
-          <div class="seg" data-q="blink" role="group" aria-label="Blinzeln"><button data-v="on">Ja</button><button data-v="off">Nein</button></div></div>
+          <p class="hidden" id="ownMove" style="margin-top:6px">Jetzt: deine eigenen Werte. Ein Klick auf einen Knopf ersetzt sie.</p></div>
+        <div class="q" id="qSmile"><h3>Wann soll es lächeln?</h3><p>Das Portrait kann lächeln, wenn die Maus kommt.</p>
+          <div class="seg" data-q="smile" role="group" aria-label="Lächeln"><button data-v="never">Nie</button><button data-v="hover">Bei einem Knopf</button><button data-v="near">Maus ist nah</button></div>
+          <div class="how2 hidden" id="smileHover"><strong>So geht «Bei einem Knopf»</strong>
+            <ol><li>Auf deiner Webseite gibt es einen wichtigen Knopf. Zum Beispiel «Jetzt kaufen».</li>
+              <li>Geht die Maus auf diesen Knopf, schaut das Portrait hin und lächelt.</li>
+              <li>Probier es hier: Geh mit der Maus auf den Beispiel-Knopf <b>«Jetzt kaufen»</b> im Bild.</li></ol>
+            <p style="margin:.4rem 0 0"><button class="btn small" id="showCta" type="button">Beispiel-Knopf zeigen</button></p>
+            <p style="margin:.4rem 0 0;color:var(--muted)">Welcher Knopf es auf deiner Seite ist, bestimmst du im Schritt «Einbauen». Dort steht, wie es geht.</p></div>
+          <div class="how2 hidden" id="smileNear">Das Portrait lächelt, wenn die Maus nah am Gesicht ist. Probier es: Geh mit der Maus zum Gesicht.</div>
+          <div class="sl" id="smileMaxRow"><label for="smileMax">Wie stark lächelt es?</label>
+            <input type="range" id="smileMax" data-k="smile-max" min="0.3" max="1" step="0.05">
+            <div class="ends"><span>Nur leicht</span><span>Stark</span></div></div></div>
+        <div class="q"><h3>Wie oft soll es blinzeln?</h3><p>Mit Blinzeln wirkt das Gesicht echter.</p>
+          <div class="seg" data-q="blink" role="group" aria-label="Blinzeln"><button data-v="off">Nie</button><button data-v="rare">Selten</button><button data-v="normal">Normal</button><button data-v="often">Oft</button></div></div>
+        <details class="fine" id="fine"><summary>Feiner einstellen</summary>
+          <p>Nur wenn du willst. Du siehst jede Änderung sofort im Bild.</p>
+          <div class="sl"><label for="fRange">Wie weit dreht sich der Kopf?</label><input type="range" id="fRange" data-k="range" min="0.3" max="1" step="0.05"><div class="ends"><span>Wenig</span><span>Weit</span></div></div>
+          <div class="sl"><label for="fEase">Wie schnell folgt der Kopf der Maus?</label><input type="range" id="fEase" data-k="ease" min="0.02" max="0.14" step="0.005"><div class="ends"><span>Langsam</span><span>Schnell</span></div></div>
+          <div class="sl" id="fGazeRow"><label for="fGaze">Wie stark bewegen sich die Augen?</label><input type="range" id="fGaze" data-k="gaze" min="0" max="3" step="0.1"><div class="ends"><span>Gar nicht</span><span>Stark</span></div></div>
+          <div class="sl" id="fBodyRow"><label for="fBody">Wie stark bewegen sich Haare und Schultern mit?</label><input type="range" id="fBody" data-k="body" min="0" max="1.5" step="0.05"><div class="ends"><span>Gar nicht</span><span>Stark</span></div></div>
+          <div class="sl"><label for="fBreathe">Bewegung, wenn die Maus still ist</label><input type="range" id="fBreathe" data-k="breathe" min="0" max="0.5" step="0.05"><div class="ends"><span>Keine</span><span>Viel</span></div></div>
+          <div class="sl"><label>Wohin schaut es, wenn die Maus weg ist?</label>
+            <div class="seg" data-q="idle" role="group" aria-label="Blick ohne Maus"><button data-v="front">Nach vorne</button><button data-v="button">Zum Knopf</button></div></div>
+          <p style="margin-top:12px"><button class="btn small" id="fineReset" type="button">Zurück auf «Natürlich»</button></p>
+        </details>
         <div class="foot"><span class="saved" id="saved" role="status"></span><button class="btn primary" id="toDone">Weiter: Einbauen ›</button></div>
         <div class="help">
           <strong>Etwas sieht komisch aus?</strong>
@@ -310,6 +352,11 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
         <p class="hint">Füge diese 2 Zeilen dort ein, wo das Portrait sein soll.</p>
         <pre id="code"></pre>
         <div class="row"><button class="btn primary" id="copyCode">Code kopieren</button><a class="btn" id="zipBtn" download title="Alle Dateien, wenn du sie auf deinem eigenen Server haben willst">ZIP laden</a></div>
+        <div class="how2 knopf" id="knopfHow"><strong>Dein Knopf</strong>
+          <p style="margin:.3rem 0" id="knopfText"></p>
+          <p style="margin:.3rem 0">Schreib dazu <code>data-look-here</code> in deinen Knopf oder Link. Zum Beispiel:</p>
+          <pre id="knopfCode" style="margin:.3rem 0">&lt;a href="/kaufen" data-look-here&gt;Jetzt kaufen&lt;/a&gt;</pre>
+          <p style="margin:.3rem 0;color:var(--muted)">Du kannst das Wort in mehrere Knöpfe schreiben. Ohne das Wort schaut das Portrait nur der Maus nach.</p></div>
         <p class="hint" style="margin:16px 0 0">So geht es bei:</p>
         <details class="how"><summary>WordPress</summary><p>Seite bearbeiten. Block hinzufügen: «Individuelles HTML». Code einfügen. Aktualisieren.</p></details>
         <details class="how"><summary>Squarespace</summary><p>Seite bearbeiten. Block «Code» hinzufügen. Code einfügen. Das geht nicht im kleinsten Abo.</p></details>
@@ -408,7 +455,11 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
     lively:  { ease: 0.1,   smooth: 0.4,  range: 1,    reach: 0.45, body: 1.2, gaze: 2.4, breathe: 0.3 },
   };
   const MOVE_MATCH = ["ease", "smooth", "range", "reach", "body", "breathe"]; // gaze is left out: «Augen ruhiger» changes it
-  const BLINK_ON = "3.5 8";
+  const BLINK = { rare: "6 12", normal: "3.5 8", often: "2 4.5" };
+  const BLINK_ON = BLINK.normal;
+  const LOOK_BUTTON = "[data-look-here]";
+  const slug = (t) => String(t || "").toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss")
+    .normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
   const CALM_EYES = { gaze: 1.4, "gaze-limit": 0.5 };
 
   let me = {}, heads = [], jobs = [], allJobs = [], gpuOk = false;
@@ -532,7 +583,7 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
     show($("#drop"), !f); show($("#chosen"), !!f); show($("#goErr"), false);
     $("#checkOut").innerHTML = ""; $("#go").disabled = true; $("#goHint").textContent = "";
     if ($("#thumb").src.startsWith("blob:")) URL.revokeObjectURL($("#thumb").src);
-    if (!f) { $("#file").value = ""; return; }
+    if (!f) { $("#file").value = ""; $("#headName").value = ""; delete $("#headName").dataset.typed; return; }
     if (!/^image\/(jpeg|png|webp)$/.test(f.type)) {
       $("#fileName").textContent = f.name; $("#checkState").textContent = "";
       $("#checkOut").innerHTML = `<div class="msg err">Das ist kein JPG, PNG oder WebP. Bitte ein anderes Foto nehmen.</div>`;
@@ -540,6 +591,10 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
     }
     $("#thumb").src = URL.createObjectURL(f);
     $("#fileName").textContent = f.name;
+    // a name from the file, but not from a camera shot or a name like IMG_1234
+    const base = f.name.replace(/\.[^.]+$/, ""), own = $("#headName");
+    if (!own.dataset.typed) own.value = /^(kamera|img|dsc|pxl|image|foto|photo|bild|screenshot|whatsapp|[\d\s_-]+)/i.test(base) ? "" : base.replace(/[_-]+/g, " ").slice(0, 40);
+    if (!own.value) own.focus();
     checkPhoto(f);
   }
   async function checkPhoto(f) {
@@ -560,6 +615,7 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
     $("#checkOut").innerHTML = c.tips.length ? `<div class="msg warn"><strong>Tipp für ein besseres Ergebnis</strong>${list(c.tips)}Du kannst trotzdem weitermachen.</div>` : "";
     $("#goHint").textContent = "Dauert etwa " + (gpuOk ? "5" : full ? "20" : "10") + " Minuten.";
   }
+  $("#headName").oninput = () => { $("#headName").dataset.typed = $("#headName").value ? "1" : ""; if (!$("#headName").value) delete $("#headName").dataset.typed; };
   $("#file").onchange = () => { const f = $("#file").files[0]; if (f) setPhoto(f); };
   $("#otherPhoto").onclick = () => setPhoto(null);
   $("#camBtn").onclick = () => window.CameraPhoto?.open($("#file"), { name: "kamera" });
@@ -579,9 +635,10 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
   $("#go").onclick = async () => {
     if (!photo || !checkOk) return;
     $("#go").disabled = true; $("#goHint").textContent = "Lädt hoch …"; show($("#goErr"), false);
-    // the name comes from the file name; the server makes it free of clashes (anna, anna-2 …)
-    const name = photo.name.replace(/\.[^.]+$/, "").toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "portrait";
-    const q = new URLSearchParams({ name, auto: "1", full: full ? "1" : "0", device: "auto", alt: "" });
+    // the name is what the person typed, else the file name; the server makes it free of clashes (anna, anna-2 …)
+    const typed = $("#headName").value.trim();
+    const name = (slug(typed) || slug(photo.name.replace(/\.[^.]+$/, ""))).slice(0, 40).replace(/-+$/, "") || "portrait";
+    const q = new URLSearchParams({ name, auto: "1", full: full ? "1" : "0", device: "auto", alt: typed });
     try {
       const r = await api("/api/heads?" + q, { method: "POST", body: photo });
       sessionStorage.setItem("lp-wait-pic", ""); waitPic = $("#thumb").src; // shown while waiting (this visit only)
@@ -675,8 +732,10 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
     for (const [k, val] of Object.entries(at)) el.setAttribute(k, val);
     $("#stage").classList.toggle("round", !m.poster);
     $("#stage").append(el);
-    $("#stage").insertAdjacentHTML("beforeend", `<button class="cta" data-look-here>Dein Knopf</button>`);
+    $("#stage").insertAdjacentHTML("beforeend", `<button class="cta" id="cta" type="button" data-look-here><small>Beispiel-Knopf</small>Jetzt kaufen</button>`);
     show($("#qSmile"), !!ex.smile);
+    $("#editName").textContent = name;
+    show($("#fGazeRow"), !!m.body?.gaze); show($("#fBodyRow"), !!m.body);
 
     player = { ...(m.player || {}) };
     const fresh = !m.player;   // never adjusted: start with «Natürlich» and save it, so the link shows the same
@@ -690,25 +749,67 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
     if (!el) return;
     for (const [k, v] of Object.entries(player)) if (el.getAttribute(k) !== String(v)) el.setAttribute(k, v);
   }
+  const blinkKind = () => {
+    const min = parseFloat(String(player["blink-every"] ?? BLINK_ON));
+    return !min ? "off" : min >= 5 ? "rare" : min < 3 ? "often" : "normal";
+  };
   const answers = () => ({
     move: Object.keys(MOVE).find((k) => MOVE_MATCH.every((a) => Math.abs(Number(player[a] ?? NaN) - MOVE[k][a]) < 1e-6)) || "",
     smile: ["never", "hover", "near"].includes(player["smile-on"]) ? player["smile-on"] : player["smile-on"] === undefined ? "hover" : "",
-    blink: /^0?(\s|$)/.test(String(player["blink-every"] ?? BLINK_ON).trim()) && !parseFloat(player["blink-every"]) ? "off" : "on",
+    blink: blinkKind(),
+    idle: player["look-at"] ? "button" : "front",
   });
+  const SLIDER_DEFAULT = { "smile-max": 1, range: 0.85, ease: 0.05, gaze: 2, body: 0, breathe: 0 };
   function showAnswers() {
     const a = answers();
     document.querySelectorAll("#v-edit .seg").forEach((g) => g.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === a[g.dataset.q]))));
     show($("#ownMove"), !a.move);
+    show($("#smileHover"), a.smile === "hover"); show($("#smileNear"), a.smile === "near"); show($("#smileMaxRow"), a.smile !== "never");
+    document.querySelectorAll("#v-edit input[type=range]").forEach((r) => { r.value = player[r.dataset.k] ?? SLIDER_DEFAULT[r.dataset.k]; });
+  }
+  function flashCta() {
+    const c = $("#cta"); if (!c) return;
+    c.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    c.classList.remove("flash"); void c.offsetWidth; c.classList.add("flash");
   }
   document.querySelectorAll("#v-edit .seg").forEach((g) => g.addEventListener("click", (e) => {
     const b = e.target.closest("button"); if (!b || !cur) return;
     const q = g.dataset.q, v = b.dataset.v;
     if (q === "move") Object.assign(player, MOVE[v], calmEyes() ? CALM_EYES : {});
     if (q === "smile") player["smile-on"] = v;
-    if (q === "blink") player["blink-every"] = v === "off" ? "0" : (parseFloat(cur.manifest.player?.["blink-every"]) ? cur.manifest.player["blink-every"] : BLINK_ON);
+    if (q === "blink") player["blink-every"] = v === "off" ? "0" : BLINK[v];
+    if (q === "idle") { if (v === "button") player["look-at"] = LOOK_BUTTON; else { delete player["look-at"]; el.removeAttribute("look-at"); } }
     applyPlayer(); showAnswers(); save();
-    if (q === "blink" && v === "on") el.blinkNow?.();
+    if (q === "blink" && v !== "off") el.blinkNow?.();
+    if ((q === "smile" && v === "hover") || (q === "idle" && v === "button")) flashCta();
   }));
+  $("#showCta").onclick = flashCta;
+  // sliders: the picture changes while you drag; saved a moment later
+  let smileWas = null;
+  const smileShowEnd = () => { if (smileWas === null || !el) return; el.setAttribute("smile-on", player["smile-on"] ?? "hover"); smileWas = null; };
+  document.querySelectorAll("#v-edit input[type=range]").forEach((r) => {
+    r.addEventListener("input", () => {
+      if (!cur) return;
+      const k = r.dataset.k; player[k] = Number(r.value);
+      applyPlayer(); save();
+      if (k === "smile-max") { smileWas = 1; el.setAttribute("smile-on", "always"); }   // show the smile while the strength is set
+      else { show($("#ownMove"), !answers().move); document.querySelectorAll('#v-edit .seg[data-q="move"] button').forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === answers().move))); }
+    });
+    if (r.dataset.k === "smile-max") { r.addEventListener("change", () => setTimeout(smileShowEnd, 1200)); r.addEventListener("blur", smileShowEnd); }
+  });
+  $("#fineReset").onclick = () => {
+    if (!cur) return;
+    Object.assign(player, MOVE.natural, calmEyes() ? CALM_EYES : {});
+    delete player["look-at"]; el.removeAttribute("look-at");
+    applyPlayer(); showAnswers(); save();
+  };
+  $("#editRename").onclick = async () => {
+    if (!cur) return;
+    const old = cur.name, to = slug(await ask({ title: "Name ändern", text: "Den Namen siehst nur du. Erlaubt sind Buchstaben, Zahlen und der Strich.", ok: "Speichern", value: old })).slice(0, 40).replace(/-+$/, "");
+    if (!to || to === old) return;
+    try { await flush(); const r = await post(`/api/heads/${enc(old)}/rename`, { to }); go("p=" + (r?.name || to)); }
+    catch (e) { if (e.message !== "login") await ask({ title: "Das hat nicht geklappt", text: e.message, ok: "OK" }); }
+  };
 
   // saving: by itself, a moment after every change
   let saveTimer = 0, saving = null;
@@ -924,6 +1025,9 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
   };
   async function showDone() {
     view("done"); show($("#shareErr"), false);
+    const sm = cur.manifest.player?.["smile-on"] ?? "hover", hasSmile = !!cur.manifest.extras?.smile;
+    $("#knopfText").textContent = hasSmile && sm === "hover" ? "Du hast gewählt: Das Portrait lächelt bei einem Knopf. Jetzt sagst du ihm, welcher Knopf das auf deiner Seite ist."
+      : "Wenn du willst, schaut das Portrait zu einem Knopf auf deiner Seite, sobald die Maus darauf ist.";
     clearTimeout(payTimer);
     if (payBack) {
       history.replaceState(null, "", location.pathname + location.hash);
@@ -957,7 +1061,6 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
   // ---------- extra: the portrait plays a reference video, result = a video file to download ----------
   // Same server part as the full editor's page «Referenzvideo» (driver.html), with fixed good values.
   let vidTimer = 0, vidPick = null, vidList = null;   // vidPick: { name, sample, seconds }
-  const slug = (t) => t.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
   const photoName = () => (cur.manifest.settings?.photo || cur.name).split(/[\\/]/).pop().replace(/\.[^.]+$/, "");
   const seriesName = (video) => slug(`${cur.name}-${video}`).slice(0, 60).replace(/-+$/, "");
   const vidJob = () => allJobs.find((j) => j.page === "driver" && (j.state === "queued" || j.state === "running") && vidList?.mine.has(j.name.replace(/^Video /, "")));
