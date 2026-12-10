@@ -139,6 +139,11 @@ def page(src, lang):
         raise SystemExit("index.html: language button not found")
     p = REL.sub(lambda m: f'{m.group(1)}="/', p).replace("url(assets/", "url(/assets/")
     p = p.replace('href="/./"', 'href="/"')
+    if lang == "en":  # picture descriptions (alt) are German in the source
+        p = re.sub(r'(data-alt-en="([^"]*)"><img [^>]*?alt=")[^"]*"', lambda m: m.group(1) + m.group(2) + '"', p)
+        for de, en in (("Frau mit lila Mütze", "Woman with a purple beanie"), ("Die Prinzessin spricht", "The princess speaks"),
+                       ("Madame Leblanc zwinkert", "Madame Leblanc winks"), ("Mona Lisa staunt", "Mona Lisa is amazed")):
+            p = p.replace(f'="{de}"', f'="{en}"')
     if f'<span lang="{other}"' in p:
         raise SystemExit(f"{lang}: text of the other language is left")
     return p
