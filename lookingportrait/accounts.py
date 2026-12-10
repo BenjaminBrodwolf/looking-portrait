@@ -103,7 +103,7 @@ class Mail:
     def on(self) -> bool:
         return bool(self.host and self.sender and (self.password or self.host == "test"))
 
-    def send(self, to: str, subject: str, text: str, button: str = "Öffnen"):
+    def send(self, to: str, subject: str, text: str, button: str = "Öffnen", reply_to: str = ""):
         """text = the plain mail. The same text also goes out as HTML in the look of the web site:
         a line that is only a link becomes a button with the label `button`."""
         msg = EmailMessage()
@@ -113,7 +113,7 @@ class Mail:
         # complete headers: mail without Date / Message-ID looks like spam to many filters
         msg["Date"] = formatdate(localtime=True)
         msg["Message-ID"] = make_msgid(domain=self.sender.rpartition("@")[2] or "lookingportrait.com")
-        msg["Reply-To"] = self.sender
+        msg["Reply-To"] = reply_to or self.sender  # support chat: an answer by email goes to the customer
         msg["Auto-Submitted"] = "auto-generated"
         msg.set_content(text)
         msg.add_alternative(mail_html(subject, text, button), subtype="html")

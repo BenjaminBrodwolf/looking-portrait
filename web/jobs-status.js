@@ -81,7 +81,7 @@
     const hasLogout = !!document.getElementById("logoutBtn");
     const who = me.admin ? (me.email || "Admin") : (me.name || me.email);
     meBox.innerHTML = `${me.auth || me.email ? `<span class="who" title="${esc(me.email)}">${esc(who)}</span>` : ""}
-      ${me.admin ? `<a href="accounts.html">Konten</a>` : ""}
+      ${me.admin ? `<a href="accounts.html">Konten</a><a href="support.html">Support</a>` : ""}
       ${me.auth && !hasLogout ? `<a href="/logout">Abmelden</a>` : ""}`;
     meBox.classList.toggle("hidden", !meBox.textContent.trim());
     banner.classList.toggle("hidden", !me.viewing);

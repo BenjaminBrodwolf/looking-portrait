@@ -12,6 +12,7 @@ On a server (password protected, see Dockerfile.editor):
 Accounts (lookingportrait/accounts.py): the password login is the admin. The admin invites friends on /web/accounts.html;
 they log in with a link by email (SMTP_HOST, SMTP_USER, SMTP_PASSWORD; without SMTP the admin sends the link himself).
 Each friend works in data/users/<id>/ and sees only their own heads. PUBLIC_URL = the address in the links.
+Support chat (lookingportrait/support.py): «Hilfe» in the editor, the admin answers on /web/support.html.
 Anybody can sign up on /start (email link, plan "trial"): 1 free head with a watermark; a payment over Payrexx
 unlocks a head (lookingportrait/billing.py; PAYREXX_INSTANCE, PAYREXX_API_KEY). SIGNUP=0 turns sign-up off.
 
@@ -44,6 +45,7 @@ from lookingportrait.billing import WATERMARK, Billing, Refused
 from lookingportrait.export import BODY_SCRIPTS, write_pages
 from lookingportrait.jobs import Jobs
 from lookingportrait.paths import ROOT, WEB
+from lookingportrait.support import Support
 from lookingportrait import share
 
 NAME = re.compile(r"^[a-z0-9][a-z0-9_-]{0,60}$")
@@ -55,8 +57,10 @@ MAX_BODY = 60 * 1024 * 1024
 PHOTO_TYPES = {b"\xff\xd8\xff": ".jpg", b"\x89PNG": ".png", b"RIFF": ".webp"}
 SESSION_DAYS = 30
 PRO_PAGES = {"editor.html", "driver.html", "3d.html"}  # the full editor; other accounts get web/einfach.html
+ADMIN_PAGES = {"support.html"}  # the admin answers the support chat there
 ACCOUNTS: Accounts = None  # set in main()
 BILLING: Billing = None  # set in main(): free trial and payment (lookingportrait/billing.py)
+SUPPORT: Support = None  # set in make_handler(): the support chat (lookingportrait/support.py)
 SIGNUP = os.environ.get("SIGNUP", "1") != "0"  # anybody may make a trial account with an email (needs SMTP_*)
 SIGNUP_MAX_DAY = int(os.environ.get("SIGNUP_MAX_DAY") or 200)  # sign-up mails per day, against misuse
 PUBLIC_URL = ""  # set in main(): the editor's address in emailed links
@@ -275,9 +279,10 @@ def machine() -> dict:
 
 
 def make_handler(data: Path, auth: Auth):
-    global BILLING
+    global BILLING, SUPPORT
     if BILLING is None or BILLING.accounts is not ACCOUNTS:
         BILLING = Billing(data, ACCOUNTS)
+    SUPPORT = support = Support(data, ACCOUNTS)
     shares = share.Shares(data)  # public demo links of all accounts (paths relative to data)
     drivers: dict[Path, DriverAPI] = {}
 
@@ -504,6 +509,8 @@ def make_handler(data: Path, auth: Auth):
                 return self.json(self.me_info())
             if path == "/api/accounts":
                 return self.accounts_list() if self.admin else self.send(403, "nur für den Admin")
+            if path.startswith("/api/support"):
+                return self.support_get(path)
             if path in ("/", "/editor", "/editor/"):
                 head = parse_qs(urlparse(self.path).query).get("head", [""])[0]
                 # customers land in the light editor; the admin and «Profi» accounts in the full one
@@ -514,7 +521,7 @@ def make_handler(data: Path, auth: Auth):
             elif self.api3d.get(self, path):
                 pass
             elif path.startswith("/web/"):
-                if path[5:] in PRO_PAGES and not self.pro():
+                if (path[5:] in PRO_PAGES and not self.pro()) or (path[5:] in ADMIN_PAGES and not self.admin):
                     return self.redirect("/web/einfach.html")
                 self.file(WEB, path[5:])
             elif path.startswith("/dist/"):
@@ -682,6 +689,8 @@ def make_handler(data: Path, auth: Auth):
                 return
             if path.startswith("/api/accounts") or path == "/api/view":
                 return self.accounts_post(path) if self.admin else self.send(403, "nur für den Admin")
+            if path.startswith("/api/support"):
+                return self.support_post(path)
             if path in ("/api/gpu/off", "/api/settings") and not self.admin:
                 return self.send(403, "nur für den Admin")
             if path == "/api/heads":
@@ -1019,6 +1028,74 @@ def make_handler(data: Path, auth: Auth):
                     err = f"E-Mail ging nicht raus: {e}"
             return self.json({"id": u["id"], "email": u["email"], "link": link, "sent": sent, "error": err})
 
+        # ---- support chat (lookingportrait/support.py)
+        def support_mine(self) -> dict:
+            """The conversation of the logged-in customer."""
+            uid = self.me["id"]
+            return {"admin": False, "messages": support.messages(uid), "unread": support.unread(uid, "user"),
+                    "mail": ACCOUNTS.mail.on and bool(self.me["email"])}
+
+        def support_thread(self, u: dict) -> dict:
+            """For the admin: one conversation, with the account and its portraits."""
+            dist = ACCOUNTS.space(u["id"]) / "dist"
+            heads = [self.head_info(p.parent) for p in sorted(dist.glob("*/manifest.json")) if NAME.match(p.parent.name)]
+            return {"user": {k: u.get(k) for k in ("id", "email", "name", "plan", "paid", "active", "created", "last_login")},
+                    "heads": heads, "messages": support.messages(u["id"]), "unread": support.unread(u["id"], "admin")}
+
+        def support_user(self, uid: str) -> dict | None:
+            u = ACCOUNTS.user(uid)
+            return u if u and u["role"] != "admin" else None
+
+        def support_get(self, path):
+            if path == "/api/support":
+                if self.admin:
+                    return self.json({"admin": True, "unread": support.unread_admin(), "threads": support.overview(),
+                                      "mail": ACCOUNTS.mail.on})
+                return self.json(self.support_mine())
+            if not self.admin:
+                return self.send(403, "nur für den Admin")
+            m = re.match(r"^/api/support/([0-9a-f]{12})(?:/pic/([^/]+))?$", path)
+            u = self.support_user(m[1]) if m else None
+            if not u:
+                return self.send(404, "Konto nicht gefunden")
+            if not m[2]:
+                return self.json(self.support_thread(u))
+            # the picture of one portrait of this customer (the admin's own /dist/ shows other files)
+            d = ACCOUNTS.space(u["id"]) / "dist" / m[2]
+            if not NAME.match(m[2]) or not (d / "manifest.json").is_file():
+                return self.send(404, "nicht gefunden")
+            return self.send(200, share.preview_image(d, json.loads((d / "manifest.json").read_text(encoding="utf-8"))), "image/jpeg")
+
+        def support_post(self, path):
+            try:
+                data = json.loads(self.body() or b"{}")
+            except ValueError:
+                return self.send(400, "kein gültiges JSON")
+            try:
+                if not self.admin:
+                    uid = self.me["id"]
+                    if path == "/api/support/seen":
+                        support.seen(uid, "user")
+                    elif path == "/api/support":
+                        if not ACCOUNTS.allow_try("support:" + uid, 20):
+                            return self.send(429, "Das waren viele Nachrichten. Bitte warte ein paar Minuten.")
+                        head = str(data.get("head") or "")
+                        support.post(uid, "user", data.get("text"), head if self.head_dir(head) else None, self.base_url())
+                    else:
+                        return self.send(404, "")
+                    return self.json(self.support_mine())
+                m = re.match(r"^/api/support/([0-9a-f]{12})(/seen)?$", path)
+                u = self.support_user(m[1]) if m else None
+                if not u:
+                    return self.send(404, "Konto nicht gefunden")
+                if m[2]:
+                    support.seen(u["id"], "admin")
+                else:
+                    support.post(u["id"], "admin", data.get("text"), None, self.base_url())
+                return self.json(self.support_thread(u))
+            except ValueError as e:
+                return self.send(400, str(e))
+
         def device(self, want):
             """cpu or gpu; None = gpu asked but not set up (answered already when the account may not use it)."""
             if want == "auto":  # light editor: the fast way when this account may use it, else the server
@@ -1062,6 +1139,7 @@ def make_handler(data: Path, auth: Auth):
                     ACCOUNTS.delete(m[1])
                 except KeyError:
                     return self.send(404, "Konto nicht gefunden")
+                support.drop(m[1])
                 return self.accounts_list()
             if urlparse(self.path).path == "/api/driver/mask":
                 return self.driver.mask(self, "DELETE")
