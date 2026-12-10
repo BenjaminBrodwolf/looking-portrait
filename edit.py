@@ -183,7 +183,9 @@ Du brauchst kein Passwort und keine Kreditkarte.</p>
 <input type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px">
 <button>Gratis testen</button></form>
 <p>Wir schicken dir einen Link. Mit dem Link bist du drin. Hast du schon ein Konto? Dann geht es genau gleich.</p>
-<p style="font-size:.82rem">Lade nur Fotos hoch, die du verwenden darfst. Deine Fotos siehst nur du.
+<p style="font-size:.82rem">Mit der Anmeldung akzeptierst du die <a href="https://lookingportrait.com/agb.html" target="_blank" rel="noopener">AGB</a>
+und die <a href="https://lookingportrait.com/datenschutz.html" target="_blank" rel="noopener">Datenschutzerklärung</a>.
+Lade nur Fotos hoch, die du verwenden darfst. Deine Fotos siehst nur du.
 Fragen: <a href="mailto:hello@lookingportrait.com">hello@lookingportrait.com</a></p>"""
 
 
@@ -862,7 +864,9 @@ def make_handler(data: Path, auth: Auth):
                 shares.remove(d)
             trash = self.dist / ".papierkorb"
             trash.mkdir(exist_ok=True)
-            d.rename(trash / f"{name}-{time.strftime('%Y%m%d-%H%M%S')}")
+            gone = trash / f"{name}-{time.strftime('%Y%m%d-%H%M%S')}"
+            d.rename(gone)
+            os.utime(gone)  # the 30 days of empty_trash_once() count from now
             return self.json({"deleted": name})
 
         def unused_name(self, root: str) -> str:
@@ -1079,6 +1083,29 @@ def make_handler(data: Path, auth: Auth):
     return H
 
 
+TRASH_DAYS = 30  # the privacy page (site/datenschutz.html) promises this
+
+
+def empty_trash_once(data: Path, now: float | None = None) -> int:
+    """Removes deleted heads (dist/.papierkorb/ of the admin and of every account) that are older than TRASH_DAYS."""
+    now, n = now or time.time(), 0
+    for trash in [data / "dist" / ".papierkorb", *data.glob("users/*/dist/.papierkorb")]:
+        for d in trash.iterdir() if trash.is_dir() else []:
+            try:
+                if now - d.stat().st_mtime > TRASH_DAYS * 86400:
+                    shutil.rmtree(d) if d.is_dir() else d.unlink()
+                    n += 1
+            except OSError as e:
+                print("Papierkorb:", e, flush=True)
+    return n
+
+
+def empty_trash(data: Path):
+    while True:
+        empty_trash_once(data)
+        time.sleep(12 * 3600)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--data", type=Path, default=Path(os.environ.get("LP_DATA", ROOT)),
@@ -1116,6 +1143,7 @@ def main():
         POOL.start()  # deletes GPUs a crashed or updated server left running
         threading.Thread(target=gpu.sweep, kwargs={"max_age_s": 7200}, daemon=True).start()  # and older strays
     JOBS.resume(old_note=data / ".render-job.json")
+    threading.Thread(target=empty_trash, args=(data,), daemon=True).start()
     srv = ThreadingHTTPServer((a.host, a.port), make_handler(data, auth))
     url = f"http://localhost:{a.port}/"
     print(f"Editor: {url}  Daten: {data}  Passwort: {'ja' if auth.on else 'nein'}  E-Mail: {'ja' if ACCOUNTS.mail.on else 'nein'}  Selbst anmelden: {'ja' if signup_on() else 'nein'}  Bezahlen: {'ja' if BILLING.on else 'nein'}   (Ctrl+C zum Beenden)", flush=True)
