@@ -26,7 +26,7 @@ Der grosse Editor, das 7×7-Raster aus einem Video und das 3D-Modell gehören ni
 
 ## Bezahlen (Payrexx)
 
-Preis: `PRICE_HEAD_CHF` (Standard 12), einmal pro Portrait. Ablauf:
+Preis: `PRICE_HEAD_CHF` (Standard 7), einmal pro Portrait. Ablauf:
 
 1. Knopf «Freischalten» im Schritt 4 → `POST /api/heads/<name>/buy` → wir legen bei Payrexx eine Bezahl-Seite an (Gateway) und leiten dorthin.
 2. Payrexx schickt die Person zurück auf `/pay/back?o=<Bestellung>` und ruft `POST /pay/hook` auf (Webhook).

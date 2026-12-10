@@ -179,8 +179,6 @@
   .step:nth-child(1) p{color:var(--muted)}
 
   /* tickets (pricing) */
-  .selfmade{display:flex;flex-wrap:wrap;gap:16px 28px;align-items:center;justify-content:space-between;border:2px dashed var(--gold,#c9a24a);border-radius:18px;padding:22px 26px;margin:0 0 32px}
-  .selfmade h3{margin:0 0 6px}.selfmade p{margin:0;color:var(--muted);max-width:34em}
   .tickets{display:grid;grid-template-columns:repeat(3,1fr);gap:28px;align-items:stretch}
   @media (max-width:900px){ .tickets{grid-template-columns:1fr} }
   .ticket{position:relative;display:flex;flex-direction:column;background:#fffdf7;color:#17131c;border:2px solid var(--ink);border-radius:16px;padding:28px 26px 26px;box-shadow:6px 6px 0 var(--ink)}
@@ -379,23 +377,18 @@
     <div class="wrap">
       <h2><span lang="de">Eintritt <em>&amp;</em> Preise</span><span lang="en">Admission <em>&amp;</em> pricing</span></h2>
       <p class="sub"><span lang="de">Einmal bezahlen, für immer hängen lassen. Kein Abo.</span><span lang="en">Pay once, let it hang forever. No subscription.</span></p>
-      <div class="selfmade">
-        <div><h3><span lang="de">Selber machen</span><span lang="en">Do it yourself</span></h3>
-          <p><span lang="de">Foto hochladen, ein paar Minuten warten, fertig. Das erste Porträt ist gratis zum Testen. Ohne Passwort, ohne Kreditkarte.</span><span lang="en">Upload a photo, wait a few minutes, done. Your first portrait is free to try. No password, no credit card.</span></p></div>
-        <a class="btn" href="https://editor.lookingportrait.com/start" data-look-here><span lang="de">Gratis testen</span><span lang="en">Try it free</span></a>
-      </div>
       <div class="tickets">
         <div class="ticket">
           <span class="t"><span lang="de">Einzelstück</span><span lang="en">Single piece</span></span>
           <h3><span lang="de">Ein Porträt</span><span lang="en">One portrait</span></h3>
-          <div class="amount">CHF 49</div>
+          <div class="amount">CHF 7</div>
           <div class="per"><span lang="de">pro Porträt</span><span lang="en">per portrait</span></div>
           <ul>
-            <li><span lang="de">Fertiges Porträt, 49 Blickrichtungen</span><span lang="en">Finished portrait, 49 gaze directions</span></li>
+            <li><span lang="de">Selber machen: Foto hochladen, ein paar Minuten warten</span><span lang="en">Do it yourself: upload a photo, wait a few minutes</span></li>
+            <li><span lang="de">Erst gratis testen, dann bezahlen</span><span lang="en">Try it free first, pay later</span></li>
             <li><span lang="de">Einbau-Code zum Kopieren</span><span lang="en">Copy-paste embed code</span></li>
-            <li><span lang="de">Eine Korrektur inklusive</span><span lang="en">One revision included</span></li>
           </ul>
-          <a class="btn alt" href="#hello"><span lang="de">Anfragen</span><span lang="en">Request</span></a>
+          <a class="btn alt" href="https://editor.lookingportrait.com/start"><span lang="de">Gratis testen</span><span lang="en">Try it free</span></a>
         </div>
         <div class="ticket hot">
           <span class="badge"><span lang="de">Beliebt</span><span lang="en">Popular</span></span>

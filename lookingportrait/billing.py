@@ -55,7 +55,7 @@ class Billing:
         self.instance = (env.get("PAYREXX_INSTANCE") or "").strip()
         self.key = (env.get("PAYREXX_API_KEY") or "").strip()
         self.hook_key = (env.get("PAYREXX_WEBHOOK_KEY") or "").strip()
-        self.price = round(float(env.get("PRICE_HEAD_CHF") or 12), 2)
+        self.price = round(float(env.get("PRICE_HEAD_CHF") or 7), 2)
         self.free_heads = int(env.get("FREE_HEADS") or 1)
         self.trial_renders = int(env.get("TRIAL_RENDERS") or 6)
         self.lock = threading.RLock()
