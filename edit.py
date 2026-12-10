@@ -633,7 +633,7 @@ def make_handler(data: Path, auth: Auth):
                 st = man.get("settings") or {}
                 photo = Path(st.get("photo", ""))
                 if not photo.is_file():
-                    return self.send(409, f"Foto nicht gefunden: {photo.name}. Bitte das Foto mit «Neuer Kopf» "
+                    return self.send(409, f"Foto nicht gefunden: {photo.name}. Bitte das Foto mit «Neues Portrait» "
                                           f"nochmal hochladen, mit dem gleichen Namen.")
                 preview = bool(data.get("preview"))
                 job = name if name.endswith("-preview") or not preview else name + "-preview"
@@ -643,7 +643,7 @@ def make_handler(data: Path, auth: Auth):
                     return
                 if device is None:
                     return self.send(409, "GPU ist nicht eingerichtet (RUNPOD_API_KEY fehlt auf dem Server).")
-                label = f"{name}: {'Schnelltest 3×3' if preview else 'ganz neu rechnen'}" + (" (neue Variante)" if data.get("_new") else "")
+                label = f"{name}: {'schnelle Probe' if preview else 'neu erstellen'}" + (" (neue Variante)" if data.get("_new") else "")
                 self.jobs.add(job, args, self.work, script=SCRIPTS[device], device=device, page="editor", head=job, label=label)
                 return self.json(self.jobs.legacy("editor"))
             self.send(405, "")
@@ -705,7 +705,7 @@ def make_handler(data: Path, auth: Auth):
             if (self.dist / new).exists():
                 return self.send(409, f"«{new}» gibt es schon.")
             if self.busy(name):
-                return self.send(409, "Dieser Kopf rechnet gerade. Bitte warten.")
+                return self.send(409, "Dieses Portrait wird gerade erstellt. Bitte warten.")
             tok = shares.token(d)
             d.rename(self.dist / new)
             nd = self.dist / new
@@ -732,7 +732,7 @@ def make_handler(data: Path, auth: Auth):
         def delete_head(self, name, d):
             """Not really gone: moved to dist/.papierkorb/ (can be brought back by hand)."""
             if self.busy(name):
-                return self.send(409, "Dieser Kopf rechnet gerade. Bitte warten.")
+                return self.send(409, "Dieses Portrait wird gerade erstellt. Bitte warten.")
             if shares.token(d):
                 shares.remove(d)
             trash = self.dist / ".papierkorb"
@@ -782,7 +782,7 @@ def make_handler(data: Path, auth: Auth):
                 return
             if device is None:
                 return self.send(409, "GPU ist nicht eingerichtet (RUNPOD_API_KEY fehlt auf dem Server).")
-            label = f"{name}: neuer Kopf" + (" (Schnelltest)" if "--preview" in args else "")
+            label = f"{name}: neues Portrait" + (" (schnelle Probe)" if "--preview" in args else "")
             self.jobs.add(job, args, self.work, script=SCRIPTS[device], device=device, page="editor", head=job, label=label)
             return self.json({**self.jobs.legacy("editor"), "head": job, "device": device})
 

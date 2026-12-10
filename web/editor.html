@@ -30,10 +30,10 @@ header .grow{flex:1}
 header>*{flex-shrink:0}
 header .lpjobs{flex-shrink:1;min-width:170px}
 #headSel{max-width:250px;text-overflow:ellipsis}
-header #status{flex-shrink:1;min-width:0}
+header #status{flex-shrink:1;min-width:7.5em}
 header .lpjobs-pill{max-width:100%}
 @media (max-width:1100px){header{flex-wrap:wrap}}
-.status{color:var(--muted);font-size:.9rem;max-width:260px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.status{color:var(--muted);font-size:.9rem;max-width:260px;min-width:7.5em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .status.dirty{color:var(--warn-ink)}
 .status.ok{color:var(--ok)}
 .btn{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:.45rem .8rem;cursor:pointer}
@@ -101,6 +101,30 @@ pre.code{background:var(--bg);border:1px solid var(--line);border-radius:8px;pad
 .bar{height:6px;background:var(--line);border-radius:99px;overflow:hidden;margin-top:.5rem}
 .bar>i{display:block;height:100%;background:var(--accent);width:0;transition:width .4s}
 .hidden{display:none!important}
+.presets{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--line);border-radius:10px;overflow:hidden;margin:.2rem 0 .5rem}
+.presets button{border:0;background:var(--panel);color:inherit;padding:.6rem .3rem;cursor:pointer;font-weight:650}
+.presets button+button{border-left:1px solid var(--line)}
+.presets button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
+.row small .more{border:0;background:none;color:var(--accent);padding:0;margin-left:.3em;cursor:pointer;font-size:inherit;text-decoration:underline}
+nav.pages details{position:relative}
+nav.pages summary{list-style:none;cursor:pointer;color:var(--muted);font-weight:650;font-size:.92rem;padding:.3rem .75rem;border-radius:7px}
+nav.pages summary::-webkit-details-marker{display:none}
+nav.pages summary::after{content:" ▾"}
+nav.pages details[open] summary,nav.pages summary:hover{color:var(--ink)}
+nav.pages details>div{position:absolute;left:0;top:calc(100% + 6px);background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);padding:4px;display:grid;min-width:230px;z-index:10}
+nav.pages details>div a{display:grid}
+nav.pages details>div small{font-weight:400;font-size:.8rem;color:var(--muted)}
+.newpick{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+dialog details.more summary{cursor:pointer;color:var(--muted);font-size:.9rem}
+dialog details.more[open]{display:grid;gap:12px}
+@media (max-width:700px){
+  header{position:static;padding:.5rem 10px;gap:.4rem .5rem}
+  header .btn{padding:.3rem .55rem;font-size:.88rem}
+  header .grow{display:none}
+  #headSel{flex:1 1 120px;max-width:none}
+  body.autosave #saveBtn{display:none}
+  main{padding:10px}
+}
 .drop{border:2px dashed var(--line);border-radius:12px;padding:20px;margin-top:12px}
 .testbar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:10px 16px 4px}
 .testbar .grow{flex:1}
@@ -155,35 +179,35 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
 </head>
 <body>
 <header>
-  <nav class="pages" aria-label="Seiten"><a href="editor.html" aria-current="page">Portrait-Editor</a><a href="driver.html" title="Referenzvideo: Video oder 7×7 aus einem gefilmten Clip">Referenzvideo</a><a href="3d.html" title="Neu: aus einem Foto wird ein 3D-Modell">3D-Modell</a></nav>
-  <select id="headSel" class="btn hidden" aria-label="Kopf wählen"></select>
+  <nav class="pages" aria-label="Seiten"><a href="editor.html" aria-current="page">Portrait-Editor</a><details id="labMenu"><summary title="Versuche und die einfache Ansicht für Kunden">Mehr</summary><div><a href="einfach.html">Einfacher Editor<small>So sehen es Kunden: 4 Schritte</small></a><a href="driver.html">Labor: Referenzvideo<small>Video oder 7×7 aus einem gefilmten Clip</small></a><a href="3d.html">Labor: 3D-Modell<small>Versuch: aus einem Foto wird ein 3D-Modell</small></a></div></details></nav>
+  <select id="headSel" class="btn hidden" aria-label="Portrait wählen"></select>
   <label class="btn" id="openBtn">Ordner öffnen<input id="folder" type="file" webkitdirectory multiple hidden></label>
-  <button id="newBtn" class="btn hidden">＋ Neuer Kopf</button>
-  <a id="zipBtn" class="btn hidden" href="#" download>ZIP</a>
-  <button id="shareBtn" class="btn hidden" title="Link für Freunde: Demo-Seite ohne Passwort">🔗 Teilen</button>
+  <button id="newBtn" class="btn hidden">＋ Neues Portrait</button>
+  <a id="zipBtn" class="btn hidden" href="#" download title="Alle Dateien für die eigene Webseite herunterladen">ZIP</a>
+  <button id="shareBtn" class="btn hidden" title="Link zum Zeigen und Code für die Webseite">🔗 Teilen</button>
   <span class="grow"></span>
-  <span id="status" class="status">Kein Kopf geladen</span>
-  <button id="saveBtn" class="btn primary" disabled>Speichern</button>
+  <span id="status" class="status">Kein Portrait geladen</span>
+  <button id="saveBtn" class="btn small" disabled title="Mit dem Server wird von selbst gespeichert. Der Knopf speichert sofort.">Speichern</button>
   <a id="logoutBtn" class="btn small hidden" href="/logout">Abmelden</a>
 </header>
 
 <dialog id="varDlg">
   <form method="dialog" id="varForm">
-    <h2>Als Variante rechnen</h2>
-    <p class="hint">Macht eine Kopie von «<span id="varFrom"></span>» und rechnet sie mit den Werten aus «Neu rechnen». Das alte Ergebnis bleibt, wie es ist.</p>
-    <label>Name der Variante (nur a–z, 0–9, -)<input id="varName" required pattern="[a-z0-9][a-z0-9-]*" maxlength="60"></label>
-    <label class="inline"><input type="checkbox" id="varPreview"> Erst nur Schnelltest 3×3 (erscheint als «…-preview»)</label>
+    <h2>Als Variante erstellen</h2>
+    <p class="hint">Macht eine Kopie von «<span id="varFrom"></span>» und erstellt sie mit den Werten aus dem Tab «Neu erstellen». Das alte Ergebnis bleibt, wie es ist.</p>
+    <label>Name der Variante<input id="varName" required maxlength="60"></label>
+    <label class="inline"><input type="checkbox" id="varPreview"> Erst nur eine schnelle Probe (3×3 Bilder, erscheint als «…-preview»)</label>
     <p class="hint" id="varWhere"></p>
     <p class="hint" id="varMsg"></p>
-    <div class="tools"><button class="btn" value="cancel" formnovalidate>Abbrechen</button><button class="btn primary" id="varGo" value="go">Variante rechnen</button></div>
+    <div class="tools"><button class="btn" value="cancel" formnovalidate>Abbrechen</button><button class="btn primary" id="varGo" value="go">Variante erstellen</button></div>
   </form>
 </dialog>
 
 <dialog id="shareDlg">
   <form method="dialog">
     <h2>Teilen</h2>
-    <p class="hint" id="shareIntro">Ein Link zu einer Demo-Seite mit diesem Kopf. Wer den Link hat, sieht die Seite, ohne Passwort.
-      Dort steht auch, wie man den Kopf mit 2 Zeilen HTML auf einer Webseite einbaut.</p>
+    <p class="hint" id="shareIntro">Ein Link zu einer Demo-Seite mit diesem Portrait. Wer den Link hat, sieht die Seite, ohne Passwort.
+      Dort steht auch, wie man das Portrait mit 2 Zeilen HTML auf einer Webseite einbaut.</p>
     <div id="shareOff">
       <button class="btn primary" id="shareMake" type="button">Link erstellen</button>
     </div>
@@ -195,7 +219,7 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
         <a class="btn" id="shareWa" target="_blank" rel="noopener">WhatsApp</a>
         <a class="btn" id="shareOpen" target="_blank" rel="noopener">Öffnen</a>
       </div>
-      <p class="hint" style="margin:0">Änderungen am Kopf (Speichern, neu rechnen) sieht man im Link sofort.</p>
+      <p class="hint" style="margin:0">Änderungen am Portrait sieht man im Link sofort.</p>
       <button class="btn small" id="shareStop" type="button" style="justify-self:start">Link ausschalten</button>
     </div>
     <p class="hint" id="shareMsg"></p>
@@ -205,24 +229,40 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
 
 <dialog id="newDlg">
   <form method="dialog" id="newForm">
-    <h2>Neuer Kopf</h2>
-    <p class="hint">Foto hochladen oder mit der Kamera machen. Der Server rechnet dann die Bilder. Ganzes Hero-Foto: ca. 15 bis 25 Min.</p>
+    <h2>Neues Portrait</h2>
+    <p class="hint">Foto hochladen oder mit der Kamera machen. Dann werden die Bilder erstellt. Das dauert ein paar Minuten.</p>
     <label>Foto (JPG, PNG, WebP)<input type="file" id="newFile" accept="image/jpeg,image/png,image/webp" required></label>
-    <label>Name (nur a–z, 0–9, -)<input id="newName" required pattern="[a-z0-9][a-z0-9-]*" maxlength="60" placeholder="z. B. anna"></label>
-    <label>Text für Screenreader<input id="newAlt" maxlength="300" placeholder="z. B. Porträt von Anna"></label>
-    <label class="inline"><input type="checkbox" id="newFull" checked> Ganzes Foto behalten (Hero). Aus = runder Kopf-Ausschnitt.</label>
-    <label class="inline"><input type="checkbox" id="newPreview"> Erst Schnelltest 3×3 (ca. 3 Min.)</label>
-    <label class="inline"><input type="checkbox" id="newGpu"> Auf der GPU rechnen (schnell, ein paar Rappen)</label>
+    <label>Name<input id="newName" required maxlength="60" placeholder="z. B. Anna"></label>
+    <div class="newpick" role="group" aria-label="Was soll man sehen?">
+      <button type="button" class="choice" data-full="1" aria-pressed="true"><strong>Das ganze Foto</strong><small>Mit Schultern und Hintergrund.</small></button>
+      <button type="button" class="choice" data-full="0" aria-pressed="false"><strong>Nur der Kopf</strong><small>Runder Ausschnitt.</small></button>
+    </div>
+    <input type="checkbox" id="newFull" checked hidden>
+    <label class="inline"><input type="checkbox" id="newGpu"> Schnell erstellen (GPU, kostet ein paar Rappen)</label>
+    <details class="more"><summary>Mehr</summary>
+      <label>Kurze Beschreibung vom Bild (für Blinde und für Google)<input id="newAlt" maxlength="300" placeholder="z. B. Porträt von Anna"></label>
+      <label class="inline"><input type="checkbox" id="newPreview"> Erst nur eine schnelle Probe (3×3 Bilder, ca. 3 Min.)</label>
+    </details>
     <p class="hint" id="newMsg"></p>
-    <div class="tools"><button class="btn" value="cancel" formnovalidate>Abbrechen</button><button class="btn primary" id="newGo" value="go">Hochladen und rechnen</button></div>
+    <div class="tools"><button class="btn" value="cancel" formnovalidate>Abbrechen</button><button class="btn primary" id="newGo" value="go">Hochladen und erstellen</button></div>
+  </form>
+</dialog>
+
+<dialog id="askDlg">
+  <form method="dialog">
+    <h2 id="askTitle"></h2>
+    <p class="hint" id="askText" style="margin:0"></p>
+    <input type="text" id="askInput" class="hidden" maxlength="60" aria-labelledby="askTitle">
+    <div class="tools"><button class="btn" value="cancel" formnovalidate id="askNo">Abbrechen</button><button class="btn primary" id="askOk" value="ok"></button></div>
   </form>
 </dialog>
 
 <main>
   <section class="card" style="min-width:0">
     <div class="tabs" role="tablist">
-      <button role="tab" aria-selected="true" data-tab="feel">Vorschau &amp; Gefühl</button>
+      <button role="tab" aria-selected="true" data-tab="feel">Bewegung</button>
       <button role="tab" aria-selected="false" data-tab="region">Bereich (was sich bewegt)</button>
+      <button role="tab" aria-selected="false" data-tab="render" title="Werte, für die das Portrait neu erstellt werden muss">Neu erstellen</button>
       <button role="tab" aria-selected="false" data-tab="compare" id="compareTab" class="hidden" title="Zwei Varianten nebeneinander">Vergleichen</button>
     </div>
     <div class="viewbar" id="viewbar">
@@ -239,7 +279,7 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
       <div id="stage" class="stage">
         <div class="empty" id="emptyMsg">
           <div>
-            <p><strong>Noch kein Kopf geladen.</strong></p>
+            <p><strong>Noch kein Portrait geladen.</strong></p>
             <p>Starte am besten <code>python edit.py</code> im Projektordner. Oder klick auf «Ordner öffnen» und wähle einen Ordner aus <code>dist/</code>.</p>
           </div>
         </div>
@@ -256,7 +296,7 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
           <option value="4">Schnell (4 s)</option>
         </select>
       </div>
-      <p class="hint" style="padding:0 16px 14px;margin:0">Die Schalter sind nur zum Testen hier im Editor. Sie werden nicht gespeichert. Beim Lächeln blinzelt das Gesicht nie.</p>
+      <p class="hint" style="padding:0 16px 14px;margin:0">Diese Schalter sind nur zum Testen hier im Editor. Sie werden nicht gespeichert. Beim Lächeln blinzelt das Gesicht nie.</p>
     </div>
 
     <div id="tab-compare" class="hidden">
@@ -278,30 +318,13 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
         <div class="legend">
           <span><i style="background:rgba(60,200,120,.55)"></i>darf sich bewegen</span>
           <span><i style="background:rgba(0,0,0,.55)"></i>bleibt still</span>
-          <span><i style="background:rgba(255,60,40,.7)"></i>bewegt sich jetzt (aus dem letzten Rechnen)</span>
+          <span><i style="background:rgba(255,60,40,.7)"></i>bewegt sich jetzt (vom letzten Erstellen)</span>
         </div>
       </div>
     </div>
   </section>
 
   <aside id="panel">
-    <!-- what the shown result was rendered with -->
-    <details class="card info hidden" id="infoCard" open>
-      <summary>Gerechnet mit</summary>
-      <div class="body">
-        <p class="vof hidden" id="infoVof"></p>
-        <p class="sum" id="infoSum"></p>
-        <dl id="infoList"></dl>
-        <p class="hint hidden" id="infoNext" style="margin-top:0">Gelb = im Tab «Bereich» geändert. Gilt erst nach neuem Rechnen.</p>
-        <details id="infoHist" class="hidden"><summary class="hint" style="cursor:pointer">Frühere Rechnungen dieses Kopfes</summary><ol id="infoHistList"></ol></details>
-        <div class="tools" id="headTools">
-          <button class="btn small" id="headRename">Umbenennen</button>
-          <button class="btn small" id="headDelete">Löschen</button>
-          <button class="btn small hidden" id="headCompare">Vergleichen</button>
-        </div>
-      </div>
-    </details>
-
     <!-- compare -->
     <div id="comparePanel" class="hidden">
       <div class="card"><div class="body" style="padding-top:1rem">
@@ -312,14 +335,20 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
 
     <!-- feel controls -->
     <div id="feelPanel">
+      <div class="card"><div class="body" style="padding-top:.8rem">
+        <strong>Schnell einstellen</strong>
+        <div class="presets" id="presets" role="group" aria-label="Schnell einstellen"><button data-v="calm">Ruhig</button><button data-v="natural">Natürlich</button><button data-v="lively">Lebhaft</button></div>
+        <p class="hint" style="margin:0" id="presetHint">Ein Klick setzt 7 Regler auf einmal. Darunter stellst du alles fein ein.</p>
+        <div class="tools" style="margin-bottom:0"><button class="btn small" id="resetFeel" title="Alle Regler dieser Seite zurück auf den Start">Alles zurück auf Standard</button></div>
+      </div></div>
       <details class="card" open>
-        <summary>Körper &amp; Blick <span style="color:var(--muted);font-weight:400;font-size:.85rem">(neu, zum Ausprobieren)</span></summary>
+        <summary>Körper &amp; Blick</summary>
         <div class="body" data-group="body">
           <p class="hint" id="bodyHint" style="margin-top:0"></p>
         </div>
       </details>
       <details class="card" open>
-        <summary>Folgen</summary>
+        <summary>Kopf-Bewegung</summary>
         <div class="body" data-group="follow"></div>
       </details>
       <details class="card" open>
@@ -333,7 +362,7 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
         <div class="body" data-group="smile"></div>
       </details>
       <details class="card">
-        <summary>Bildwechsel</summary>
+        <summary>Übergang zwischen den Bildern</summary>
         <div class="body" data-group="frames"></div>
       </details>
       <details class="card">
@@ -343,7 +372,6 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
           <pre class="code" id="code"></pre>
           <div class="tools">
             <button class="btn small" id="copyCode">Kopieren</button>
-            <button class="btn small" id="resetFeel">Ruhige Standardwerte</button>
           </div>
         </div>
       </details>
@@ -357,7 +385,7 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
         <h3 class="step"><b>1</b> Womit starten?</h3>
         <div class="choices" role="group" aria-label="Start">
           <button class="choice" id="noMask"><strong>KI entscheidet</strong><small>Keine eigene Auswahl. Empfohlen.</small></button>
-          <button class="choice" id="fromHeat"><strong>Wie beim letzten Rechnen</strong><small>Nimmt den roten Bereich als Start.</small></button>
+          <button class="choice" id="fromHeat"><strong>Wie beim letzten Mal</strong><small>Nimmt den roten Bereich als Start.</small></button>
           <button class="choice" id="fillAll"><strong>Alles bewegt sich</strong><small>Dann mit «Still» Teile wegmalen.</small></button>
           <button class="choice" id="clearMask"><strong>Nichts bewegt sich</strong><small>Dann mit «Bewegen» den Kopf anmalen.</small></button>
         </div>
@@ -370,39 +398,44 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
         </div>
         <div class="row"><label for="brush">Pinsel-Grösse</label><output id="brushOut"></output><input id="brush" type="range" min="10" max="400" value="120"><small>Tasten [ und ] = kleiner / grösser. Taste x = Bewegen ↔ Still.</small></div>
         <div class="row"><label for="hard">Rand vom Pinsel</label><output id="hardOut"></output><input id="hard" type="range" min="0" max="0.95" step="0.05" value="0.35"><small>Links = weich (empfohlen, keine Naht). Rechts = hart.</small></div>
-        <div class="row check"><input type="checkbox" id="showHeat" checked><label for="showHeat">Rot zeigen (was sich beim letzten Rechnen bewegt hat)</label></div>
+        <div class="row check"><input type="checkbox" id="showHeat" checked><label for="showHeat">Rot zeigen (was sich beim letzten Erstellen bewegt hat)</label></div>
 
-        <h3 class="step"><b>3</b> Speichern und neu rechnen</h3>
-        <p class="hint" style="margin-top:0">Der Bereich wirkt erst nach dem neuen Rechnen. Die Vorschau zeigt bis dann das alte Ergebnis.</p>
-        <div class="tools"><button class="btn primary small" id="maskGo">Speichern und neu rechnen</button></div>
+        <h3 class="step"><b>3</b> Speichern und neu erstellen</h3>
+        <p class="hint" style="margin-top:0">Der Bereich wirkt erst, wenn das Portrait neu erstellt ist. Die Vorschau zeigt bis dann das alte Ergebnis.</p>
+        <div class="tools"><button class="btn primary small" id="maskGo">Speichern und neu erstellen</button></div>
+        <p class="hint" id="maskGoState"></p>
       </div></div>
 
-      <details class="card" open>
-        <summary>Neu rechnen</summary>
-        <div class="body">
-          <p class="hint" style="margin-top:0">Diese Werte brauchen ein neues Rechnen. Sie gelten für den nächsten Durchgang.</p>
+    </div>
+
+    <!-- values that need a new render -->
+    <div id="renderPanel" class="hidden">
+      <div class="card">
+        <div class="body" style="padding-top:1rem">
+          <p class="hint" style="margin-top:0">Für diese Werte muss das Portrait <strong>neu erstellt</strong> werden. Das dauert ein paar Minuten. Links siehst du bis dann das alte Ergebnis.</p>
+          <p class="warn hidden" id="renderDue"></p>
           <div data-group="render"></div>
           <div id="renderServer">
-            <div class="step" style="margin-top:.6rem">Wo rechnen?</div>
-            <div class="where" role="group" aria-label="Wo rechnen">
-              <button class="choice" data-dev="cpu" aria-pressed="true"><strong>Server</strong><small>Gratis. Langsam: Schnelltest ~3 Min., ganz ~15–20 Min. Eine Rechnung nach der anderen.</small></button>
-              <button class="choice" data-dev="gpu" aria-pressed="false"><strong>GPU (RunPod)</strong><small id="gpuHint">Schnell. Kostet ein paar Rappen pro Rechnung.</small></button>
+            <div class="step" style="margin-top:.6rem">Wie schnell?</div>
+            <div class="where" role="group" aria-label="Wie schnell">
+              <button class="choice" data-dev="cpu" aria-pressed="true"><strong>Gratis (Server)</strong><small>Langsam: Probe ~3 Min., ganz ~15–20 Min. Ein Auftrag nach dem anderen.</small></button>
+              <button class="choice" data-dev="gpu" aria-pressed="false"><strong>Schnell (GPU)</strong><small id="gpuHint">Kostet ein paar Rappen pro Auftrag.</small></button>
             </div>
             <div class="tools">
-              <button class="btn small" id="renderPreview">Schnelltest 3×3</button>
+              <button class="btn small" id="renderPreview">Schnelle Probe</button>
               <button class="btn small hidden" id="renderStop">Abbrechen</button>
-              <button class="btn primary small" id="renderFull">Neu rechnen</button>
+              <button class="btn primary small" id="renderFull">Neu erstellen</button>
             </div>
             <div class="tools">
-              <button class="btn small" id="renderVariant" title="Das alte Ergebnis bleibt. Die neuen Werte kommen in eine Kopie, z. B. hero-v2.">＋ Als Variante rechnen (altes bleibt)</button>
+              <button class="btn small" id="renderVariant" title="Das alte Ergebnis bleibt. Die neuen Werte kommen in eine Kopie, z. B. hero-v2.">＋ Als Variante erstellen (altes bleibt)</button>
             </div>
             <div class="bar"><i id="renderBar"></i></div>
             <p class="hint" id="renderState"></p>
-            <p class="hint">Alle Rechnungen siehst du oben rechts im Status. Du kannst mehrere starten: sie warten in einer Reihe.</p>
+            <p class="hint">Alle Aufträge siehst du oben im Status. Du kannst mehrere starten: sie warten in einer Reihe.</p>
             <div class="log hidden" id="renderLog"></div>
           </div>
           <div id="renderStatic" class="hidden">
-            <p class="hint">Ohne <code>edit.py</code> kann die Seite nicht selbst rechnen. So geht es:</p>
+            <p class="hint">Ohne <code>edit.py</code> kann die Seite das Portrait nicht selbst erstellen. So geht es:</p>
             <ol class="hint" style="padding-left:1.2em">
               <li>«Speichern» lädt <code>manifest.json</code> und die Maske herunter.</li>
               <li>Beide in den Ordner <code>dist/<span class="nm"></span>/</code> legen.</li>
@@ -412,8 +445,24 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
             <button class="btn small" id="copyCmd">Befehl kopieren</button>
           </div>
         </div>
-      </details>
+      </div>
     </div>
+
+    <!-- what the shown result was rendered with -->
+    <div class="card info hidden" id="infoCard"><div class="body" style="padding-top:.8rem">
+        <div class="tools" id="headTools" style="margin-top:0">
+          <button class="btn small" id="headRename">Umbenennen</button>
+          <button class="btn small" id="headDelete">Löschen</button>
+          <button class="btn small hidden" id="headCompare">Vergleichen</button>
+        </div>
+      <details id="infoMore"><summary class="hint" style="cursor:pointer;margin:0">Erstellt mit: <span id="infoSumShort"></span></summary>
+        <p class="vof hidden" id="infoVof"></p>
+        <p class="sum" id="infoSum"></p>
+        <dl id="infoList"></dl>
+        <p class="hint hidden" id="infoNext" style="margin-top:0"></p>
+        <details id="infoHist" class="hidden"><summary class="hint" style="cursor:pointer">Früher erstellt mit</summary><ol id="infoHistList"></ol></details>
+      </details>
+    </div></div>
   </aside>
 </main>
 
@@ -429,18 +478,18 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
   const FEEL = [
     { g: "follow", k: "ease", label: "Tempo", min: 0.01, max: 0.3, step: 0.005, def: 0.05,
       hint: "Wie schnell der Kopf der Maus folgt. Klein (0.03) = ruhig und gemächlich. Gross (0.2) = flink. Bei Übelkeit: kleiner machen." },
-    { g: "follow", k: "damping", label: "Dämpfung", min: 0.4, max: 2, step: 0.05, def: 1,
+    { g: "follow", k: "damping", label: "Nachschwingen (Dämpfung)", min: 0.4, max: 2, step: 0.05, def: 1,
       hint: "Wie der Kopf anhält. 1 = weich, ohne Nachschwingen. Unter 1 = schwingt kurz über das Ziel hinaus (lebendiger). Über 1 = kommt träge an." },
-    { g: "follow", k: "smooth", label: "Glätten", min: 0, max: 0.95, step: 0.05, def: 0.6,
+    { g: "follow", k: "smooth", label: "Zittern der Maus filtern", min: 0, max: 0.95, step: 0.05, def: 0.6,
       hint: "Filtert kleine, zittrige Maus-Bewegungen weg, bevor der Kopf folgt. Mehr = ruhiger, aber der Kopf reagiert etwas später. 0 = aus." },
-    { g: "follow", k: "range", label: "Max. Drehung", min: 0.2, max: 1, step: 0.05, def: 0.85, fmt: (v) => Math.round(v * 100) + " %",
-      hint: "Wie weit sich der Kopf höchstens dreht, als Anteil der gerechneten Drehung. 100 % = ganz. Kleiner = dezenter. Für mehr als 100 %: im Tab «Bereich» mehr Drehung einstellen und neu rechnen." },
-    { g: "follow", k: "reach", label: "Reichweite", min: 0.2, max: 1, step: 0.05, def: 0.6, fmt: (v) => Math.round(v * 100) + " %",
+    { g: "follow", k: "range", label: "Wie weit dreht der Kopf", min: 0.2, max: 1, step: 0.05, def: 0.85, fmt: (v) => Math.round(v * 100) + " %",
+      hint: "Wie weit sich der Kopf höchstens dreht, als Anteil der erstellten Drehung. 100 % = ganz. Kleiner = dezenter. Für mehr als 100 %: im Tab «Neu erstellen» mehr Drehung einstellen." },
+    { g: "follow", k: "reach", label: "Ab welchem Abstand", min: 0.2, max: 1, step: 0.05, def: 0.6, fmt: (v) => Math.round(v * 100) + " %",
       hint: "Wie weit die Maus vom Gesicht weg sein muss, bis der Kopf ganz gedreht ist (Anteil vom Bildschirm). Klein = dreht schon bei kleinen Bewegungen stark. Gross = dreht nur langsam mit." },
     { g: "follow", k: "idle", label: "Zurück zur Mitte nach", min: 1, max: 15, step: 0.5, def: 4, fmt: (v) => v + " s",
       hint: "Bewegt sich die Maus so lange nicht (oder ist sie weg), schaut das Gesicht wieder nach vorne. Ist auf der Webseite «look-at» gesetzt, schaut es dorthin." },
     { g: "follow", k: "breathe", label: "Leichte Bewegung in Ruhe", min: 0, max: 1, step: 0.05, def: 0, fmt: (v) => (v ? Math.round(v * 100) + " %" : "aus"),
-      hint: "Neu zum Ausprobieren. Der Kopf bewegt sich ganz wenig und langsam, auch wenn die Maus still ist. So wirkt das Gesicht nicht eingefroren. 0 = aus (wie bisher)." },
+      hint: "Der Kopf bewegt sich ganz wenig und langsam, auch wenn die Maus still ist. So wirkt das Gesicht nicht eingefroren. 0 = aus (wie bisher)." },
     { g: "body", k: "body", label: "Körper bewegt sich mit", min: 0, max: 1.5, step: 0.05, def: 0, fmt: (v) => (v ? Math.round(v * 100) + " %" : "aus"),
       hint: "Mütze, lange Haare, Schultern und Wand bewegen sich ein wenig mit dem Kopf. 0 = aus (nur der Kopf bewegt sich). 100 % = deutlich." },
     { g: "body", k: "gaze", label: "Blick der Augen", min: 0, max: 3, step: 0.1, def: 2, fmt: (v) => (v ? v.toFixed(1) : "aus"),
@@ -462,23 +511,29 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
                 ["always", "immer", "Lächelt immer. Gut für Tests, auf der Webseite meistens zu viel."],
                 ["never", "nie", "Lächelt nie. Die Lächel-Bilder werden trotzdem geladen, wenn sie da sind."]] },
     { g: "smile", k: "smile-max", label: "Stärke", min: 0, max: 1, step: 0.05, def: 1, fmt: (v) => Math.round(v * 100) + " %",
-      hint: "Wie stark das Lächeln gezeigt wird. 100 % = so wie gerechnet. Weniger = das Lächeln wird nur halb über das Gesicht gelegt. Für ein stärkeres Lächeln: im Tab «Bereich» neu rechnen." },
+      hint: "Wie stark das Lächeln gezeigt wird. 100 % = so wie erstellt. Weniger = das Lächeln wird nur halb über das Gesicht gelegt. Für ein stärkeres Lächeln: im Tab «Neu erstellen»." },
     { g: "smile", k: "smile-in", label: "Lächeln beginnt in", min: 50, max: 2000, step: 25, def: 450, fmt: (v) => v + " ms",
       hint: "So lange dauert es, bis das Lächeln ganz da ist. Länger = sanfter." },
     { g: "smile", k: "smile-out", label: "Lächeln endet in", min: 50, max: 3000, step: 25, def: 640, fmt: (v) => v + " ms",
       hint: "So lange dauert es, bis das Lächeln wieder weg ist." },
     { g: "frames", k: "morph", label: "Wie wechseln die Bilder?", type: "select", def: "fade",
-      options: [["flow", "fliessend (empfohlen)", "Der Browser rechnet jedes Zwischenbild live aus den Bewegungs-Daten. Ganz weich, scharf, ohne Stufen. Braucht WebGL, sonst automatisch «überblenden»."],
-                ["fade", "überblenden", "Zeigt immer das nächste der gerechneten Bilder. Beim Wechsel wird kurz überblendet. Man sieht kleine Stufen."],
+      options: [["flow", "fliessend (empfohlen)", "Der Browser macht jedes Zwischenbild live aus den Bewegungs-Daten. Ganz weich, scharf, ohne Stufen. Braucht WebGL, sonst automatisch «überblenden»."],
+                ["fade", "überblenden", "Zeigt immer das nächste der fertigen Bilder. Beim Wechsel wird kurz überblendet. Man sieht kleine Stufen."],
                 ["mix", "mischen", "Mischt immer die 4 nächsten Bilder. Weicher als «überblenden», aber Augen und Kanten wirken doppelt."],
                 ["snap", "hart wechseln", "Springt ohne Übergang von Bild zu Bild. Nur zum Vergleichen."]] },
     { g: "frames", k: "fade-ms", label: "Überblenden", min: 0, max: 500, step: 10, def: 220, fmt: (v) => v + " ms",
       hint: "Nur bei «überblenden»: so lange dauert der Übergang zwischen zwei Bildern. Länger = weicher, aber kurz etwas unscharf." },
   ];
+  // one click on «Ruhig / Natürlich / Lebhaft» sets these values (the same as in the light editor, web/einfach.html)
+  const PRESETS = {
+    calm:    { ease: 0.035, smooth: 0.75, range: 0.6,  reach: 0.7,  body: 0.4, gaze: 1.6, breathe: 0 },
+    natural: { ease: 0.05,  smooth: 0.6,  range: 0.85, reach: 0.6,  body: 0.8, gaze: 2,   breathe: 0.15 },
+    lively:  { ease: 0.1,   smooth: 0.4,  range: 1,    reach: 0.45, body: 1.2, gaze: 2.4, breathe: 0.3 },
+  };
   // render settings: need a new render, saved to manifest.next_render
   const RENDER = [
     { k: "yaw", label: "Kopf drehen links/rechts", min: 4, max: 22, step: 1, def: 12, fmt: (v) => v + "°",
-      hint: "Grösste Drehung zur Seite, die die KI rechnet. Mehr als ca. 18° sieht oft unecht aus (verzogenes Ohr, Hintergrund)." },
+      hint: "Grösste Drehung zur Seite, die die KI macht. Mehr als ca. 18° sieht oft unecht aus (verzogenes Ohr, Hintergrund)." },
     { k: "pitch", label: "Kopf neigen nach unten", min: 0, max: 15, step: 1, def: 7, fmt: (v) => v + "°",
       hint: "Grösste Neigung nach unten (Maus unter dem Gesicht)." },
     { k: "pitch_up", label: "Kopf neigen nach oben", min: 0, max: 12, step: 1, def: 6, fmt: (v) => v + "°",
@@ -487,7 +542,7 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
       hint: "Wie weit die Pupillen zusätzlich zur Seite schauen. 0 = Augen bleiben gerade, nur der Kopf dreht. Empfohlen: 9. Mehr = die Augen rollen in den Ecken stark, wirkt unecht." },
     { k: "eye_y", label: "Augen oben/unten", min: 0, max: 15, step: 1, def: 6,
       hint: "Wie weit die Pupillen nach oben und unten schauen. Empfohlen: 6. Zu viel nach oben zeigt viel Weiss im Auge." },
-    { k: "smile", label: "Lächeln (Stärke beim Rechnen)", min: 0, max: 1.5, step: 0.1, def: 0.7,
+    { k: "smile", label: "Lächeln (Stärke beim Erstellen)", min: 0, max: 1.5, step: 0.1, def: 0.7,
       hint: "Wie stark die KI das Lächeln macht. Empfohlen: 0.7 (weich und natürlich). 0 = keine Lächel-Bilder (Datei wird kleiner). Über 1 wirkt schnell übertrieben." },
     { k: "smile_open", label: "Lächeln: Mund offen", min: 0, max: 1, step: 0.1, def: 0, fmt: (v) => Math.round(v * 100) + " %",
       hint: "Wie weit die Lippen beim Lächeln aufgehen. 0 = Lippen bleiben zu (empfohlen, sieht am echtesten aus). 100 % = das alte Lächeln: die KI öffnet den Mund und malt unscharfe, graue Zähne." },
@@ -497,7 +552,7 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
                 ["model", "KI-Auge", "Alte Art: die KI malt das ganze Auge selbst. Weicher. Bei manchen Fotos sieht man ein zweites unteres Lid.", "Alte Arten"],
                 ["old", "ganz alt", "Alte Art, wie ganz am Anfang: Foto-Details auch im Auge. Scharf, aber bei starkem Seitenblick eine zweite, blasse Pupille.", "Alte Arten"]] },
     { k: "grid", label: "Bilder pro Reihe", min: 5, max: 9, step: 2, def: 7, fmt: (v) => `${v} × ${v} = ${v * v}`,
-      hint: "Mehr Bilder = genauer, aber die Dateien werden grösser und das Rechnen dauert länger (9 × 9 ca. 1,7× so lange). Mit «fliessend» reicht 7 meistens." },
+      hint: "Mehr Bilder = genauer, aber die Dateien werden grösser und das Erstellen dauert länger (9 × 9 ca. 1,7× so lange). Mit «fliessend» reicht 7 meistens." },
   ];
 
   // ---------- state ----------
@@ -509,7 +564,34 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
   let el = null;            // the <looking-portrait> in the stage
 
   const setStatus = (t, cls = "") => { const s = $("#status"); s.textContent = t; s.className = "status " + cls; };
-  const markDirty = () => { dirty = true; $("#saveBtn").disabled = !head; setStatus("Nicht gespeichert", "dirty"); };
+  // with the server every change is saved by itself a moment later; without it the «Speichern» button downloads
+  let autoTimer = 0, savingNow = null;
+  const markDirty = () => {
+    dirty = true; changes++; $("#saveBtn").disabled = !head;
+    if (head && head.server) { setStatus("Speichert gleich …"); clearTimeout(autoTimer); autoTimer = setTimeout(autoSave, 900); }
+    else setStatus("Nicht gespeichert", "dirty");
+  };
+  async function autoSave() {
+    clearTimeout(autoTimer); autoTimer = 0;
+    if (!head || !head.server || !dirty) return true;
+    if (region.isEmpty()) { setStatus("Bereich ist leer: nicht gespeichert", "dirty"); return false; }
+    if (savingNow) { await savingNow; return autoSave(); }
+    savingNow = save(); const ok = await savingNow; savingNow = null;
+    return ok;
+  }
+  // before leaving a head (other head, render, page): send what is not saved yet
+  const flush = async () => { if (autoTimer || (dirty && head && head.server)) return autoSave(); if (savingNow) return savingNow; return true; };
+  // a question in the page's own style, instead of a browser pop-up. value given = ask for a text.
+  function ask({ title, text = "", ok = "OK", value, cancel = true }) {
+    return new Promise((done) => {
+      const d = $("#askDlg"), inp = $("#askInput");
+      $("#askTitle").textContent = title; $("#askText").textContent = text; $("#askOk").textContent = ok;
+      inp.classList.toggle("hidden", value === undefined); inp.value = value || ""; $("#askNo").classList.toggle("hidden", !cancel);
+      d.onclose = () => done(d.returnValue === "ok" ? (value !== undefined ? inp.value.trim() : true) : null);
+      d.returnValue = ""; d.showModal();
+      if (value !== undefined) inp.select();
+    });
+  }
 
   // ---------- controls ----------
   const fmt = (c, v) => (c.fmt ? c.fmt(v) : String(v));
@@ -526,7 +608,11 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
     } else {
       row.innerHTML = `<label for="${id}">${c.label}</label><output for="${id}"></output><input type="range" id="${id}" min="${c.min}" max="${c.max}" step="${c.step}">`;
     }
-    if (c.hint) row.insertAdjacentHTML("beforeend", `<small>${c.hint}</small>`);
+    if (c.hint) {
+      const cut = c.hint.search(/[.:] (?=[A-ZÄÖÜ0-9«])/), short = cut > 0 ? c.hint.slice(0, cut + 1) : c.hint, rest = cut > 0 ? c.hint.slice(cut + 1) : "";
+      row.insertAdjacentHTML("beforeend", `<small>${short}${rest ? `<button type="button" class="more" aria-expanded="false">mehr</button><span hidden>${rest}</span>` : ""}</small>`);
+      row.querySelector(".more")?.addEventListener("click", (e) => { const b = e.currentTarget; b.nextElementSibling.hidden = false; b.remove(); });
+    }
     host.append(row);
     const input = row.querySelector("input,select"), out = row.querySelector("output");
     c.set = (v) => {
@@ -540,7 +626,19 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
       c.set(v); onChange(c);
     });
   }
-  for (const c of FEEL) buildControl(c, document.querySelector(`[data-group="${c.g}"]`), values, (c) => { applyFeel(c.k); markDirty(); });
+  for (const c of FEEL) buildControl(c, document.querySelector(`[data-group="${c.g}"]`), values, (c) => { applyFeel(c.k); showPreset(); markDirty(); });
+  // presets: which one fits the sliders right now (none = own values)
+  const presetNow = () => Object.keys(PRESETS).find((k) => Object.entries(PRESETS[k]).every(([a, v]) => Math.abs(Number(values[a]) - v) < 1e-6)) || "";
+  function showPreset() {
+    const now = presetNow();
+    document.querySelectorAll("#presets button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === now)));
+    $("#presetHint").textContent = now ? "Ein Klick setzt 7 Regler auf einmal. Darunter stellst du alles fein ein." : "Jetzt: eigene Werte. Ein Klick setzt 7 Regler auf einmal.";
+  }
+  $("#presets").addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b || !head) return;
+    for (const [k, v] of Object.entries(PRESETS[b.dataset.v])) FEEL.find((c) => c.k === k).set(v);
+    applyFeel(); showPreset(); markDirty();
+  });
   for (const c of RENDER) buildControl(c, document.querySelector(`[data-group="render"]`), rvalues, (c) => {
     if (c.k === "eyes") eyeRows();
     markDirty(); updateCmd();
@@ -662,7 +760,7 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
   }
   $("#copyCode").onclick = () => navigator.clipboard?.writeText($("#code").textContent);
   $("#copyCmd").onclick = () => navigator.clipboard?.writeText($("#cmd").textContent);
-  $("#resetFeel").onclick = () => { loadFeel({}); applyFeel(); markDirty(); };
+  $("#resetFeel").onclick = () => { if (!head) return; loadFeel({}); applyFeel(); showPreset(); markDirty(); };
   $("#blinkNow").onclick = () => el && el.blinkNow && el.blinkNow();
 
   // ---------- show a head ----------
@@ -682,20 +780,22 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
     if (ex.lids) at.lids = ex.lids;
     // body mode: the model's pictures are found next to body.json, so it needs a real address (the editor's server)
     if (m.body && h.server) { at["body-src"] = h.url(m.body.meta); at["body-patch"] = m.body.patch.join(" "); at["body-gaze"] = m.body.gaze ? 1 : 0; }
-    $("#bodyHint").textContent = !m.body ? "Dieser Kopf ist von früher und hat noch kein Körper-Modell. Rechne ihn einmal neu: Tab «Bereich», Karte «Neu rechnen». Bis dann ändern diese Regler nichts."
+    $("#bodyHint").textContent = !m.body ? "Dieses Portrait ist von früher und hat noch kein Körper-Modell. Erstelle es einmal neu: Tab «Neu erstellen». Bis dann ändern diese Regler nichts."
       : !h.server ? "Körper und Blick siehst du nur im Editor mit Server (python edit.py), nicht mit «Ordner öffnen»."
-      : m.body.gaze ? "Dieser Kopf hat ein Körper-Modell und den Blick im Browser. Alle drei Regler wirken sofort."
-      : "Dieser Kopf hat ein Körper-Modell. Der Blick ist noch von der KI gemalt (alte Art): für die zwei Blick-Regler im Tab «Bereich» bei «Augen» «Blick im Browser» wählen und neu rechnen.";
+      : m.body.gaze ? "Alle drei Regler wirken sofort."
+      : "Dieses Portrait hat ein Körper-Modell. Der Blick ist noch von der KI gemalt (alte Art): für die zwei Blick-Regler im Tab «Neu erstellen» bei «Augen» «Blick im Browser» wählen.";
     for (const [k, v] of Object.entries(at)) el.setAttribute(k, v);
     stage.append(el);
     stage.insertAdjacentHTML("beforeend", `<div class="try"><button class="cta" data-look-here>Test-Knopf</button></div>`);
     loadFeel(m.player);
     loadRender(m);
     applyFeel();
+    showPreset();
     updateCmd();
-    dirty = maskDirty = false;
+    clearTimeout(autoTimer); autoTimer = 0;
+    dirty = maskDirty = false; savedAt = changes;
     $("#saveBtn").disabled = true;
-    setStatus(m.player ? "Gespeichert" : "Noch nie eingestellt: ruhige Standardwerte", m.player ? "ok" : "");
+    setStatus(m.player ? "✓ Gespeichert" : "Noch nie eingestellt: Standardwerte", m.player ? "ok" : "");
     document.title = "Portrait-Editor – " + m.name;
     region.load();
     zoomView.apply();
@@ -706,10 +806,10 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
   // labels for the values of a render (settings in manifest.json), in plain words
   const SET_LABEL = {
     head: ["Bewegter Bereich (Kopf-Grösse)"], zoom: ["Ausschnitt um das Gesicht"], shift_y: ["Ausschnitt verschoben"],
-    full: ["Ganzes Foto (Hero)", (v) => (v ? "ja" : "nein, runder Ausschnitt")], max_side: ["Foto-Grösse höchstens", (v) => v + " px"],
+    full: ["Das ganze Foto", (v) => (v ? "ja" : "nein, runder Ausschnitt")], max_side: ["Foto-Grösse höchstens", (v) => v + " px"],
     no_blink: ["Blinzel-Bilder", (v) => (v ? "nein" : "ja")], no_detail: ["Scharfe Details vom Foto", (v) => (v ? "nein" : "ja")],
     size: ["Bildgrösse im Export", (v) => v + " px"], quality: ["WebP-Qualität"], mask: ["Eigener Bereich gemalt", (v) => (v ? "ja" : "nein")],
-    version: ["Rechner-Version"], body: ["Körper-Modell gerechnet", (v) => (v ? "ja" : "nein")],
+    version: ["Version vom Programm"], body: ["Körper-Modell erstellt", (v) => (v ? "ja" : "nein")],
   };
   const fmtVal = (k, v) => {
     const c = RENDER.find((x) => x.k === k);
@@ -732,10 +832,10 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
   const durTxt = (s) => (s == null ? "" : s >= 60 ? `${Math.floor(s / 60)} Min. ${s % 60} s` : `${s} s`);
   const pending = (m) => m && m.variant_of && m.variant_of !== m.name && (!m.render?.at || (m.created_at && m.render.at < m.created_at));
   function renderLine(r, m) {
-    if (pending(m)) return `<b>Noch nicht gerechnet</b>: zeigt noch das Bild von «${esc(m.variant_of)}».`;
-    if (!r || !r.at) return m?.settings ? "Werte bekannt, Zeit und Ort nicht (Kopf ist älter als diese Anzeige)." : "Noch nichts gerechnet.";
+    if (pending(m)) return `<b>Noch nicht erstellt</b>: zeigt noch das Bild von «${esc(m.variant_of)}».`;
+    if (!r || !r.at) return "Vor dem 7. Dezember erstellt. Zeit und Ort sind nicht bekannt.";
     const where = r.where === "gpu" ? `GPU${r.gpu ? " (" + r.gpu + ")" : ""}` : "Server";
-    return `<b>${dateTxt(r.at)}</b> · ${where}${r.seconds != null ? " · " + durTxt(r.seconds) : ""}${r.preview ? " · Schnelltest" : ""}`;
+    return `<b>${dateTxt(r.at)}</b> · ${where}${r.seconds != null ? " · " + durTxt(r.seconds) : ""}${r.preview ? " · schnelle Probe" : ""}`;
   }
   const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   function showInfo() {
@@ -744,22 +844,26 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
     card.classList.toggle("hidden", $("#compareTab").getAttribute("aria-selected") === "true");
     const m = head.manifest, st = effSettings(m.settings);
     $("#infoSum").innerHTML = renderLine(m.render, m) + (st.grid ? ` · ${st.grid}×${st.grid} Bilder` : "");
+    $("#infoSumShort").textContent = m.render?.at ? dateTxt(m.render.at) + (m.render.where === "gpu" ? " · GPU" : " · Server") : "Werte ansehen";
     const vof = m.variant_of && m.variant_of !== head.name;
     $("#infoVof").classList.toggle("hidden", !vof);
     if (vof) $("#infoVof").textContent = `Variante von «${m.variant_of}»` + (m.created_at ? `, gemacht ${dateTxt(m.created_at)}` : "");
-    let anyNext = false;
+    const nextNames = [];
     const main = new Set([...RENDER.map((c) => c.k), "head", "mask"]);
     const keys = settingKeys(st).filter((k) => k !== "version");
     const item = (k) => {
       const now = st[k], c = RENDER.find((x) => x.k === k);
       const next = c && rvalues[k] !== undefined && String(rvalues[k]) !== String(now ?? c.def) ? rvalues[k] : undefined;
-      if (next !== undefined) anyNext = true;
-      return `<dt>${esc(labelOf(k))}</dt><dd>${esc(fmtVal(k, now ?? c?.def))}${next !== undefined ? `<span class="next" title="Neuer Wert, gilt nach neuem Rechnen">→ ${esc(fmtVal(k, next))}</span>` : ""}</dd>`;
+      if (next !== undefined) nextNames.push(labelOf(k));
+      return `<dt>${esc(labelOf(k))}</dt><dd>${esc(fmtVal(k, now ?? c?.def))}${next !== undefined ? `<span class="next" title="Neuer Wert, gilt nach dem neuen Erstellen">→ ${esc(fmtVal(k, next))}</span>` : ""}</dd>`;
     };
     const rest = keys.filter((k) => !main.has(k));
     $("#infoList").innerHTML = keys.filter((k) => main.has(k)).map(item).join("") +
       (rest.length ? `<dt style="grid-column:1/-1"><details><summary class="hint" style="cursor:pointer;margin:0">Weitere Werte</summary><dl style="margin:.3rem 0 0">${rest.map(item).join("")}</dl></details></dt>` : "");
-    $("#infoNext").classList.toggle("hidden", !anyNext);
+    $("#infoNext").classList.toggle("hidden", !nextNames.length);
+    $("#infoNext").textContent = "Beim nächsten Erstellen ändert sich: " + nextNames.join(", ") + ".";
+    // the same sentence in the tab «Neu erstellen», so you see there that a new render is due
+    if ($("#renderDue")) { $("#renderDue").classList.toggle("hidden", !nextNames.length); $("#renderDue").textContent = "Geändert, aber noch nicht erstellt: " + nextNames.join(", ") + "."; }
     const hist = (m.history || []).filter((h) => h && h.settings);
     $("#infoHist").classList.toggle("hidden", !hist.length);
     $("#infoHistList").innerHTML = hist.map((h) => {
@@ -817,8 +921,9 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
   // ---------- tabs ----------
   document.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => {
     document.querySelectorAll("[data-tab]").forEach((x) => x.setAttribute("aria-selected", String(x === b)));
-    const t = b.dataset.tab, r = t === "region", c = t === "compare";
-    $("#tab-feel").classList.toggle("hidden", t !== "feel"); $("#feelPanel").classList.toggle("hidden", t !== "feel");
+    const t = b.dataset.tab, r = t === "region", c = t === "compare", n = t === "render";
+    $("#tab-feel").classList.toggle("hidden", t !== "feel" && !n); $("#feelPanel").classList.toggle("hidden", t !== "feel");
+    $("#renderPanel").classList.toggle("hidden", !n);
     $("#tab-region").classList.toggle("hidden", !r); $("#regionPanel").classList.toggle("hidden", !r);
     $("#tab-compare").classList.toggle("hidden", !c); $("#comparePanel").classList.toggle("hidden", !c);
     $("#infoCard").classList.toggle("hidden", c || !head);
@@ -996,7 +1101,7 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
       el.textContent = t || (!has
         ? "Jetzt: Die KI entscheidet selbst, was sich bewegt." + (maskDirty ? " Noch nicht gespeichert." : "")
         : maskDirty
-          ? "Jetzt: Eigene Auswahl, noch nicht gespeichert. Schritt 3 nicht vergessen."
+          ? "Jetzt: Eigene Auswahl. Sie wirkt erst nach Schritt 3."
           : "Jetzt: Eigene Auswahl ist aktiv. Nur das Grüne bewegt sich.");
       const cur = !has ? "noMask" : mode;
       for (const id of ["noMask", "fromHeat", "fillAll", "clearMask"]) $("#" + id).setAttribute("aria-pressed", String(id === cur));
@@ -1010,10 +1115,9 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
     $("#fillAll").onclick = () => { mode = "fillAll"; snapshot(); mctx.fillStyle = "#fff"; mctx.fillRect(0, 0, W, H); has = true; changed(); setTool("erase"); };
     $("#clearMask").onclick = () => { mode = "clearMask"; snapshot(); mctx.clearRect(0, 0, W, H); has = true; changed(); setTool("add"); };
     $("#noMask").onclick = () => { mode = ""; snapshot(); mctx.clearRect(0, 0, W, H); has = false; changed(); };
-    $("#maskGo").onclick = () => {
-      const full = $("#renderFull");
-      if (full && !$("#renderServer").classList.contains("hidden") && !full.disabled) full.click();
-      else $("#saveBtn").click();
+    $("#maskGo").onclick = async () => {
+      if ($("#renderServer").classList.contains("hidden")) return $("#saveBtn").click();
+      if (await startRender(false)) $("#maskGoState").textContent = "Gestartet. Den Fortschritt siehst du oben im Status und im Tab «Neu erstellen».";
     };
     $("#showHeat").onchange = draw;
     addEventListener("keydown", (e) => {
@@ -1038,14 +1142,19 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
   })();
 
   // ---------- saving ----------
+  let changes = 0, savedAt = 0;   // changes counts every edit; a save notes the count it started with
+  const dirtyAgain = () => changes !== savedAt;
   async function save() {
     if (!head) return;
-    if (region.isEmpty()) { alertBox("Die Maske ist leer: dann bewegt sich nichts. Male zuerst den Kopf an oder wähle «Keine Maske»."); return false; }
+    if (region.isEmpty()) { alertBox("Der Bereich ist leer: dann bewegt sich nichts. Male zuerst den Kopf an oder wähle «KI entscheidet»."); return false; }
     const m = head.manifest;
     const nextRender = Object.fromEntries(RENDER.map((c) => [c.k, rvalues[c.k]]));
     if (!m.settings || m.settings.size === undefined) nextRender.size = Math.max(...m.frame_size);
     const patch = { player: playerAttrs(), next_render: nextRender };
     const maskBlob = maskDirty ? await region.png() : undefined;
+    const seen = changes, hadMask = maskBlob !== undefined;
+    if (hadMask) maskDirty = false;   // painting during the upload marks it again
+    const fail = (t) => { if (hadMask) maskDirty = true; return failed(t); };
     setStatus("Speichert …");
     if (head.server) {
       const base = `/api/heads/${encodeURIComponent(head.name)}`;
@@ -1070,17 +1179,18 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
       else if (maskBlob === null) delete m.mask;
       download(new Blob([JSON.stringify(m, null, 2)], { type: "application/json" }), "manifest.json");
     }
-    dirty = maskDirty = false;
-    $("#saveBtn").disabled = true;
-    setStatus(head.server ? "Gespeichert" : "Heruntergeladen: in dist/" + head.name + "/ legen", "ok");
+    savedAt = seen;
+    if (dirtyAgain()) return true;   // changed again while it was saving: the next save is on its way
+    dirty = false; $("#saveBtn").disabled = true;
+    setStatus(head.server ? "✓ Gespeichert" : "Heruntergeladen: in dist/" + head.name + "/ legen", "ok");
     return true;
   }
-  function fail(t) {
+  function failed(t) {
     if (/anmelden/i.test(t)) { location.href = "/login"; return false; } setStatus("Fehler beim Speichern", "dirty"); alertBox(t); return false; }
   function alertBox(t) { const s = $("#renderState"); s.textContent = t; setStatus(t, "dirty"); }
   function download(blob, name) { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
-  $("#saveBtn").onclick = save;
-  addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.key === "s") { e.preventDefault(); if (dirty) save(); } });
+  $("#saveBtn").onclick = () => (head && head.server ? autoSave() : save());
+  addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.key === "s") { e.preventDefault(); if (dirty) $("#saveBtn").click(); } });
   addEventListener("beforeunload", (e) => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
 
   // ---------- rendering (only with edit.py) ----------
@@ -1093,10 +1203,11 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
       b.setAttribute("aria-pressed", b.dataset.dev === device);
       if (b.dataset.dev === "gpu") b.disabled = !gpuOk;
     });
-    $("#gpuHint").textContent = gpuOk ? "Schnell: Schnelltest ~2 Min., ganz ~5 Min. Kostet ein paar Rappen. Die GPU-Rechnungen teilen sich eine GPU."
+    $("#gpuHint").textContent = gpuOk ? "Probe ~2 Min., ganz ~5 Min. Kostet ein paar Rappen pro Auftrag."
       : "Nicht eingerichtet (RUNPOD_API_KEY fehlt auf dem Server).";
-    $("#renderPreview").textContent = "Schnelltest 3×3" + (device === "gpu" ? " auf GPU (~2 Min.)" : " (~3 Min.)");
-    $("#renderFull").textContent = "Neu rechnen" + (device === "gpu" ? " auf GPU (~5 Min.)" : " (~15–20 Min.)");
+    $("#renderPreview").textContent = "Schnelle Probe" + (device === "gpu" ? " (~2 Min.)" : " (~3 Min.)");
+    $("#renderPreview").title = "Nur 3×3 Bilder. So siehst du schnell, ob die Werte passen. Erscheint als «…-preview».";
+    $("#renderFull").textContent = "Neu erstellen" + (device === "gpu" ? " (~5 Min.)" : " (~15–20 Min.)");
     $("#newGpu").disabled = !gpuOk;
   }
   document.querySelectorAll(".where .choice").forEach((b) => (b.onclick = () => { device = b.dataset.dev; localStorage.setItem("lp-device", device); showDevice(); }));
@@ -1113,11 +1224,12 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
   });
   showDevice();
   async function startRender(preview) {
-    if (dirty && !(await save())) return;
+    if (!(await flush())) return false;
     const r = await fetch(`/api/heads/${encodeURIComponent(head.name)}/render`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ preview, device }) });
-    if (!r.ok) { alertBox(await r.text()); return; }
+    if (!r.ok) { alertBox(await r.text()); return false; }
     window.LPJobs?.refresh();
     poll();
+    return true;
   }
   async function poll() {
     clearTimeout(polling);
@@ -1133,10 +1245,10 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
     $("#renderBar").style.width = (j.progress != null ? Math.round(j.progress * 100) : busy ? 3 : 0) + "%";
     const where = j.device === "gpu" ? " auf der GPU" : "";
     if (j.queued) {
-      $("#renderState").textContent = `«${j.label || j.name}» wartet${where}: ${j.ahead} Rechnung${j.ahead === 1 ? "" : "en"} davor. Startet von selbst.`;
+      $("#renderState").textContent = `«${j.label || j.name}» wartet${where}: ${j.ahead} ${j.ahead === 1 ? "Auftrag" : "Aufträge"} davor. Startet von selbst.`;
       polling = setTimeout(poll, 2000);
     } else if (busy) {
-      $("#renderState").textContent = `Rechnet «${j.label || j.name}»${where} … ${j.phase && j.phase !== "rechnet" ? j.phase + ", " : ""}${Math.round((j.progress || 0) * 100)} % ${j.eta || ""}  Du kannst das Fenster schliessen, es rechnet weiter.`;
+      $("#renderState").textContent = `Erstellt «${j.label || j.name}»${where} … ${j.phase && j.phase !== "rechnet" ? j.phase + ", " : ""}${Math.round((j.progress || 0) * 100)} % ${j.eta || ""}  Du kannst das Fenster schliessen, es geht weiter.`;
       polling = setTimeout(poll, 2000);
     } else if (j.name) {
       $("#renderState").textContent = j.exit === 0
@@ -1156,7 +1268,7 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
   $("#renderPreview").onclick = () => startRender(true);
   $("#renderStop").onclick = async () => {
     const st = await (await fetch("/api/render?page=editor")).json();
-    if (!st.queued && !confirm("Rechnen abbrechen? Fertige Bilder bleiben. Ein neuer Start mit gleichen Werten macht dort weiter.")) return;
+    if (!st.queued && !(await ask({ title: "Erstellen abbrechen?", text: "Fertige Bilder bleiben. Ein neuer Start mit gleichen Werten macht dort weiter.", ok: "Ja, abbrechen", cancel: true }))) return;
     await fetch("/api/render/stop", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: st.id }) });
     window.LPJobs?.refresh();
     setTimeout(poll, 800);
@@ -1165,23 +1277,30 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
   // ---------- new head: upload a photo, the server renders it ----------
   $("#newBtn").onclick = () => { $("#newMsg").textContent = ""; $("#newGpu").checked = gpuOk && device === "gpu"; $("#newDlg").showModal(); };
   if (window.CameraPhoto) CameraPhoto.attach($("#newFile"), { name: "kamera", onUse: (f) => { $("#newMsg").textContent = "Kamera-Foto ist gewählt (" + Math.round(f.size / 1024) + " KB)."; } });
+  // any name is fine: it is turned into small letters, digits and - (the server does the same)
+  const slug = (t) => t.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
   $("#newFile").onchange = () => {
     const f = $("#newFile").files[0];
-    if (f && !$("#newName").value) $("#newName").value = f.name.replace(/\.[^.]+$/, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
+    if (f && !$("#newName").value) $("#newName").value = f.name.replace(/\.[^.]+$/, "");
   };
+  document.querySelectorAll(".newpick .choice").forEach((b) => (b.onclick = () => {
+    $("#newFull").checked = b.dataset.full === "1";
+    document.querySelectorAll(".newpick .choice").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+  }));
   $("#newForm").addEventListener("submit", async (e) => {
     if (e.submitter?.value !== "go") return;
     e.preventDefault();
-    const f = $("#newFile").files[0], name = $("#newName").value.trim();
-    if (!f || !name) return;
-    if (heads.includes(name) && !confirm(`«${name}» gibt es schon. Ersetzen?`)) return;
+    const f = $("#newFile").files[0], name = slug($("#newName").value);
+    if (!f) return;
+    if (!name) { $("#newMsg").textContent = "Bitte einen Namen mit Buchstaben oder Zahlen eingeben."; return; }
+    if (heads.includes(name) && !(await ask({ title: `«${name}» gibt es schon`, text: "Soll das neue Foto das alte Portrait ersetzen?", ok: "Ersetzen" }))) return;
     $("#newGo").disabled = true; $("#newMsg").textContent = "Lädt hoch …";
     const q = new URLSearchParams({ name, alt: $("#newAlt").value, full: $("#newFull").checked ? "1" : "0", preview: $("#newPreview").checked ? "1" : "0", device: $("#newGpu").checked ? "gpu" : "cpu" });
     const r = await fetch("/api/heads?" + q, { method: "POST", body: f });
     $("#newGo").disabled = false;
     if (!r.ok) { $("#newMsg").textContent = await r.text(); return; }
     $("#newDlg").close();
-    document.querySelector('[data-tab="region"]').click();
+    document.querySelector('[data-tab="render"]').click();
     document.querySelector("#renderState").scrollIntoView({ block: "center" });
     window.LPJobs?.refresh();
     poll();
@@ -1200,17 +1319,19 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
     $("#varFrom").textContent = head.name;
     $("#varName").value = suggestName();
     $("#varMsg").textContent = "";
-    $("#varWhere").textContent = device === "gpu" ? "Rechnet auf der GPU (schnell, ein paar Rappen)." : "Rechnet auf dem Server (gratis, langsam).";
+    $("#varWhere").textContent = device === "gpu" ? "Wird schnell erstellt (GPU, ein paar Rappen)." : "Wird gratis erstellt (Server, langsam).";
     $("#varDlg").showModal();
   };
   $("#varForm").addEventListener("submit", async (e) => {
     if (e.submitter?.value !== "go") return;
     e.preventDefault();
-    if (dirty && !(await save())) return;
+    if (!(await flush())) return;
     const nextRender = Object.fromEntries(RENDER.map((c) => [c.k, rvalues[c.k]]));
+    const varName = slug($("#varName").value);
+    if (!varName) { $("#varMsg").textContent = "Bitte einen Namen mit Buchstaben oder Zahlen eingeben."; return; }
     $("#varGo").disabled = true;
     const r = await fetch(`/api/heads/${encodeURIComponent(head.name)}/variant`, { method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ name: $("#varName").value.trim(), preview: $("#varPreview").checked, device, next_render: nextRender, player: playerAttrs() }) });
+      body: JSON.stringify({ name: varName, preview: $("#varPreview").checked, device, next_render: nextRender, player: playerAttrs() }) });
     $("#varGo").disabled = false;
     if (!r.ok) { $("#varMsg").textContent = await r.text(); return; }
     const j = await r.json();
@@ -1219,24 +1340,26 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
     await loadHeadsInfo();
     $("#headSel").innerHTML = headOptions(head.name);
     showInfo();
-    $("#renderState").textContent = `Variante «${$("#varName").value.trim()}» ist gemacht und rechnet. «${head.name}» bleibt, wie es ist.`;
+    $("#renderState").textContent = `Variante «${varName}» ist angelegt und wird erstellt. «${head.name}» bleibt, wie es ist.`;
     poll();
   });
 
   $("#headRename").onclick = async () => {
-    const to = prompt(`Neuer Name für «${head.name}» (nur a–z, 0–9, -):`, head.name);
+    await flush();
+    const to = await ask({ title: "Neuer Name", text: `Für «${head.name}». Der Link zum Teilen bleibt gleich.`, ok: "Umbenennen", value: head.name });
     if (!to || to === head.name) return;
     const r = await fetch(`/api/heads/${encodeURIComponent(head.name)}/rename`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ to }) });
-    if (!r.ok) { alert(await r.text()); return; }
+    if (!r.ok) { await ask({ title: "Das hat nicht geklappt", text: await r.text(), cancel: false }); return; }
     await listHeads((await r.json()).name);
   };
   $("#headDelete").onclick = async () => {
-    if (!confirm(`«${head.name}» löschen? Er kommt in den Papierkorb auf dem Server (dist/.papierkorb/), von dort lässt er sich zurückholen.`)) return;
+    if (!(await ask({ title: `«${head.name}» löschen?`, text: "Es kommt in den Papierkorb auf dem Server (dist/.papierkorb/). Von dort lässt es sich zurückholen.", ok: "Löschen" }))) return;
+    clearTimeout(autoTimer); autoTimer = 0; dirty = false;
     const r = await fetch(`/api/heads/${encodeURIComponent(head.name)}`, { method: "DELETE" });
-    if (!r.ok) { alert(await r.text()); return; }
+    if (!r.ok) { await ask({ title: "Das hat nicht geklappt", text: await r.text(), cancel: false }); return; }
     head = null;
     await listHeads();
-    if (!heads.length) { $("#stage").innerHTML = '<div class="empty"><p>Kein Kopf mehr da.</p></div>'; showInfo(); }
+    if (!heads.length) { $("#stage").innerHTML = '<div class="empty"><p>Kein Portrait mehr da.</p></div>'; showInfo(); }
   };
   $("#headCompare").onclick = () => $("#compareTab").click();
 
@@ -1265,11 +1388,11 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
       const pk = [...new Set([...Object.keys(pa), ...Object.keys(pb)])];
       const feelLabel = (k) => FEEL.find((c) => c.k === k)?.label || k;
       const def = (k) => RENDER.find((c) => c.k === k)?.def;
-      row("Gerechnet", ma.render?.at ? dateTxt(ma.render.at) : "–", mb.render?.at ? dateTxt(mb.render.at) : "–");
+      row("Erstellt", ma.render?.at ? dateTxt(ma.render.at) : "–", mb.render?.at ? dateTxt(mb.render.at) : "–");
       row("Wo", ma.render?.where === "gpu" ? "GPU" : ma.render ? "Server" : "–", mb.render?.where === "gpu" ? "GPU" : mb.render ? "Server" : "–");
       row("Foto", ma.render?.photo || (sa.photo || "").split("/").pop() || "–", mb.render?.photo || (sb.photo || "").split("/").pop() || "–");
       for (const k of keys) row(labelOf(k), fmtVal(k, sa[k] ?? def(k)), fmtVal(k, sb[k] ?? def(k)));
-      for (const k of pk) row("Gefühl: " + feelLabel(k), String(pa[k] ?? "Standard"), String(pb[k] ?? "Standard"));
+      for (const k of pk) row("Bewegung: " + feelLabel(k), String(pa[k] ?? "Standard"), String(pb[k] ?? "Standard"));
       $("#cmpTable").innerHTML = `<table class="diff"><tr><th></th><th>A</th><th>B</th></tr>
         ${rows.length ? rows.join("") : '<tr><td colspan="3">Keine Unterschiede.</td></tr>'}</table>
         ${same.length ? `<details style="margin-top:.6rem"><summary class="hint" style="cursor:pointer">Gleiche Werte (${same.length})</summary>
@@ -1336,7 +1459,7 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
   };
   $("#shareMake").onclick = async () => { const d = await shareCall("POST"); if (d) showShare(d.url); };
   $("#shareStop").onclick = async () => {
-    if (!confirm("Link ausschalten? Wer ihn hat, sieht die Seite dann nicht mehr.")) return;
+    if (!(await ask({ title: "Link ausschalten?", text: "Wer ihn hat, sieht die Seite dann nicht mehr.", ok: "Ausschalten" }))) return;
     if (await shareCall("DELETE")) showShare(null);
   };
   $("#shareCopy").onclick = async () => {
@@ -1345,10 +1468,13 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
     $("#shareCopy").textContent = "Kopiert ✓"; setTimeout(() => ($("#shareCopy").textContent = "Link kopieren"), 1600);
   };
   $("#shareNative").onclick = () => navigator.share({ title: "Looking Portrait", text: "Schau mal, das Porträt schaut dich an:", url: $("#shareUrl").value }).catch(() => {});
-  $("#headSel").onchange = (e) => {
-    if (dirty && !confirm("Nicht gespeichert. Trotzdem wechseln?")) { e.target.value = head.name; return; }
-    openServerHead(e.target.value);
+  $("#headSel").onchange = async (e) => {
+    const to = e.target.value;
+    if (!(await flush()) && !(await ask({ title: "Nicht gespeichert", text: "Die letzte Änderung konnte nicht gespeichert werden. Trotzdem wechseln?", ok: "Wechseln" }))) { e.target.value = head.name; return; }
+    openServerHead(to);
   };
+
+  addEventListener("click", (e) => { const d = $("#labMenu"); if (d.open && !d.contains(e.target)) d.open = false; });
 
   $("#folder").onchange = async (e) => {
     const files = [...e.target.files];
@@ -1372,12 +1498,13 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
       const r = await fetch("/api/heads");
       if (!r.ok) throw 0;
       server = true;
+      document.body.classList.add("autosave");
       $("#openBtn").classList.add("hidden");
       $("#newBtn").classList.remove("hidden");
       try { if ((await (await fetch("/api/info")).json()).auth) $("#logoutBtn").classList.remove("hidden"); } catch {}
       await listHeads();
       poll();
-      if (!heads.length) $("#emptyMsg").innerHTML = "<div><p><strong>Noch kein Kopf.</strong></p><p>Klick oben auf «＋ Neuer Kopf» und lade ein Foto hoch.</p></div>";
+      if (!heads.length) $("#emptyMsg").innerHTML = "<div><p><strong>Noch kein Portrait.</strong></p><p>Klick oben auf «＋ Neues Portrait» und lade ein Foto hoch.</p></div>";
     } catch {
       $("#renderServer").classList.add("hidden"); $("#renderStatic").classList.remove("hidden");
     }

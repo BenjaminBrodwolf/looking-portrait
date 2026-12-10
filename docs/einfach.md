@@ -37,3 +37,12 @@ Vorlagen: `driver7x7/samples/` (3 Clips von Mixkit, Quellen in `QUELLEN.md` dort
 ## Test
 
 `python tools/test_einfach.py` (Server-Teil und Browser-Teil, mit nachgemachtem Rechnen, ohne Modelle).
+
+## Der grosse Editor (aufgeräumt, gleiche Regler)
+
+- Oben rechts: «Schnell einstellen» mit Ruhig / Natürlich / Lebhaft (gleiche Werte wie im leichten Editor) und «Alles zurück auf Standard».
+- Drei Tabs: «Bewegung» (wirkt sofort), «Bereich» (malen), «Neu erstellen» (Werte, für die das Portrait neu erstellt wird).
+- Mit Server wird jede Änderung nach kurzer Zeit von selbst gespeichert. Der Status oben zeigt «✓ Gespeichert».
+- «Erstellt mit» (Protokoll), Umbenennen und Löschen sind unten in der rechten Spalte.
+- Menü «Mehr»: Einfacher Editor, Labor: Referenzvideo, Labor: 3D-Modell.
+- Unter jedem Regler steht ein Satz. «mehr» zeigt die ganze Erklärung.
