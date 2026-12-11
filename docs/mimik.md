@@ -103,6 +103,8 @@ Reaktion: `smile`, ein Name aus `mimik` (`brauen`, `zwinkern`, `skeptisch`) oder
 - Alles läuft über die gleichen weichen Übergänge wie das Lächeln. Es läuft immer nur eine Sache: Während einem Video oder einer Mimik startet `idle`, `leave` und `show` nichts.
 - Besucher mit «weniger Bewegung» im System: `idle`, `leave`, `show` und Videos ohne Klick starten nicht.
 - Aus einem Script: `portrait.reactTo("tap")`.
+- Laden: Die Bilder für `idle` und `leave` lädt der Browser erst, wenn sich eine echte Maus bewegt (ein Handy braucht sie nie). `show` wartet bis zu 15 s, bis seine Mimik geladen ist.
+- Beispiel live: der Kopf oben auf lookingportrait.com (`site/demo/v4/manifest.json`): `near:smile show:zwinkern tap:video idle:brauen leave:skeptisch`.
 - Einfacher Editor: Schritt «Anpassen», Karte «Was macht das Portrait wann?» (4 Momente, 3 weitere unter «Mehr Momente»). Er speichert nur noch `react` und nimmt `smile-on`, `face`, `video-on` weg. Portraits von früher liest er um (smile-on hover → `hover:…`, video-on click → `tap:video`).
 - Grosser Editor: Karte «Reaktionen». Nichts gewählt = `react` wird nicht geschrieben, die Regeln vom Lächeln gelten.
 - Das erste Video, das am Portrait hängt, bekommt `tap:video` (Klick auf das Portrait).

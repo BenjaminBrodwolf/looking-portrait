@@ -76,6 +76,30 @@
  *
  * Any element with the attribute data-look-here (e.g. a button) pulls the gaze of
  * every portrait while it is hovered or focused.
+ *
+ * More faces than the smile ("Mimik": eyebrows up, a wink, a sceptical look), if the export has them
+ * (manifest.json "mimik", made with generate.py --expressions):
+ *   face="zwinkern"                 attribute: this face shows whenever the smile would (smile-on)
+ *   data-lp-mimik="zwinkern"        on any element of the page: this face shows while it is hovered or focused
+ *   portrait.mimik("zwinkern")      from a script: show it once (second value: for how many ms)
+ * The pictures of a face are loaded only when the page uses it.
+ *
+ * A video of the same portrait, played once inside the picture (manifest.json "video", or the attribute
+ * video="…mp4"). The head first turns to the front, the video fades in, plays, and the portrait takes over again:
+ *   data-lp-video                   on any element: a click plays it (data-lp-video="hover": the mouse on it)
+ *   video-on="hover"                the mouse on a data-look-here element plays it. "click" = a click on the portrait
+ *   video-sound="1"                 with sound when a click started it (default: silent)
+ *   portrait.playVideo()            from a script. Events on the element: lp-video-start, lp-video-end
+ *
+ * Reactions: what the portrait does for each thing the visitor does. One attribute, pairs "action:reaction":
+ *   react="hover:smile click:zwinkern idle:brauen leave:skeptisch tap:video"
+ *   actions:   hover (mouse on a data-look-here element)   near (mouse close to the face)
+ *              click (a click on a data-look-here element) tap (a click on the portrait)
+ *              idle (mouse still for "idle" seconds)       leave (mouse leaves the page)
+ *              show (the portrait scrolls into view)
+ *   reactions: smile, a face name ("mimik"), or video
+ *   With react set, it alone decides: smile-on, face and video-on are not used (react="none": nothing happens).
+ *   portrait.reactTo("click")       from a script: do what is set for that action
  */
 (() => {
   if (customElements.get("looking-portrait")) return;
@@ -146,8 +170,12 @@
   }
 
   // one shared pointer for all portraits on the page
-  const pointer = { x: 0, y: 0, t: -Infinity, inside: false };
-  const setPointer = (e) => { pointer.x = e.clientX; pointer.y = e.clientY; pointer.t = performance.now(); pointer.inside = true; wake(); };
+  const pointer = { x: 0, y: 0, t: -Infinity, inside: false, mouse: false };
+  const setPointer = (e) => {
+    pointer.x = e.clientX; pointer.y = e.clientY; pointer.t = performance.now(); pointer.inside = true; wake();
+    // the first real mouse: now the faces for "mouse still" and "mouse leaves" are worth loading (a phone never needs them)
+    if (!pointer.mouse && e.pointerType === "mouse") { pointer.mouse = true; for (const p of all) if (p.img) p.preload(); }
+  };
   addEventListener("pointermove", setPointer, { passive: true });
   addEventListener("pointerdown", setPointer, { passive: true });
   // the mouse left the window (pointerleave on document does not fire in all browsers)
@@ -157,9 +185,30 @@
   // an element with data-look-here pulls every gaze while hovered or focused
   let lookHere = null;
   const findHere = (el) => (el && el.closest ? el.closest("[data-look-here]") : null);
-  document.addEventListener("pointerover", (e) => { lookHere = findHere(e.target); wake(); }, { passive: true });
-  document.addEventListener("focusin", (e) => { const h = findHere(e.target); if (h) { lookHere = h; wake(); } });
-  document.addEventListener("focusout", (e) => { if (findHere(e.target) === lookHere) { lookHere = null; wake(); } });
+  // an element with data-lp-mimik="name" shows that face while hovered or focused; data-lp-video plays the video
+  let mimikHere = null, videoHere = null;
+  const closest = (el, sel) => (el && el.closest ? el.closest(sel) : null);
+  const playAll = (how) => { for (const p of all) p.playVideo(how); };
+  document.addEventListener("pointerover", (e) => {
+    lookHere = findHere(e.target); mimikHere = closest(e.target, "[data-lp-mimik]");
+    const v = closest(e.target, '[data-lp-video="hover"]');
+    if (v && v !== videoHere) playAll("hover");
+    videoHere = v; wake();
+  }, { passive: true });
+  document.addEventListener("focusin", (e) => {
+    const h = findHere(e.target); if (h) { lookHere = h; wake(); }
+    const m = closest(e.target, "[data-lp-mimik]"); if (m) { mimikHere = m; wake(); }
+  });
+  document.addEventListener("focusout", (e) => {
+    if (findHere(e.target) === lookHere) { lookHere = null; wake(); }
+    if (closest(e.target, "[data-lp-mimik]") === mimikHere) { mimikHere = null; wake(); }
+  });
+  document.addEventListener("click", (e) => {
+    const v = closest(e.target, "[data-lp-video]");
+    if (v && v.getAttribute("data-lp-video") !== "hover") playAll("click");
+    if (findHere(e.target)) for (const p of all) p.reactTo("click");
+  });
+  const ACTIONS = ["hover", "near", "click", "tap", "idle", "leave", "show"];
 
   // element rects are cached; scrolling or resizing marks them stale
   let layoutStamp = 0;
@@ -497,7 +546,7 @@
   }
 
   class LookingPortrait extends HTMLElement {
-    static observedAttributes = ["manifest", "src", "grid", "alt", "poster", "ratio", "patch", "blink", "smile", "flow", "smile-flow", "lids", "morph", "blink-every", "breathe", "sharp", "body", "body-src"];
+    static observedAttributes = ["manifest", "src", "grid", "alt", "poster", "ratio", "patch", "blink", "smile", "flow", "smile-flow", "lids", "morph", "blink-every", "breathe", "sharp", "body", "body-src", "mimik", "face", "video", "video-box"];
 
     constructor() {
       super();
@@ -510,6 +559,9 @@
                -webkit-mask-image:var(--lp-mask,none);mask-image:var(--lp-mask,none);
                -webkit-mask-composite:source-in;mask-composite:intersect}
         :host([data-ready]) canvas{opacity:1}
+        video{position:absolute;z-index:3;display:block;object-fit:fill;opacity:0;transition:opacity .22s linear;pointer-events:none;
+              left:var(--lpv-x,0%);top:var(--lpv-y,0%);width:var(--lpv-w,100%);height:var(--lpv-h,100%)}
+        video.on{opacity:1}
       </style><canvas role="img"></canvas>`;
       this.canvas = root.querySelector("canvas");
       this.ctx = this.canvas.getContext("2d");
@@ -532,13 +584,25 @@
       this.blinkT0 = -Infinity;
       this.lastT = 0;
       this.extra = {};        // loaded extra sprites: blink, smile
+      this.face = "smile";    // which face sits in the smile layer now: "smile" or a name from "mimik"
+      this.faceImgs = {};     // loaded faces: name -> { img, flow } (or "loading")
+      this.smileImgs = null;  // the smile's own pictures while another face uses its layer
+      this.gesture = null;    // { key, until }: a face asked for by a script or a short one (wink)
+      this.vid = null;        // video on a trigger: { state: "settle" | "play" | "out", t0 }
+      this.showAt = 0;        // when to do the "show" reaction (the portrait came into view)
+      this.addEventListener("click", () => {
+        if (this.reacts()) this.reactTo("tap");
+        else if (this.opt("video-on") === "click") this.playVideo("click");
+      });
     }
 
     connectedCallback() {
       all.add(this);
       // visible: animate. near (one screen ahead): start loading the sprite.
       this.io = new IntersectionObserver((entries) => {
+        const was = this.visible;
         for (const e of entries) this.visible = e.isIntersecting;
+        if (this.visible && !was) this.showAt = performance.now() + 700;
         this.rectStamp = -1;
         if (this.visible) wake();
       });
@@ -580,6 +644,12 @@
         if (ex.flow) { c.flow = file(ex.flow); c["flow-max"] = ex["flow-max"]; }
         if (ex["smile-flow"]) { c["smile-flow"] = file(ex["smile-flow"]); c["smile-flow-max"] = ex["smile-flow-max"]; }
         if (ex.lids) c.lids = ex.lids;
+        if (m.mimik) {
+          const f = {};
+          for (const k in m.mimik) f[k] = { ...m.mimik[k], img: file(m.mimik[k].img), flow: file(m.mimik[k].flow) };
+          c.mimik = JSON.stringify(f);
+        }
+        if (m.video && m.video.file) { c.video = file(m.video.file); if (m.crop && !m.poster) c["video-box"] = m.crop.join(" "); }
         if (m.body && m.body.meta) { c["body-src"] = file(m.body.meta); c["body-patch"] = (m.body.patch || [0, 0, 1, 1]).join(" "); c["body-gaze"] = m.body.gaze ? 1 : 0; }
         Object.assign(c, m.player || {});
         for (const k in c) if (c[k] === null || c[k] === undefined) delete c[k]; else c[k] = String(c[k]);
@@ -592,6 +662,7 @@
     disconnectedCallback() {
       all.delete(this); this.io?.disconnect(); this.nearIo?.disconnect(); this.ro?.disconnect();
       clearTimeout(this.blinkTimer);
+      if (this.vid) { this.vid = null; const v = this.shadowRoot.querySelector("video"); if (v) { v.pause(); v.classList.remove("on"); } }
       this.stopFlow();  // frees its textures in the shared WebGL context
     }
 
@@ -602,7 +673,9 @@
       else if (name === "ratio" || name === "patch" || name === "poster") this.layout();
       else if (name === "blink" || name === "smile" || name === "flow" || name === "smile-flow") { if (this.img) this.loadExtra(name); }
       else if (name === "lids") { if (this.view) this.shapeView(); this.planBlink(); }
-      else if (name === "breathe") wake();
+      else if (name === "breathe" || name === "face") wake();
+      else if (name === "mimik") { this.faceImgs = {}; if (this.face !== "smile") this.setFace("smile"); wake(); }
+      else if (name === "video" || name === "video-box") this.videoEl(false);
       else if (name === "body" || name === "body-src") this.bodyCheck();
       else if (name === "sharp") { this.drawn.x = NaN; wake(); }
       else if (name === "morph") { if (this.extra.flow) this.startFlow(); this.drawn.x = NaN; wake(); }
@@ -657,6 +730,7 @@
         this.setAttribute("data-ready", "");
         this.bodyCheck();
         this.loadExtra("flow"); this.loadExtra("blink"); this.loadExtra("smile"); this.loadExtra("smile-flow");
+        this.preload();
         wake();
       }, () => console.warn("<looking-portrait> could not load", src));
     }
@@ -676,9 +750,165 @@
       s.addEventListener("load", go);
     }
 
+    /** The faces of this export: name -> { img, flow, "flow-max", in, out, once }. */
+    faces() {
+      const t = this.opt("mimik") || "";
+      if (t !== this.facesText) {
+        this.facesText = t; this.facesObj = {};
+        try { if (t) this.facesObj = JSON.parse(t) || {}; } catch (e) { console.warn("<looking-portrait> mimik is not JSON", e); }
+      }
+      return this.facesObj;
+    }
+
+    /** The reactions of this portrait: { action: reaction } from react="hover:smile click:zwinkern", or null. */
+    reacts() {
+      const t = (this.opt("react") || "").trim();
+      if (t !== this.reactText) {
+        this.reactText = t; this.reactObj = t ? {} : null;   // react="none": no reaction at all
+        for (const pair of t.split(/[\s,;]+/)) {
+          const [a, r] = pair.split(":");
+          if (ACTIONS.includes(a) && r && r !== "none") this.reactObj[a] = r;
+        }
+      }
+      return this.reactObj;
+    }
+
+    /** Do what is set for an action of the visitor ("click", "tap", "idle", …). True when something started. */
+    reactTo(action) {
+      const rx = this.reacts(), r = rx && rx[action];
+      if (!r || !this.img || !this.visible) return false;
+      const self = action === "click" || action === "tap";   // the visitor did it on purpose
+      if (!self && (reduced.matches || this.vid)) return false;
+      if (r === "video") return this.playVideo(self ? "click" : "hover");
+      if (this.vid) return false;
+      if (!self && this.gesture) return false;                // one thing at a time
+      return this.mimik(r);
+    }
+
+    /** Loads what the page will use soon: the faces named by "face", "react" or data-lp-mimik elements, and the video. */
+    preload() {
+      const f = this.faces(), rx = this.reacts() || {}, want = new Set([this.opt("face")]);
+      for (const a in rx) if (pointer.mouse || (a !== "idle" && a !== "leave")) want.add(rx[a]);
+      for (const el of document.querySelectorAll("[data-lp-mimik]")) want.add(el.getAttribute("data-lp-mimik"));
+      for (const k of want) if (k && f[k]) this.loadFace(k);
+      const on = this.opt("video-on");
+      if (this.opt("video") && (on === "hover" || on === "click" || want.has("video") || document.querySelector("[data-lp-video]"))) this.videoEl(true);
+    }
+
+    loadFace(key) {
+      const f = this.faces()[key];
+      if (!f || !f.img || this.faceImgs[key]) return;
+      const got = { n: 0 }; this.faceImgs[key] = "loading";
+      const done = (part) => (img) => {
+        got[part] = img;
+        if (++got.n === (f.flow ? 2 : 1) && this.faceImgs[key] === "loading") { this.faceImgs[key] = got; wake(); }
+      };
+      const fail = () => { console.warn("<looking-portrait> could not load the face", key); this.faceImgs[key] = "failed"; };  // not asked for again
+      loadImage(f.img, true, done("img"), fail);
+      if (f.flow) loadImage(f.flow, true, done("flow"), fail);
+    }
+
+    /** Puts a face into the smile layer (only while no face shows). False: its pictures are not there yet. */
+    setFace(key) {
+      if (key === this.face) return true;
+      let imgs;
+      if (key === "smile") imgs = this.smileImgs || {};
+      else {
+        imgs = this.faceImgs[key];
+        if (!imgs || typeof imgs === "string") { this.loadFace(key); return false; }
+        if (this.face === "smile") this.smileImgs = { img: this.extra.smile, flow: this.extra["smile-flow"] };
+      }
+      this.face = key;
+      for (const [kind, img] of [["smile", imgs.img], ["smile-flow", imgs.flow]]) {
+        if (img) this.extra[kind] = img; else delete this.extra[kind];
+        if (this.view) {
+          try { this.view.setLayer(kind, img || null); } catch (e) { console.warn("<looking-portrait> WebGL may not read the face", key, e); this.stopFlow(); }
+        }
+      }
+      if (key === "smile") this.smileImgs = null;
+      if (this.view) this.shapeView();
+      this.drawn.x = NaN;
+      return true;
+    }
+
+    /** Show a face once, now: portrait.mimik("zwinkern"). ms = how long it stays (default: its own time, or 1.5 s). */
+    mimik(key, ms) {
+      const f = this.faces()[key];
+      if (key !== "smile" && !f) return false;
+      this.loadFace(key);
+      this.gesture = { key, hold: Number.isFinite(ms) ? ms : (f && f.once) || 1500, until: 0 };
+      wake();
+      return true;
+    }
+
+    /** The <video> for the trigger video, made when it is first needed (load = fetch it now). */
+    videoEl(load) {
+      const src = this.opt("video");
+      let v = this.shadowRoot.querySelector("video");
+      if (!src) { v?.remove(); return null; }
+      if (!v) {
+        if (!load) return null;
+        v = document.createElement("video");
+        v.muted = true; v.playsInline = true; v.preload = "auto"; v.setAttribute("aria-hidden", "true"); v.disablePictureInPicture = true;
+        this.shadowRoot.append(v);
+      }
+      if (v.getAttribute("src") !== src) v.setAttribute("src", src);
+      // a square portrait is a cut-out of the photo; the video shows the whole photo: lay it so the cut-out fits
+      const b = (this.opt("video-box") || "").trim().split(/[\s,]+/).map(Number);
+      const ok = b.length === 4 && b.every(Number.isFinite) && b[2] > 0 && b[3] > 0;
+      const val = ok ? [-b[0] / b[2], -b[1] / b[3], 1 / b[2], 1 / b[3]] : [0, 0, 1, 1];
+      ["--lpv-x", "--lpv-y", "--lpv-w", "--lpv-h"].forEach((k, i) => v.style.setProperty(k, `${val[i] * 100}%`));
+      return v;
+    }
+
+    /**
+     * Plays the video once inside the portrait: the head turns to the front (where the video starts), the video
+     * fades in and plays, then the portrait is back. how: "click" (may have sound) or "hover".
+     */
+    playVideo(how) {
+      if (this.vid || !this.img || !this.visible || !this.opt("video")) return false;
+      if (how === "hover" && reduced.matches) return false;
+      const v = this.videoEl(true);
+      if (!v) return false;
+      v.muted = !(how === "click" && this.opt("video-sound") === "1");
+      this.vid = { state: "settle", t0: performance.now() };
+      this.gesture = null;
+      this.dispatchEvent(new CustomEvent("lp-video-start"));
+      wake();
+      return true;
+    }
+
+    videoStep(now) {
+      const vid = this.vid, v = this.shadowRoot.querySelector("video");
+      const end = () => {
+        if (this.vid !== vid || vid.state === "out") return;
+        vid.state = "out"; vid.t0 = performance.now();
+        v?.classList.remove("on"); wake();
+      };
+      if (!v) { this.vid = null; return; }
+      if (vid.state === "settle") {
+        const calm = Math.hypot(this.cur.x, this.cur.y) < 0.03 && Math.hypot(this.vel.x, this.vel.y) < 0.08 && this.smileA < 0.01;
+        if (!(calm && now - vid.t0 > 120) && now - vid.t0 < 2500) return;
+        vid.state = "play"; vid.t0 = now;
+        try { v.currentTime = 0; } catch {}
+        const shown = () => { if (this.vid === vid && vid.state === "play") v.classList.add("on"); };
+        v.onended = v.onerror = end;
+        const p = v.play();
+        if (p && p.then) p.then(shown, () => { v.muted = true; v.play().then(shown, end); });  // no sound allowed: play it silent
+        else shown();
+      } else if (vid.state === "play") {
+        const max = (Number.isFinite(v.duration) ? v.duration : 30) * 1000 + 4000;
+        if (now - vid.t0 > max) end();
+      } else if (now - vid.t0 > 260) {
+        v.pause(); this.vid = null;
+        this.dispatchEvent(new CustomEvent("lp-video-end"));
+      }
+    }
+
     /** Extra sprites (blink strip, smile frames) load after the main sprite, with low priority. */
     loadExtra(kind) {
       const src = this.opt(kind);
+      if (this.face !== "smile" && (kind === "smile" || kind === "smile-flow")) this.setFace("smile");  // the layer is the smile's again
       delete this.extra[kind];
       if (kind === "blink") clearTimeout(this.blinkTimer);
       if (kind === "flow") this.stopFlow();
@@ -776,7 +1006,8 @@
 
     shapeView() {
       const lids = (this.opt("lids") || "").trim().split(/[\s,]+/).map(Number);
-      this.view.setShape(num(this, "smile-flow-max", 0), lids);
+      const f = this.face !== "smile" && this.faces()[this.face];
+      this.view.setShape(f ? Number(f["flow-max"]) || 0 : num(this, "smile-flow-max", 0), lids);
     }
 
     stopFlow() {
@@ -852,11 +1083,14 @@
       idleMs = Math.max(idleMs, num(this, "idle") * 1000);
       const idle = !pointer.inside || now - pointer.t > num(this, "idle") * 1000;
       const sel = this.opt("look-at");
-      const spot = lookHere || (idle && sel ? document.querySelector(sel) : null);
+      if (this.vid) this.videoStep(now);
+      const hold = !!this.vid;  // the video starts at the photo's own pose: look straight while it runs
+      const spot = hold ? null : lookHere || (idle && sel ? document.querySelector(sel) : null);
       const reachPx = Math.max(innerWidth, innerHeight) * num(this, "reach");
       const range = Math.min(1, Math.max(0.05, num(this, "range")));
       let goal = null;
-      if (spot) {
+      if (hold) this.target = { x: 0, y: 0 };
+      else if (spot) {
         const e = this.eyes(), c = center(spot);
         goal = gaze(c.x - e.x, c.y - e.y, reachPx);
       } else if (idle) {
@@ -868,14 +1102,15 @@
       }
       if (goal) this.target = { x: goal.x * range, y: goal.y * range };
 
-      const ease = Math.min(1, Math.max(0.01, num(this, "ease")));
+      // before the video the head goes to the front a bit quicker than a slow setting would (never slower than 0.1)
+      const ease = Math.min(1, Math.max(hold ? 0.1 : 0.01, num(this, "ease")));
       const snap = reduced.matches || ease >= 0.99;
       const t = this.target, a = this.aim, cur = this.cur, v = this.vel;
       if (snap) {
         a.x = cur.x = t.x; a.y = cur.y = t.y; v.x = v.y = 0;
       } else {
         // 1) smooth: a calm copy of the target, so a shaky hand does not shake the head
-        const sm = Math.min(0.95, Math.max(0, num(this, "smooth")));
+        const sm = hold ? 0 : Math.min(0.95, Math.max(0, num(this, "smooth")));
         const ka = 1 - Math.pow(sm * 0.9, f);
         a.x += (t.x - a.x) * ka; a.y += (t.y - a.y) * ka;
         // 2) a soft spring pulls the head to it: ease = stiffness, damping = how much it swings
@@ -890,7 +1125,7 @@
 
       // breathe: two slow waves with different lengths, so the path never looks like a loop.
       // It is added to the shown pose only, and fades out while the head is turning.
-      const br = reduced.matches ? 0 : Math.min(1, Math.max(0, num(this, "breathe")));
+      const br = reduced.matches || hold ? 0 : Math.min(1, Math.max(0, num(this, "breathe")));
       let show = cur;
       if (br > 0) {
         const calm = 1 - Math.min(1, Math.hypot(v.x, v.y) / 0.6);
@@ -901,7 +1136,9 @@
       }
 
       // smile: on hover of a data-look-here element (default), near the face, both, always or never
-      const on = this.opt("smile-on") || DEFAULTS["smile-on"];
+      const rx = this.reacts();
+      const so = this.opt("smile-on") || DEFAULTS["smile-on"];
+      const on = rx && so !== "always" ? "never" : so;   // with reactions only "always" still counts (an editor shows the smile)
       let want = false;
       if (on === "always") want = true;
       else if (on === "hover") want = !!lookHere;
@@ -909,11 +1146,60 @@
       else if ((on === "near" || on === "both") && pointer.inside && !idle) {
         const e = this.eyes(); want = Math.hypot(pointer.x - e.x, pointer.y - e.y) < this.rect.width * 0.25;
       }
-      const smileGoal = this.extra.smile && want ? Math.min(1, Math.max(0, num(this, "smile-max"))) : 0;
+      // which face: one asked for by a script or a button (data-lp-mimik) wins, else the smile rule shows "face"
+      const faces = this.faces(), short = (k) => faces[k] && faces[k].once;
+      const start = (k) => { this.gesture = { key: k, hold: faces[k].once, until: 0 }; };
+      const mk = mimikHere ? mimikHere.getAttribute("data-lp-mimik") : null;
+      if (mimikHere !== this.mimikEl) { this.mimikEl = mimikHere; if (short(mk)) start(mk); }
+      let fk = this.opt("face"), ruleKey = fk && faces[fk] ? fk : "smile";
+      if (rx) {
+        // reactions: "hover" and "near" hold a face while they last (a short face or the video starts once);
+        // the other actions start their reaction once, at the moment they happen
+        const known = (k) => k === "smile" || k === "video" || !!faces[k];
+        let nearNow = false;
+        if (rx.near && pointer.inside && !idle) { const e = this.eyes(); nearNow = Math.hypot(pointer.x - e.x, pointer.y - e.y) < this.rect.width * 0.25; }
+        const held = rx.hover && lookHere && known(rx.hover) ? "hover" : nearNow && known(rx.near) ? "near" : "";
+        if (held !== this.heldOld) {
+          this.heldOld = held;
+          if (held && rx[held] === "video") this.playVideo("hover");
+          else if (held && short(rx[held])) start(rx[held]);
+        }
+        if (held && rx[held] !== "video") { want = true; ruleKey = rx[held]; }
+        if (this.showAt && now >= this.showAt) {
+          // a face that is still loading (slow line): wait for it, up to 15 s, so the greeting is not lost
+          // (and for the smile's own pictures: when they arrive they take their layer back, that would cut the face off)
+          const k = rx.show, got = this.faceImgs[k];
+          const own = ["smile", "smile-flow"].every((x) => !this.opt(x) || this.extra[x]);
+          if (now - this.showAt < 15000 && ((faces[k] && typeof got !== "object" && got !== "failed") || !own)) { if (faces[k]) this.loadFace(k); }
+          else { this.showAt = 0; this.reactTo("show"); }
+        }
+        const still = pointer.inside && idle;
+        if (still !== this.stillOld) { this.stillOld = still; if (still) this.reactTo("idle"); }
+        const gone = !pointer.inside && pointer.t > -Infinity;
+        if (gone !== this.goneOld) { this.goneOld = gone; if (gone) this.reactTo("leave"); }
+      } else {
+        if (want !== this.wantOld) { this.wantOld = want; if (want && short(ruleKey)) start(ruleKey); }
+        if (this.opt("video-on") === "hover" && lookHere !== this.hoverOld) { this.hoverOld = lookHere; if (lookHere) this.playVideo("hover"); }
+      }
+      let key = null;
+      const g = this.gesture;
+      if (hold) key = null;
+      else if (g) key = g.key;
+      else if (mk && (mk === "smile" || faces[mk]) && !short(mk)) key = mk;
+      else if (want && !short(ruleKey)) key = ruleKey;
+      if (key && key !== this.face && this.smileA <= 0.001) this.setFace(key);
+      const shown = key && key === this.face && this.extra.smile;
+      if (g) {  // a gesture holds for its time once it is fully there, then goes
+        if (shown && !g.until && this.smileA >= 0.99) g.until = now + g.hold;
+        if ((g.until && now >= g.until) || (!g.until && now - (g.t0 ??= now) > 6000)) { this.gesture = null; key = null; }
+      }
+      const fc = this.face !== "smile" ? faces[this.face] : null;
+      const smileGoal = shown && key ? (fc ? 1 : Math.min(1, Math.max(0, num(this, "smile-max")))) : 0;
       const smileOld = this.smileA;
+      const tIn = (fc && fc.in) || num(this, "smile-in"), tOut = (fc && fc.out) || num(this, "smile-out");
       if (reduced.matches) this.smileA = smileGoal;
-      else if (smileGoal > this.smileA) this.smileA = Math.min(smileGoal, this.smileA + dt / Math.max(1, num(this, "smile-in")));
-      else this.smileA = Math.max(smileGoal, this.smileA - dt / Math.max(1, num(this, "smile-out")));
+      else if (smileGoal > this.smileA) this.smileA = Math.min(smileGoal, this.smileA + dt / Math.max(1, tIn));
+      else this.smileA = Math.max(smileGoal, this.smileA - dt / Math.max(1, tOut));
 
       const blinkMs = num(this, "blink-ms");
       const blinking = now - this.blinkT0 < blinkMs + 40;
@@ -923,7 +1209,8 @@
       if (moved || anim) this.draw(show.x, show.y, now);
       this.blinkDrawn = now - this.blinkT0 < blinkMs;
       const settling = Math.hypot(t.x - cur.x, t.y - cur.y) > 1e-3 || Math.hypot(v.x, v.y) > 1e-3;
-      return moved || anim || settling || br > 0 || (idle && !spot && Math.hypot(t.x, t.y) > 1e-3);
+      const faceBusy = !!this.gesture || (rx && !!this.showAt) || (key && key !== this.face && this.faceImgs[key] !== "failed") || !!this.vid;  // waiting for a face to load or to change
+      return moved || anim || settling || br > 0 || faceBusy || (idle && !spot && Math.hypot(t.x, t.y) > 1e-3);
     }
   }
 
