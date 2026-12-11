@@ -170,8 +170,12 @@
   }
 
   // one shared pointer for all portraits on the page
-  const pointer = { x: 0, y: 0, t: -Infinity, inside: false };
-  const setPointer = (e) => { pointer.x = e.clientX; pointer.y = e.clientY; pointer.t = performance.now(); pointer.inside = true; wake(); };
+  const pointer = { x: 0, y: 0, t: -Infinity, inside: false, mouse: false };
+  const setPointer = (e) => {
+    pointer.x = e.clientX; pointer.y = e.clientY; pointer.t = performance.now(); pointer.inside = true; wake();
+    // the first real mouse: now the faces for "mouse still" and "mouse leaves" are worth loading (a phone never needs them)
+    if (!pointer.mouse && e.pointerType === "mouse") { pointer.mouse = true; for (const p of all) if (p.img) p.preload(); }
+  };
   addEventListener("pointermove", setPointer, { passive: true });
   addEventListener("pointerdown", setPointer, { passive: true });
   // the mouse left the window (pointerleave on document does not fire in all browsers)
@@ -783,7 +787,8 @@
 
     /** Loads what the page will use soon: the faces named by "face", "react" or data-lp-mimik elements, and the video. */
     preload() {
-      const f = this.faces(), rx = this.reacts() || {}, want = new Set([this.opt("face"), ...Object.values(rx)]);
+      const f = this.faces(), rx = this.reacts() || {}, want = new Set([this.opt("face")]);
+      for (const a in rx) if (pointer.mouse || (a !== "idle" && a !== "leave")) want.add(rx[a]);
       for (const el of document.querySelectorAll("[data-lp-mimik]")) want.add(el.getAttribute("data-lp-mimik"));
       for (const k of want) if (k && f[k]) this.loadFace(k);
       const on = this.opt("video-on");
@@ -1160,11 +1165,18 @@
           else if (held && short(rx[held])) start(rx[held]);
         }
         if (held && rx[held] !== "video") { want = true; ruleKey = rx[held]; }
+        if (this.showAt && now >= this.showAt) {
+          // a face that is still loading (slow line): wait for it, up to 15 s, so the greeting is not lost
+          // (and for the smile's own pictures: when they arrive they take their layer back, that would cut the face off)
+          const k = rx.show, got = this.faceImgs[k];
+          const own = ["smile", "smile-flow"].every((x) => !this.opt(x) || this.extra[x]);
+          if (now - this.showAt < 15000 && ((faces[k] && typeof got !== "object" && got !== "failed") || !own)) { if (faces[k]) this.loadFace(k); }
+          else { this.showAt = 0; this.reactTo("show"); }
+        }
         const still = pointer.inside && idle;
         if (still !== this.stillOld) { this.stillOld = still; if (still) this.reactTo("idle"); }
         const gone = !pointer.inside && pointer.t > -Infinity;
         if (gone !== this.goneOld) { this.goneOld = gone; if (gone) this.reactTo("leave"); }
-        if (this.showAt && now >= this.showAt) { this.showAt = 0; this.reactTo("show"); }
       } else {
         if (want !== this.wantOld) { this.wantOld = want; if (want && short(ruleKey)) start(ruleKey); }
         if (this.opt("video-on") === "hover" && lookHere !== this.hoverOld) { this.hoverOld = lookHere; if (lookHere) this.playVideo("hover"); }
