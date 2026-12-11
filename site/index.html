@@ -526,6 +526,7 @@
     lp.setAttribute("manifest", `${box.dataset.portrait}/${small ? "s/" : ""}manifest.json`);
     lp.setAttribute("smile-on", "both");
     lp.setAttribute("ease", "0.13"); lp.setAttribute("smooth", "0.45");  // follows about 2x faster than the default (0.06 / 0.6), still a soft spring with no overshoot
+    lp.setAttribute("reach", "0.3"); lp.setAttribute("range", "1");  // the paintings hang close together: the full turn is reached after a short way of the pointer (default 0.6 / 0.85 looked weak)
     lp.setAttribute("sharp", "1");  // paintings: brush strokes must not go soft between two frames; 1 (not 2) keeps the eyes following the pointer
     lp.setAttribute("look-at", "#galerie-cta");
     lp.setAttribute("alt", box.dataset[root.dataset.lang === "en" ? "altEn" : "altDe"] || "");
