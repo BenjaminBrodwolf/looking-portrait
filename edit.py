@@ -13,6 +13,7 @@ Accounts (lookingportrait/accounts.py): the password login is the admin. The adm
 they log in with a link by email (SMTP_HOST, SMTP_USER, SMTP_PASSWORD; without SMTP the admin sends the link himself).
 Each friend works in data/users/<id>/ and sees only their own heads. PUBLIC_URL = the address in the links.
 Support chat (lookingportrait/support.py): «Hilfe» in the editor, the admin answers on /web/support.html.
+Numbers for the admin (lookingportrait/stats.py): sign-ups, logins, portraits, payments per day on /web/stats.html.
 Anybody can sign up on /start (email link, plan "trial"): 3 free heads at a time (FREE_HEADS) with a watermark; a payment over Payrexx
 unlocks a head (lookingportrait/billing.py; PAYREXX_INSTANCE, PAYREXX_API_KEY). SIGNUP=0 turns sign-up off.
 
@@ -48,6 +49,7 @@ from lookingportrait.billing import WATERMARK, Billing, Refused
 from lookingportrait.export import BODY_SCRIPTS, write_pages
 from lookingportrait.jobs import Jobs
 from lookingportrait.paths import ROOT, WEB
+from lookingportrait.stats import Stats
 from lookingportrait.support import Support
 from lookingportrait import share, storage
 
@@ -61,7 +63,7 @@ MAX_BODY = 60 * 1024 * 1024
 PHOTO_TYPES = {b"\xff\xd8\xff": ".jpg", b"\x89PNG": ".png", b"RIFF": ".webp"}
 SESSION_DAYS = 30
 PRO_PAGES = {"editor.html", "driver.html", "3d.html"}  # the full editor; other accounts get web/einfach.html
-ADMIN_PAGES = {"support.html"}  # the admin answers the support chat there
+ADMIN_PAGES = {"support.html", "stats.html"}  # the admin answers the support chat there and sees the numbers
 ACCOUNTS: Accounts = None  # set in main()
 BILLING: Billing = None  # set in main(): free trial and payment (lookingportrait/billing.py)
 SUPPORT: Support = None  # set in make_handler(): the support chat (lookingportrait/support.py)
@@ -290,6 +292,7 @@ def make_handler(data: Path, auth: Auth):
     if BILLING is None or BILLING.accounts is not ACCOUNTS:
         BILLING = Billing(data, ACCOUNTS)
     SUPPORT = support = Support(data, ACCOUNTS)
+    stats = Stats(data, ACCOUNTS, BILLING, support)  # numbers for the admin (web/stats.html)
     shares = share.Shares(data)  # public demo links of all accounts (paths relative to data)
     drivers: dict[Path, DriverAPI] = {}
 
@@ -372,6 +375,7 @@ def make_handler(data: Path, auth: Auth):
                     self.redirect("/login")
                 return False
             self.me, self.admin, self.viewing = me, me["role"] == "admin", None
+            stats.seen(me["id"])
             if me["id"] != ADMIN and "lp_lang=" in (self.headers.get("Cookie") or "") and me.get("lang", "de") != self.lang():
                 ACCOUNTS.update(me["id"], {"lang": self.lang()})  # the mails («Dein Portrait ist fertig») use it
             owner = ADMIN if self.admin else me["id"]
@@ -539,6 +543,14 @@ def make_handler(data: Path, auth: Auth):
                 return self.accounts_list() if self.admin else self.send(403, "nur für den Admin")
             if path.startswith("/api/support"):
                 return self.support_get(path)
+            if path == "/api/stats":  # numbers for the admin (web/stats.html)
+                if not self.admin:
+                    return self.send(403, "nur für den Admin")
+                try:
+                    days = int(parse_qs(urlparse(self.path).query).get("days", ["30"])[0])
+                except ValueError:
+                    days = 30
+                return self.json(stats.report(days))
             if path in ("/", "/editor", "/editor/"):
                 head = parse_qs(urlparse(self.path).query).get("head", [""])[0]
                 # customers land in the light editor; the admin and «Profi» accounts in the full one
@@ -703,6 +715,7 @@ def make_handler(data: Path, auth: Auth):
                 pw = self.form().get("password", "")
                 ok = auth.check(self.ip(), pw)
                 if ok:
+                    stats.log("login", ADMIN)
                     cookie = (f"lp_session={auth.token()}; Path=/; Max-Age={SESSION_DAYS * 86400}; HttpOnly; SameSite=Strict"
                               + ("; Secure" if self.https() else ""))
                     return self.redirect("/", {"Set-Cookie": cookie})
@@ -712,7 +725,13 @@ def make_handler(data: Path, auth: Auth):
             if path == "/login/email" and auth.on:
                 return self.login_email()
             if path == "/login/link" and auth.on:
-                u = ACCOUNTS.use(self.form().get("t", ""))
+                tok = self.form().get("t", "")
+                new = (ACCOUNTS.peek(tok) or {}).get("new")  # first click of a sign-up link
+                u = ACCOUNTS.use(tok)
+                if u:
+                    if new:
+                        stats.log("signup", u["id"], kind="signup")
+                    stats.log("login", u["id"])
                 if not u:
                     return self.page(410, '<p class="err">Dieser Link gilt nicht mehr (schon benutzt oder zu alt).</p>'
                                           '<p><a href="/login">Neuen Link anfordern</a></p>')
@@ -1068,6 +1087,7 @@ def make_handler(data: Path, auth: Auth):
                     u = ACCOUNTS.create(data.get("email", ""), data.get("name", ""), data.get("role", "user"),
                                         by=self.me["id"], gpu=data.get("gpu", True),
                                         gpu_limit_usd=data.get("gpu_limit_usd", 3), lang=data.get("lang", "de"))
+                    stats.log("signup", u["id"], kind="invite")
                     return self.invite(u, data.get("send", True))
                 m = re.match(r"^/api/accounts/([0-9a-f]{12})(/link)?$", path)
                 if not m:
@@ -1206,6 +1226,7 @@ def make_handler(data: Path, auth: Auth):
                 except KeyError:
                     return self.send(404, "Konto nicht gefunden")
                 support.drop(m[1])
+                stats.log("deleted", m[1])
                 return self.accounts_list()
             if urlparse(self.path).path == "/api/driver/mask":
                 return self.driver.mask(self, "DELETE")
@@ -1276,7 +1297,7 @@ def main():
 
     def job_end(t, secs, usd):
         store.kick()  # new files: copy them to the bucket soon
-        ACCOUNTS.record(t.owner, t.label, t.device, secs, usd)
+        ACCOUNTS.record(t.owner, t.label, t.device, secs, usd, page=t.page, head=t.head, state=t.state)
         if t.owner != ADMIN and t.page == "editor" and t.state == "done" and t.head:
             try:
                 ACCOUNTS.send_ready(t.owner, t.head, PUBLIC_URL)
