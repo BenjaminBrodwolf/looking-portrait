@@ -451,6 +451,16 @@ z.&nbsp;B. <code>&lt;a href="/kontakt" data-look-here&gt;Kontakt&lt;/a&gt;</code
 </section>
 
 <section>
+<h2>Mehr Mimik und Video</h2>
+<p>Das geht nur, wenn dein Portrait damit erstellt ist. Im Editor: Schritt «Anpassen», «Mehr Mimik» und «Video im Portrait».</p>
+<table>
+<tr><td><code>data-lp-mimik="zwinkern"</code></td><td>in einem Knopf: Das Portrait zwinkert, wenn die Maus auf dem Knopf ist. Auch möglich: <code>brauen</code>, <code>skeptisch</code></td></tr>
+<tr><td><code>data-lp-video</code></td><td>in einem Knopf: Ein Klick spielt das Video im Portrait einmal ab</td></tr>
+</table>
+<p>Beispiel: <code>&lt;button data-lp-video&gt;Sag hallo&lt;/button&gt;</code></p>
+</section>
+
+<section>
 <h2>Mehrere Köpfe auf einer Seite</h2>
 <p>Einfach mehrere <code>&lt;looking-portrait …&gt;</code>-Zeilen einfügen. Die <code>&lt;script …&gt;</code>-Zeile braucht es nur einmal pro Seite.
 Alle Köpfe schauen gleichzeitig zur Maus. Getestet mit 24 Köpfen auf einer Seite.</p>

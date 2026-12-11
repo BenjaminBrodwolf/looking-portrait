@@ -1305,4 +1305,9 @@ window.LookingPortraitEN = {
   "alle drei": "all three",
   "Nur das Lächeln.": "Only the smile.",
   "Zusätzlich: Augenbrauen hoch, Zwinkern, Skeptisch. Das Erstellen dauert etwa doppelt so lange. Der Browser lädt eine Mimik nur, wenn die Seite sie braucht. Auslösen: oben «Mimik statt Lächeln», oder data-lp-mimik=\"zwinkern\" in einem Knopf.": "In addition: eyebrows up, wink, sceptical. Making the portrait takes about twice as long. The browser loads an expression only when the page needs it. Trigger: “Expression instead of the smile” above, or data-lp-mimik=\"zwinkern\" in a button.",
+  "Mehr Mimik und Video": "More expressions and video",
+  "Das geht nur, wenn dein Portrait damit erstellt ist. Im Editor: Schritt «Anpassen», «Mehr Mimik» und «Video im Portrait».": "This works only if your portrait is made with them. In the editor: step “Adjust”, “More expressions” and “Video in the portrait”.",
+  "in einem Knopf: Das Portrait zwinkert, wenn die Maus auf dem Knopf ist. Auch möglich:": "in a button: the portrait winks when the mouse is on the button. Also possible:",
+  "in einem Knopf: Ein Klick spielt das Video im Portrait einmal ab": "in a button: a click plays the video in the portrait once",
+  "Beispiel:": "Example:",
 };

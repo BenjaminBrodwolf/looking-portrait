@@ -640,6 +640,7 @@
     disconnectedCallback() {
       all.delete(this); this.io?.disconnect(); this.nearIo?.disconnect(); this.ro?.disconnect();
       clearTimeout(this.blinkTimer);
+      if (this.vid) { this.vid = null; const v = this.shadowRoot.querySelector("video"); if (v) { v.pause(); v.classList.remove("on"); } }
       this.stopFlow();  // frees its textures in the shared WebGL context
     }
 
@@ -754,7 +755,7 @@
         got[part] = img;
         if (++got.n === (f.flow ? 2 : 1) && this.faceImgs[key] === "loading") { this.faceImgs[key] = got; wake(); }
       };
-      const fail = () => { console.warn("<looking-portrait> could not load the face", key); if (this.faceImgs[key] === "loading") delete this.faceImgs[key]; };
+      const fail = () => { console.warn("<looking-portrait> could not load the face", key); this.faceImgs[key] = "failed"; };  // not asked for again
       loadImage(f.img, true, done("img"), fail);
       if (f.flow) loadImage(f.flow, true, done("flow"), fail);
     }
@@ -766,7 +767,7 @@
       if (key === "smile") imgs = this.smileImgs || {};
       else {
         imgs = this.faceImgs[key];
-        if (!imgs || imgs === "loading") { this.loadFace(key); return false; }
+        if (!imgs || typeof imgs === "string") { this.loadFace(key); return false; }
         if (this.face === "smile") this.smileImgs = { img: this.extra.smile, flow: this.extra["smile-flow"] };
       }
       this.face = key;
@@ -1131,7 +1132,7 @@
       if (moved || anim) this.draw(show.x, show.y, now);
       this.blinkDrawn = now - this.blinkT0 < blinkMs;
       const settling = Math.hypot(t.x - cur.x, t.y - cur.y) > 1e-3 || Math.hypot(v.x, v.y) > 1e-3;
-      const faceBusy = !!this.gesture || (key && key !== this.face) || !!this.vid;  // waiting for a face to load or to change
+      const faceBusy = !!this.gesture || (key && key !== this.face && this.faceImgs[key] !== "failed") || !!this.vid;  // waiting for a face to load or to change
       return moved || anim || settling || br > 0 || faceBusy || (idle && !spot && Math.hypot(t.x, t.y) > 1e-3);
     }
   }
