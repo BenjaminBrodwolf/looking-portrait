@@ -94,12 +94,12 @@ def main():
         except urllib.error.HTTPError as e:
             return e.code, e.headers, e.read()
 
-    st, _, raw = req("/api/heads/fmimik/manifest", {"player": {"face": "zwinkern", "video-on": "hover", "video-sound": "1", "evil": 1},
+    st, _, raw = req("/api/heads/fmimik/manifest", {"player": {"face": "zwinkern", "video-on": "hover", "video-sound": "1", "react": "tap:zwinkern idle:video", "evil": 1},
                                                     "next_render": {"expressions": "alle", "evil": 1}}, "POST")
     saved = json.loads(raw) if st == 200 else {}
-    check(saved.get("player") == {"face": "zwinkern", "video-on": "hover", "video-sound": "1"}, "save: face, video-on, video-sound are kept", str(saved.get("player")))
+    check(saved.get("player") == {"face": "zwinkern", "video-on": "hover", "video-sound": "1", "react": "tap:zwinkern idle:video"}, "save: face, video-on, video-sound, react are kept", str(saved.get("player")))
     check(saved.get("next_render") == {"expressions": "alle"}, "save: the next render makes the faces")
-    check('face="zwinkern"' in (d / "index.html").read_text() and 'video-on="hover"' in (d / "index.html").read_text(), "saved values are in index.html")
+    check('face="zwinkern"' in (d / "index.html").read_text() and 'video-on="hover"' in (d / "index.html").read_text() and 'react="tap:zwinkern idle:video"' in (d / "index.html").read_text(), "saved values are in index.html")
     st, _, raw = req("/api/heads/fmimik/share", {}, "POST")
     url = json.loads(raw)["url"]
     path = url[url.index("/p/"):]

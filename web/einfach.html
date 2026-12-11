@@ -133,6 +133,7 @@ h3{font-size:1rem;margin:0 0 2px}
 .seg button{border:0;background:var(--panel);padding:.65rem .4rem;cursor:pointer;font-weight:600;font-size:.95rem}
 .seg button+button{border-left:1px solid var(--line)}
 .seg button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink)}
+.rx{margin-top:12px}.rx label{display:block;font-weight:600;font-size:.9rem;margin-bottom:3px}.rx select{width:100%;font:inherit;padding:.5rem .6rem;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:inherit}.rx p{margin:4px 0 0;font-size:.82rem}
 .seg.two{grid-auto-flow:row;grid-template-columns:1fr 1fr}.seg.two button:nth-child(odd){border-left:0}.seg.two button:nth-child(n+3){border-top:1px solid var(--line)}
 .saved{color:var(--ok);font-size:.9rem;font-weight:600}
 .saved.busy{color:var(--muted)}.saved.bad{color:var(--err-ink)}
@@ -287,15 +288,30 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
         <div class="q"><h3>Wie soll es sich bewegen?</h3><p>Probier alle drei. Du siehst es sofort im Bild.</p>
           <div class="seg" data-q="move" role="group" aria-label="Bewegung"><button data-v="calm">Ruhig</button><button data-v="natural">Natürlich</button><button data-v="lively">Lebhaft</button></div>
           <p class="hidden" id="ownMove" style="margin-top:6px">Jetzt: deine eigenen Werte. Ein Klick auf einen Knopf ersetzt sie.</p></div>
-        <div class="q" id="qSmile"><h3>Wann soll es lächeln?</h3><p>Das Portrait kann lächeln, wenn die Maus kommt.</p>
-          <div class="seg" data-q="smile" role="group" aria-label="Lächeln"><button data-v="never">Nie</button><button data-v="hover">Bei einem Knopf</button><button data-v="near">Maus ist nah</button></div>
-          <div class="how2 hidden" id="smileHover"><strong>So geht «Bei einem Knopf»</strong>
+        <div class="q" id="qReact"><h3>Was macht das Portrait wann?</h3><p>Wähl für jeden Moment, was das Portrait macht. Deine Wahl siehst du gleich einmal im Bild.</p>
+          <div class="rx" data-a="hover"><label for="rx-hover">Maus auf deinem Knopf</label><select id="rx-hover" data-a="hover"></select>
+            <p>Beispiel: Die Maus geht auf deinen Knopf «Jetzt kaufen». Das Portrait schaut hin und lächelt. Probier es mit dem Beispiel-Knopf im Bild.</p></div>
+          <div class="rx" data-a="near"><label for="rx-near">Maus nah am Gesicht</label><select id="rx-near" data-a="near"></select>
+            <p>Beispiel: Die Maus kommt zum Gesicht. Das Portrait zieht die Augenbrauen hoch.</p></div>
+          <div class="rx" data-a="tap"><label for="rx-tap">Klick auf das Portrait</label><select id="rx-tap" data-a="tap"></select>
+            <p>Beispiel: Ein Besucher klickt auf das Bild. Das Portrait zwinkert oder spielt dein Video ab.</p></div>
+          <div class="rx" data-a="idle"><label for="rx-idle">Maus steht still</label><select id="rx-idle" data-a="idle"></select>
+            <p>Beispiel: Die Maus bewegt sich ein paar Sekunden nicht. Das Portrait schaut skeptisch: Ist noch jemand da?</p></div>
+          <details class="fine" id="rxMore"><summary>Mehr Momente</summary>
+          <div class="rx" data-a="click"><label for="rx-click">Klick auf deinen Knopf</label><select id="rx-click" data-a="click"></select>
+            <p>Beispiel: Ein Besucher klickt auf «Jetzt kaufen». Das Portrait zwinkert ihm zu.</p></div>
+          <div class="rx" data-a="leave"><label for="rx-leave">Maus verlässt die Seite</label><select id="rx-leave" data-a="leave"></select>
+            <p>Beispiel: Die Maus geht oben aus dem Fenster. Das Portrait schaut skeptisch hinterher.</p></div>
+          <div class="rx" data-a="show"><label for="rx-show">Portrait kommt ins Bild</label><select id="rx-show" data-a="show"></select>
+            <p>Beispiel: Ein Besucher rollt die Seite nach unten und sieht das Portrait zum ersten Mal. Es zwinkert zur Begrüssung.</p></div>
+          </details>
+          <p class="hidden" id="rxFew" style="margin-top:8px">Bis jetzt kann dein Portrait nur lächeln. Mit «Mehr Mimik» und einem Video hast du hier mehr Auswahl. Beides findest du weiter unten.</p>
+          <div class="how2" id="smileHover"><strong>Was ist «dein Knopf»?</strong>
             <ol><li>Auf deiner Webseite gibt es einen wichtigen Knopf. Zum Beispiel «Jetzt kaufen».</li>
-              <li>Geht die Maus auf diesen Knopf, schaut das Portrait hin und lächelt.</li>
+              <li>Geht die Maus auf diesen Knopf, schaut das Portrait hin.</li>
               <li>Probier es hier: Geh mit der Maus auf den Beispiel-Knopf <b>«Jetzt kaufen»</b> im Bild.</li></ol>
             <p style="margin:.4rem 0 0"><button class="btn small" id="showCta" type="button">Beispiel-Knopf zeigen</button></p>
             <p style="margin:.4rem 0 0;color:var(--muted)">Welcher Knopf es auf deiner Seite ist, bestimmst du im Schritt «Einbauen». Dort steht, wie es geht.</p></div>
-          <div class="how2 hidden" id="smileNear">Das Portrait lächelt, wenn die Maus nah am Gesicht ist. Probier es: Geh mit der Maus zum Gesicht.</div>
           <div class="sl" id="smileMaxRow"><label for="smileMax">Wie stark lächelt es?</label>
             <input type="range" id="smileMax" data-k="smile-max" min="0.3" max="1" step="0.05">
             <div class="ends"><span>Nur leicht</span><span>Stark</span></div></div></div>
@@ -305,17 +321,14 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
           <div id="mimikOff"><p>Dein Portrait kann mehr als lächeln: die Augenbrauen hochziehen, zwinkern oder skeptisch schauen.</p>
             <p style="margin:.5rem 0 .3rem"><button class="btn small" id="mimikMake" type="button">Mimik dazu erstellen</button></p>
             <p style="color:var(--muted)">Dafür erstellen wir das Portrait neu. Das dauert ein paar Minuten. Deine Einstellungen bleiben.</p></div>
-          <div id="mimikOn" class="hidden"><p>Welche Mimik zeigt das Portrait, wenn es sonst lächeln würde? Ein Klick zeigt sie dir gleich im Bild.</p>
-            <div class="seg two" data-q="face" role="group" aria-label="Mimik"><button data-v="smile">Lächeln</button><button data-v="brauen">Brauen hoch</button><button data-v="zwinkern">Zwinkern</button><button data-v="skeptisch">Skeptisch</button></div>
-            <p class="hidden" id="faceNever" style="margin-top:6px">Oben steht bei «Wann soll es lächeln?» die Antwort «Nie». Dann zeigt das Portrait auch diese Mimik nie.</p>
-            <p style="margin-top:6px;color:var(--muted)">Beispiel: Du wählst «Zwinkern». Geht die Maus auf deinen Knopf «Jetzt kaufen», zwinkert das Portrait. Jeder Knopf kann auch eine eigene Mimik haben. Das steht im Schritt «Einbauen».</p></div></div>
+          <div id="mimikOn" class="hidden"><p>Dein Portrait hat mehr Mimik. Ein Klick zeigt sie dir im Bild.</p>
+            <div class="seg two" data-q="face" role="group" aria-label="Mimik ansehen"><button data-v="smile">Lächeln</button><button data-v="brauen">Brauen hoch</button><button data-v="zwinkern">Zwinkern</button><button data-v="skeptisch">Skeptisch</button></div>
+            <p style="margin-top:6px;color:var(--muted)">Wann das Portrait welche Mimik zeigt, wählst du oben bei «Was macht das Portrait wann?». Jeder Knopf auf deiner Seite kann auch eine eigene Mimik haben. Das steht im Schritt «Einbauen».</p></div></div>
         <div class="q" id="qVid"><h3>Video im Portrait</h3>
           <div id="vidNone"><p>Dein Portrait kann auf deiner Webseite ein kurzes Video abspielen: es staunt, lacht oder spricht. Danach schaut es wieder der Maus nach.</p>
             <p style="margin:.5rem 0 0"><button class="btn small" id="vidMake" type="button">🎬 Video machen ›</button></p></div>
-          <div id="vidHave" class="hidden"><p>Dieses Portrait hat ein Video. Wann spielt es das Video ab?</p>
-            <div class="seg" data-q="video" role="group" aria-label="Video abspielen"><button data-v="never">Nie</button><button data-v="hover">Maus auf deinem Knopf</button><button data-v="click">Klick auf das Portrait</button></div>
-            <div class="how2 hidden" id="vidHover">Geht die Maus auf deinen Knopf, dreht das Portrait den Kopf nach vorne und spielt das Video einmal ab. Probier es: Geh mit der Maus auf den Beispiel-Knopf <b>«Jetzt kaufen»</b> im Bild.</div>
-            <div class="how2 hidden" id="vidClick">Ein Klick auf das Portrait spielt das Video einmal ab. Probier es: Klick auf das Bild.</div>
+          <div id="vidHave" class="hidden"><p>Dieses Portrait hat ein Video. Wann es spielt, wählst du oben bei «Was macht das Portrait wann?»: Wähl dort «Video abspielen».</p>
+            <p class="hidden" id="vidUnused" style="color:var(--muted)">Im Moment spielt das Video bei keinem Moment.</p>
             <p style="margin:.5rem 0 0"><button class="btn small" id="vidPlay" type="button">▶ Jetzt abspielen</button> <button class="btn small" id="vidOther" type="button">Anderes Video ›</button></p></div></div>
         <details class="fine" id="fine"><summary>Feiner einstellen</summary>
           <p>Nur wenn du willst. Du siehst jede Änderung sofort im Bild.</p>
@@ -860,8 +873,15 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
     $("#stage").classList.toggle("round", !m.poster);
     $("#stage").append(el);
     $("#stage").insertAdjacentHTML("beforeend", `<button class="cta" id="cta" type="button" data-look-here><small>Beispiel-Knopf</small>Jetzt kaufen</button>`);
-    show($("#qSmile"), !!ex.smile);
     const faces = Object.keys(m.mimik || {});
+    // what the portrait can do: the choice in «Was macht das Portrait wann?»
+    const can = [["none", "Nichts"]];
+    if (ex.smile) can.push(["smile", "Lächeln"]);
+    for (const [k, t] of [["brauen", "Brauen hoch"], ["zwinkern", "Zwinkern"], ["skeptisch", "Skeptisch schauen"]]) if (faces.includes(k)) can.push([k, t]);
+    if (m.video) can.push(["video", "Video abspielen"]);
+    cur.can = can.map((c) => c[0]);
+    document.querySelectorAll("#qReact select").forEach((sel) => { sel.innerHTML = can.map(([k, t]) => `<option value="${k}">${t}</option>`).join(""); });
+    show($("#qReact"), can.length > 1); show($("#rxFew"), !faces.length && !m.video);
     show($("#qMimik"), m.grid % 2 === 1); show($("#mimikOff"), !faces.length); show($("#mimikOn"), !!faces.length);
     document.querySelectorAll('#v-edit .seg[data-q="face"] button').forEach((b) => show(b, b.dataset.v === "smile" ? !!ex.smile : faces.includes(b.dataset.v)));
     show($("#vidNone"), !m.video); show($("#vidHave"), !!m.video);
@@ -870,7 +890,7 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
 
     player = { ...(m.player || {}) };
     const fresh = !m.player;   // never adjusted: start with «Natürlich» and save it, so the link shows the same
-    if (fresh) Object.assign(player, MOVE.natural, { "smile-on": "hover", "blink-every": BLINK_ON });
+    if (fresh) Object.assign(player, MOVE.natural, { react: ex.smile ? "hover:smile" : "none", "blink-every": BLINK_ON });
     if (player.morph === undefined && ex.flow) player.morph = "flow";
     applyPlayer(); showAnswers();
     setSaved(fresh ? "" : "ok");
@@ -884,21 +904,44 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
     const min = parseFloat(String(player["blink-every"] ?? BLINK_ON));
     return !min ? "off" : min >= 5 ? "rare" : min < 3 ? "often" : "normal";
   };
+  /**
+   * What the portrait does for each action of the visitor: { hover: "smile", tap: "video", … }.
+   * Saved as the player value "react". Portraits from before have smile-on / face / video-on: read those.
+   */
+  const RX = ["hover", "near", "tap", "idle", "click", "leave", "show"];
+  function reactions() {
+    const out = {}, can = cur?.can || [];
+    if (player.react !== undefined) {
+      for (const pair of String(player.react).split(/\s+/)) { const [a, r] = pair.split(":"); if (RX.includes(a) && r) out[a] = r; }
+    } else {
+      const on = player["smile-on"] ?? "hover", f = player.face || "smile";
+      if (on === "hover" || on === "both") out.hover = f;
+      if (on === "near" || on === "both") out.near = f;
+      if (player["video-on"] === "hover") out.hover = "video";
+      if (player["video-on"] === "click") out.tap = "video";
+    }
+    for (const a of Object.keys(out)) if (!can.includes(out[a]) || out[a] === "none") delete out[a];   // e.g. the video is gone
+    return out;
+  }
+  function setReactions(rx) {
+    player.react = RX.filter((a) => rx[a]).map((a) => `${a}:${rx[a]}`).join(" ") || "none";
+    for (const k of ["smile-on", "face", "video-on"]) { delete player[k]; el?.removeAttribute(k); }   // the old way: "react" replaces it
+  }
   const answers = () => ({
     move: Object.keys(MOVE).find((k) => MOVE_MATCH.every((a) => Math.abs(Number(player[a] ?? NaN) - MOVE[k][a]) < 1e-6)) || "",
-    smile: ["never", "hover", "near"].includes(player["smile-on"]) ? player["smile-on"] : player["smile-on"] === undefined ? "hover" : "",
     blink: blinkKind(),
     idle: player["look-at"] ? "button" : "front",
-    face: player.face && cur?.manifest.mimik?.[player.face] ? player.face : "smile",
-    video: ["hover", "click"].includes(player["video-on"]) ? player["video-on"] : "never",
   });
   const SLIDER_DEFAULT = { "smile-max": 1, range: 0.85, ease: 0.05, gaze: 2, body: 0, breathe: 0 };
   function showAnswers() {
     const a = answers();
-    document.querySelectorAll("#v-edit .seg").forEach((g) => g.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === a[g.dataset.q]))));
+    document.querySelectorAll("#v-edit .seg").forEach((g) => { if (g.dataset.q !== "face") g.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === a[g.dataset.q]))); });
     show($("#ownMove"), !a.move);
-    show($("#smileHover"), a.smile === "hover"); show($("#smileNear"), a.smile === "near"); show($("#smileMaxRow"), a.smile !== "never");
-    show($("#faceNever"), a.smile === "never"); show($("#vidHover"), a.video === "hover"); show($("#vidClick"), a.video === "click");
+    const rx = reactions(), used = Object.values(rx);
+    document.querySelectorAll("#qReact select").forEach((sel) => { sel.value = rx[sel.dataset.a] || "none"; });
+    if (rx.click || rx.leave || rx.show) $("#rxMore").open = true;
+    show($("#smileHover"), !!(rx.hover || rx.click)); show($("#smileMaxRow"), used.includes("smile"));
+    show($("#vidUnused"), !!cur?.manifest.video && !used.includes("video"));
     document.querySelectorAll("#v-edit input[type=range]").forEach((r) => { r.value = player[r.dataset.k] ?? SLIDER_DEFAULT[r.dataset.k]; });
   }
   function flashCta() {
@@ -910,16 +953,21 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
     const b = e.target.closest("button"); if (!b || !cur) return;
     const q = g.dataset.q, v = b.dataset.v;
     if (q === "move") Object.assign(player, MOVE[v], calmEyes() ? CALM_EYES : {});
-    if (q === "smile") player["smile-on"] = v;
+    if (q === "face") { el.mimik?.(v); return; }   // only to look at it
     if (q === "blink") player["blink-every"] = v === "off" ? "0" : BLINK[v];
     if (q === "idle") { if (v === "button") player["look-at"] = LOOK_BUTTON; else { delete player["look-at"]; el.removeAttribute("look-at"); } }
-    if (q === "face") { if (v === "smile") { delete player.face; el.removeAttribute("face"); } else player.face = v; }
-    if (q === "video") { if (v === "never") { delete player["video-on"]; el.removeAttribute("video-on"); } else player["video-on"] = v; }
     applyPlayer(); showAnswers(); save();
-    if (q === "face") el.mimik?.(v);   // show it once, so the choice is seen at once
-    if (q === "video" && v === "hover") flashCta();
     if (q === "blink" && v !== "off") el.blinkNow?.();
-    if ((q === "smile" && v === "hover") || (q === "idle" && v === "button")) flashCta();
+    if (q === "idle" && v === "button") flashCta();
+  }));
+  // «Was macht das Portrait wann?»: one choice per moment; the new choice plays once in the picture
+  document.querySelectorAll("#qReact select").forEach((sel) => sel.addEventListener("change", () => {
+    if (!cur) return;
+    const rx = reactions(), a = sel.dataset.a, v = sel.value;
+    if (v === "none") delete rx[a]; else rx[a] = v;
+    setReactions(rx); applyPlayer(); showAnswers(); save();
+    if (v === "video") el.playVideo?.("click"); else if (v !== "none") el.mimik?.(v);
+    if (v !== "none" && (a === "hover" || a === "click")) flashCta();
   }));
   $("#showCta").onclick = flashCta;
   $("#mimikMake").onclick = async () => {
@@ -933,7 +981,7 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
   $("#vidPlay").onclick = () => el?.playVideo?.("click");
   // sliders: the picture changes while you drag; saved a moment later
   let smileWas = null;
-  const smileShowEnd = () => { if (smileWas === null || !el) return; el.setAttribute("smile-on", player["smile-on"] ?? "hover"); smileWas = null; };
+  const smileShowEnd = () => { if (smileWas === null || !el) return; if (player["smile-on"] === undefined) el.removeAttribute("smile-on"); else el.setAttribute("smile-on", player["smile-on"]); smileWas = null; };
   document.querySelectorAll("#v-edit input[type=range]").forEach((r) => {
     r.addEventListener("input", () => {
       if (!cur) return;
@@ -1236,7 +1284,7 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
       <span class="hint">${esc(x.video.seconds)} s · ${esc(x.video.size_mb)} MB</span></div>
       <div class="row" style="margin-top:8px">${cur.manifest.video?.series === x.name
         ? `<span class="pinned">✓ Spielt im Portrait</span><a class="btn small" href="#p=${enc(cur.name)}">Einstellen, wann ›</a><button class="btn small" type="button" data-unpin>Nicht mehr im Portrait</button>`
-        : `<button class="btn small" type="button" data-pin="${esc(x.name)}" title="Das Portrait spielt dieses Video auf deiner Webseite ab, zum Beispiel wenn die Maus auf deinen Knopf geht.">Im Portrait abspielen</button>`}</div>
+        : `<button class="btn small" type="button" data-pin="${esc(x.name)}" title="Das Portrait spielt dieses Video auf deiner Webseite ab, zum Beispiel bei einem Klick auf das Portrait.">Im Portrait abspielen</button>`}</div>
       ${x.video.settings?.watermark ? `<p class="hint">Test-Fassung mit kleinem Schild. Ohne Schild: <a href="#fertig=${enc(cur.name)}">Portrait freischalten</a>. Das Video musst du dann nicht neu machen.</p>` : ""}</div>`).join("") : `<p class="hint">Noch kein Video.</p>`;
     showPick();
   }
@@ -1253,8 +1301,12 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
     try {
       const pin = b.dataset.pin || "";
       let m = await post(`/api/heads/${enc(cur.name)}/video`, { series: pin });
-      // the first video: play it when the mouse is on the button (changed in step 3 «Anpassen»)
-      if (pin && m.player && !m.player["video-on"]) m = await post(`/api/heads/${enc(cur.name)}/manifest`, { player: { ...m.player, "video-on": "hover" } });
+      // the first video: a click on the portrait plays it (changed in step 3 «Anpassen»)
+      const p = m.player || {};
+      if (pin && p["video-on"] === undefined && !/:video\b/.test(p.react || "")) {
+        const react = p.react !== undefined ? [...String(p.react).split(/\s+/).filter((x) => x && x !== "none" && !x.startsWith("tap:")), "tap:video"].join(" ") : undefined;
+        m = await post(`/api/heads/${enc(cur.name)}/manifest`, { player: react ? { ...p, react } : { ...p, "video-on": "click" } });
+      }
       cur.manifest = m; cur.stale = true;   // step 3 loads the portrait again, with or without the video
       await loadVideos();
     } catch (err) { if (err.message !== "login") { $("#vidErr").textContent = err.message; show($("#vidErr"), true); b.disabled = false; } }

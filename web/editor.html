@@ -365,6 +365,12 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
         <div class="body" data-group="smile"></div>
       </details>
       <details class="card">
+        <summary>Reaktionen: Was macht das Portrait wann?</summary>
+        <div class="body" data-group="react">
+          <p style="margin:0 0 8px;font-size:.85rem;opacity:.75">Pro Aktion vom Besucher eine Reaktion. Sobald hier etwas gewählt ist, gelten oben «Wann lächeln», «Mimik statt Lächeln» und «Video im Portrait abspielen» nicht mehr.</p>
+        </div>
+      </details>
+      <details class="card">
         <summary>Übergang zwischen den Bildern</summary>
         <div class="body" data-group="frames"></div>
       </details>
@@ -529,6 +535,17 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
       options: [["never", "nie", "Das Video spielt nur bei einem Knopf mit data-lp-video. Ein Video hängst du im einfachen Editor ans Portrait (Seite «Video»)."],
                 ["hover", "Maus auf einem Knopf", "Geht die Maus auf ein Element mit data-look-here, dreht der Kopf nach vorne und das Video spielt einmal."],
                 ["click", "Klick auf das Portrait", "Ein Klick auf das Portrait spielt das Video einmal."]] },
+    ...[["hover", "Maus auf einem Knopf", "Die Maus ist auf einem Element mit data-look-here. Die Mimik bleibt, solange die Maus dort ist."],
+        ["near", "Maus nah am Gesicht", "Die Maus ist nah am Gesicht. Die Mimik bleibt, solange die Maus dort ist."],
+        ["click", "Klick auf einen Knopf", "Ein Klick auf ein Element mit data-look-here."],
+        ["tap", "Klick auf das Portrait", "Ein Klick oder Tipp auf das Portrait selbst."],
+        ["idle", "Maus steht still", "Die Maus bewegt sich so lange nicht, wie bei «Zurück zur Mitte nach» eingestellt ist."],
+        ["leave", "Maus verlässt die Seite", "Die Maus geht aus dem Fenster."],
+        ["show", "Portrait kommt ins Bild", "Das Portrait wird sichtbar, zum Beispiel beim Rollen der Seite."]].map(([a, label, hint]) => (
+      { g: "react", k: "rx-" + a, label, type: "select", def: "none", hint,
+        options: [["none", "nichts", ""], ["smile", "Lächeln", ""], ["brauen", "Augenbrauen hoch", "Nur wenn das Portrait mit «Mehr Mimik» erstellt ist."],
+                  ["zwinkern", "Zwinkern", "Nur wenn das Portrait mit «Mehr Mimik» erstellt ist."], ["skeptisch", "Skeptisch", "Nur wenn das Portrait mit «Mehr Mimik» erstellt ist."],
+                  ["video", "Video abspielen", "Nur wenn am Portrait ein Video hängt (einfacher Editor, Seite «Video»)."]] })),
     { g: "frames", k: "morph", label: "Wie wechseln die Bilder?", type: "select", def: "fade",
       options: [["flow", "fliessend (empfohlen)", "Der Browser macht jedes Zwischenbild live aus den Bewegungs-Daten. Ganz weich, scharf, ohne Stufen. Braucht WebGL, sonst automatisch «überblenden»."],
                 ["fade", "überblenden", "Zeigt immer das nächste der fertigen Bilder. Beim Wechsel wird kurz überblendet. Man sieht kleine Stufen."],
@@ -666,12 +683,18 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
   }
 
   // feel values -> player attributes
+  let reactWas = false;   // the loaded portrait had "react"
   function playerAttrs() {
     const a = {};
     for (const c of FEEL) {
       if (c.k.startsWith("blink-") && ["blink-min", "blink-max", "blink-off"].includes(c.k)) continue;
+      if (c.k.startsWith("rx-")) continue;
       a[c.k] = values[c.k];
     }
+    // reactions: one value "react" ("hover:smile tap:video"). Nothing chosen: not written, the smile settings count
+    // (a portrait that had "react" before keeps "none", so it stays quiet).
+    const rx = FEEL.filter((c) => c.k.startsWith("rx-") && values[c.k] !== "none").map((c) => `${c.k.slice(3)}:${values[c.k]}`).join(" ");
+    if (rx || reactWas) a.react = rx || "none";
     const lo = Math.min(values["blink-min"], values["blink-max"]), hi = Math.max(values["blink-min"], values["blink-max"]);
     a["blink-every"] = values["blink-off"] ? "0" : `${lo} ${hi}`;
     return a;
@@ -681,6 +704,7 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
     const a = playerAttrs();
     if ($("#testSmile").checked) a["smile-on"] = "always"; // test only, never saved
     for (const [k, v] of Object.entries(a)) if (el.getAttribute(k) !== String(v)) el.setAttribute(k, v);
+    if (a.react === undefined) el.removeAttribute("react");
     updateCode();
   }
   // test: blink again and again (not saved)
@@ -725,6 +749,11 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
     FEEL.find((c) => c.k === "morph").def = head?.manifest?.extras?.flow ? "flow" : "fade";
     for (const c of FEEL) c.set(c.def);
     for (const c of FEEL) if (p[c.k] !== undefined) c.set(c.type === "select" ? String(p[c.k]) : parseFloat(p[c.k]));
+    reactWas = p.react !== undefined;
+    for (const pair of String(p.react || "").split(/\s+/)) {
+      const [a, r] = pair.split(":"), c = FEEL.find((x) => x.k === "rx-" + a);
+      if (c && c.options.some((o) => o[0] === r)) c.set(r);
+    }
     if (p["blink-every"] !== undefined) {
       const [lo, hi] = String(p["blink-every"]).trim().split(/[\s,]+/).map(Number);
       if (!lo) FEEL.find((c) => c.k === "blink-off").set(true);

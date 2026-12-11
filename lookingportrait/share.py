@@ -466,6 +466,20 @@ z.&nbsp;B. <code>&lt;a href="/kontakt" data-look-here&gt;Kontakt&lt;/a&gt;</code
 <tr><td><code>data-lp-video</code></td><td>in einem Knopf: Ein Klick spielt das Video im Portrait einmal ab</td></tr>
 </table>
 <p>Beispiel: <code>&lt;button data-lp-video&gt;Sag hallo&lt;/button&gt;</code></p>
+<h3>Was macht das Portrait wann?</h3>
+<p>Im Editor wählst du pro Moment, was das Portrait macht. Das ist gespeichert und gilt von selbst. Du kannst es auch selbst in die Zeile schreiben:</p>
+<p><code>&lt;looking-portrait … react="hover:smile tap:zwinkern idle:brauen"&gt;</code></p>
+<table>
+<tr><th>Moment</th><th>Wann</th></tr>
+<tr><td><code>hover</code></td><td>Die Maus ist auf deinem Knopf (<code>data-look-here</code>)</td></tr>
+<tr><td><code>near</code></td><td>Die Maus ist nah am Gesicht</td></tr>
+<tr><td><code>click</code></td><td>Ein Klick auf deinen Knopf</td></tr>
+<tr><td><code>tap</code></td><td>Ein Klick auf das Portrait</td></tr>
+<tr><td><code>idle</code></td><td>Die Maus steht ein paar Sekunden still</td></tr>
+<tr><td><code>leave</code></td><td>Die Maus verlässt die Seite</td></tr>
+<tr><td><code>show</code></td><td>Das Portrait kommt ins Bild</td></tr>
+</table>
+<p>Nach dem Doppelpunkt steht, was das Portrait macht: <code>smile</code>, <code>brauen</code>, <code>zwinkern</code>, <code>skeptisch</code> oder <code>video</code>.</p>
 </section>
 
 <section>

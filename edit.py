@@ -55,7 +55,7 @@ from lookingportrait import share, storage
 
 NAME = re.compile(r"^[a-z0-9][a-z0-9_-]{0,60}$")
 PLAYER_KEYS = {"body", "gaze", "gaze-limit", "breathe", "ease", "damping", "smooth", "reach", "range", "idle", "look-at", "morph", "fade-ms", "blink-every",
-               "blink-ms", "blink-double", "smile-on", "smile-max", "smile-in", "smile-out", "face", "video-on", "video-sound"}
+               "blink-ms", "blink-double", "smile-on", "smile-max", "smile-in", "smile-out", "face", "video-on", "video-sound", "react"}
 SCRIPTS = {"cpu": "generate.py", "gpu": "lookingportrait/gpu_generate.py"}
 RENDER_KEYS = {"yaw", "pitch", "pitch_up", "eye_x", "eye_y", "smile", "smile_open", "eyes", "grid", "size", "quality", "head", "body",
                "expressions"}
