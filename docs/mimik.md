@@ -79,7 +79,35 @@ Ereignisse am Element: `lp-video-start`, `lp-video-end`.
 - Runde Portraits («Nur der Kopf») sind ein Ausschnitt vom Foto. Das Video zeigt das ganze Foto. `manifest.json` hat darum `"crop"` (Lage vom Ausschnitt), der Browser legt das Video passend darunter (`video-box`). Portraits von früher haben kein `"crop"`: einmal neu erstellen.
 - Test-Konto: Das Video hat das kleine Schild. Nach dem Freischalten bekommt auch die Kopie beim Portrait die Fassung ohne Schild (`billing.clean_videos`).
 
+## 3. Reaktionen: Was macht das Portrait wann?
+
+Der Besucher macht etwas, das Portrait antwortet mit einer Mimik oder mit dem Video.
+Ein Wert im Player, `react`, mit Paaren `aktion:reaktion`:
+
+    <looking-portrait … react="hover:smile tap:zwinkern idle:brauen leave:skeptisch">
+
+| Aktion | Wann | Art |
+|---|---|---|
+| `hover` | Maus auf einem `data-look-here`-Element | Mimik bleibt, solange die Maus dort ist |
+| `near` | Maus nah am Gesicht (ein Viertel der Bildbreite) | Mimik bleibt, solange die Maus dort ist |
+| `click` | Klick auf ein `data-look-here`-Element | einmal |
+| `tap` | Klick auf das Portrait | einmal |
+| `idle` | Maus steht so lange still wie `idle` (Sekunden) | einmal pro Stillstand |
+| `leave` | Maus verlässt das Fenster | einmal |
+| `show` | Portrait kommt ins Bild (0,7 s danach) | einmal pro Mal |
+
+Reaktion: `smile`, ein Name aus `mimik` (`brauen`, `zwinkern`, `skeptisch`) oder `video`.
+
+- Ist `react` gesetzt, entscheidet es allein. `smile-on`, `face` und `video-on` gelten dann nicht (nur `smile-on="always"` zeigt das Lächeln weiter). `react="none"` = nichts passiert.
+- Eine kurze Mimik (Zwinkern) und das Video starten bei `hover` und `near` einmal, wenn die Maus ankommt.
+- Alles läuft über die gleichen weichen Übergänge wie das Lächeln. Es läuft immer nur eine Sache: Während einem Video oder einer Mimik startet `idle`, `leave` und `show` nichts.
+- Besucher mit «weniger Bewegung» im System: `idle`, `leave`, `show` und Videos ohne Klick starten nicht.
+- Aus einem Script: `portrait.reactTo("tap")`.
+- Einfacher Editor: Schritt «Anpassen», Karte «Was macht das Portrait wann?» (4 Momente, 3 weitere unter «Mehr Momente»). Er speichert nur noch `react` und nimmt `smile-on`, `face`, `video-on` weg. Portraits von früher liest er um (smile-on hover → `hover:…`, video-on click → `tap:video`).
+- Grosser Editor: Karte «Reaktionen». Nichts gewählt = `react` wird nicht geschrieben, die Regeln vom Lächeln gelten.
+- Das erste Video, das am Portrait hängt, bekommt `tap:video` (Klick auf das Portrait).
+
 ## Test
 
     python tools/test_mimik.py          # Export, Server, Link, ZIP und der Browser
-    python tools/test_einfach.py        # der einfache Editor mit beiden Extras
+    python tools/test_einfach.py        # der einfache Editor mit beiden Extras und der Karte «Was macht das Portrait wann?»
