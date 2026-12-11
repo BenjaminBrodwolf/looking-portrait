@@ -63,7 +63,8 @@ const leftGerman = () => {
   await page.goto(base + "/start");
   check("/start: Titel auf Englisch", (await txt(page, "h1")) === "Try Looking Portrait", await txt(page, "h1"));
   check("/start: Knopf auf Englisch", (await txt(page, "form button")) === "Try it free");
-  check("/start: AGB-Link geht auf die englische Seite", (await page.$eval('a[href*="agb"]', (a) => a.href)) === "https://lookingportrait.com/en/agb.html");
+  check("/start: AGB-Link geht auf die englische Seite", (await page.$eval('a[href*="terms"]', (a) => a.href).catch(() => "")) === "https://lookingportrait.com/terms.html"
+    && (await page.$eval('a[href*="privacy"]', (a) => a.href).catch(() => "")) === "https://lookingportrait.com/privacy.html");
   check("/start: Knopf «DE» zum Wechseln", (await txt(page, "#lpLang")) === "DE");
   check("Cookie lp_lang=en ist gesetzt", (await ctx.cookies()).some((c) => c.name === "lp_lang" && c.value === "en"));
   await english(page, "start");

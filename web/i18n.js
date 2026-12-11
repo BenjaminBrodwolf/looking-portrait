@@ -151,11 +151,12 @@
     }
     if (el.tagName === "A") link(el);
   }
-  // links to the web site: the English pages
+  // links to the web site: the English pages (German under /de/, English at the top: site/_build/build.py MOVE)
+  var SITE = { "": "", "agb.html": "terms.html", "datenschutz.html": "privacy.html", "impressum.html": "legal.html" };
   function link(a) {
     var h = a.getAttribute("href") || "";
-    var m = h.match(/^https:\/\/lookingportrait\.com\/((?:agb|datenschutz|impressum)\.html)?(#.*)?$/);
-    if (m && !dry) a.setAttribute("href", "https://lookingportrait.com/en/" + (m[1] || "") + (m[2] || ""));
+    var m = h.match(/^https:\/\/lookingportrait\.com\/de\/((?:agb|datenschutz|impressum)\.html)?(#.*)?$/);
+    if (m && !dry) a.setAttribute("href", "https://lookingportrait.com/" + SITE[m[1] || ""] + (m[2] || ""));
   }
   function title() { var t = text(document.title); if (t != null && t !== document.title) document.title = t; }
 

@@ -49,7 +49,7 @@ def month_start(t=None) -> float:
 
 
 def lang_of(v) -> str:
-    """The two languages of the pages and mails: "de" (default) or "en"."""
+    """The language of an account or a mail: "en" or "de". Accounts from before 2026-12-10 have none: they are German."""
     return "en" if v == "en" else "de"
 
 
@@ -64,7 +64,7 @@ def mail_html(subject: str, text: str, button: str, lang: str = "de") -> str:
     no_button = ("Does the button not work? Copy this link into your browser:" if en
                  else "Geht der Knopf nicht? Kopiere diesen Link in deinen Browser:")
     claim = "Portraits that look back" if en else "Porträts, die zurückschauen"
-    site = "https://lookingportrait.com/en/" if en else "https://lookingportrait.com"
+    site = "https://lookingportrait.com" if en else "https://lookingportrait.com/de/"
     parts = []
     blocks = [b.strip() for b in text.strip().split("\n\n") if b.strip()]
     if blocks and blocks[-1] == "Looking Portrait":
@@ -183,7 +183,7 @@ class Accounts:
         return next((self.user(k) for k, u in self.db["users"].items() if u["email"] == email), None)
 
     def create(self, email: str, name: str = "", role: str = "user", by: str = ADMIN, gpu: bool = True,
-               gpu_limit_usd: float = DEFAULT_GPU_LIMIT, plan: str = "friend", lang: str = "de") -> dict:
+               gpu_limit_usd: float = DEFAULT_GPU_LIMIT, plan: str = "friend", lang: str = "en") -> dict:
         email = (email or "").strip().lower()
         if not EMAIL.match(email):
             raise ValueError("Bitte eine gültige E-Mail-Adresse eingeben.")
@@ -194,7 +194,7 @@ class Accounts:
             self.db["users"][uid] = {"email": email, "name": (name or "").strip()[:80], "role": "admin" if role == "admin" else "user",
                                      "active": True, "gpu": bool(gpu), "gpu_limit_usd": self._limit(gpu_limit_usd),
                                      "plan": plan, "paid": [], "created": now(), "invited_by": by, "last_login": None, "gen": 1,
-                                     "lang": lang_of(lang)}
+                                     "lang": "de" if lang == "de" else "en"}
             self._save()
             return self.user(uid)
 
@@ -276,12 +276,12 @@ class Accounts:
             self._save()
         return tok
 
-    def signup_token(self, email: str, lang: str = "de") -> str:
+    def signup_token(self, email: str, lang: str = "en") -> str:
         """A link for an email that has no account yet. The account is made when the link is used."""
         tok = secrets.token_urlsafe(32)
         with self.lock:
             self.db["tokens"][hashlib.sha256(tok.encode()).hexdigest()] = {"uid": "", "email": email, "kind": "signup",
-                                                                           "exp": now() + LINK_MIN * 60, "lang": lang_of(lang)}
+                                                                           "exp": now() + LINK_MIN * 60, "lang": "de" if lang == "de" else "en"}
             self._save()
         return tok
 
@@ -358,7 +358,7 @@ class Accounts:
         u = self.by_email(email)
         if u:
             return "login" if self.send_link(email, base_url, lang) else ""
-        lang = lang_of(lang)
+        lang = "de" if lang == "de" else "en"  # English is the default
         tok = self.signup_token(email, lang)
         link = f"{base_url}/login/link?t={tok}"
         if lang == "en":

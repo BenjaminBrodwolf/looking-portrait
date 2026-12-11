@@ -5,7 +5,7 @@ Public demo links: one secret link per head, so friends can see and test a portr
   /p/<token>/manifest.json    the export's values (without server paths)
   /p/<token>/<file>.webp      only the images the manifest names
   /p/<token>/looking-portrait.js
-  /p/<token>/<name>.zip       the export as ZIP, with ANLEITUNG.html
+  /p/<token>/<name>.zip       the export as ZIP, with GUIDE.html (German: ANLEITUNG.html)
   /anleitung                  the guide (also in every ZIP)
 
 Files under /p/ are sent with CORS, so another web page (WordPress, Squarespace …) can load the
@@ -21,6 +21,7 @@ import time
 import zipfile
 from pathlib import Path
 
+from . import i18n
 from .export import write_pages
 
 TOKEN = re.compile(r"^[A-Za-z0-9_-]{12,40}$")
@@ -135,8 +136,8 @@ def preview_image(d: Path, man: dict) -> bytes:
     return buf.getvalue()
 
 
-def zip_export(d: Path, name: str, hosted: str | None = None) -> bytes:
-    """The export folder as ZIP, with fresh pages (newest script) and the guide inside."""
+def zip_export(d: Path, name: str, hosted: str | None = None, lang: str = "en") -> bytes:
+    """The export folder as ZIP, with fresh pages (newest script) and the guide inside, in the language of the person."""
     man = json.loads((d / "manifest.json").read_text(encoding="utf-8"))
     write_pages(d, man)  # older exports get the newest looking-portrait.js
     buf = io.BytesIO()
@@ -144,37 +145,39 @@ def zip_export(d: Path, name: str, hosted: str | None = None) -> bytes:
         for f in sorted(d.iterdir()):
             if f.is_file() and not f.name.startswith("."):
                 z.write(f, f"{name}/{f.name}")
-        # the guide in the ZIP is German; opened in a non-German browser it loads the English texts from the editor
-        m = re.match(r"https?://[^/]+", hosted or "")
-        z.writestr(f"{name}/ANLEITUNG.html", guide(name, man, hosted, (m[0] if m else "https://editor.lookingportrait.com") + "/i18n.js"))
-        z.writestr(f"{name}/GERECHNET-MIT.txt", render_note(man))
+        if lang == "de":
+            z.writestr(f"{name}/ANLEITUNG.html", guide(name, man, hosted, ""))
+            z.writestr(f"{name}/GERECHNET-MIT.txt", render_note(man))
+        else:
+            z.writestr(f"{name}/GUIDE.html", i18n.to_english(guide(name, man, hosted, "")))
+            z.writestr(f"{name}/MADE-WITH.txt", render_note(man, "en"))
     return buf.getvalue()
 
 
-def render_note(man: dict) -> str:
+def render_note(man: dict, lang: str = "de") -> str:
     """What the frames were made with, as plain text (also in manifest.json under "render" and "settings")."""
     r = man.get("render") or {}
-    lines = [f"Kopf: {man.get('name')}"]
+    en = lang == "en"
+    lines = [f"{'Head' if en else 'Kopf'}: {man.get('name')}"]
     if man.get("variant_of") and man["variant_of"] != man.get("name"):
-        lines.append(f"Variante von: {man['variant_of']}")
+        lines.append(f"{'Variant of' if en else 'Variante von'}: {man['variant_of']}")
     if r.get("at"):
         where = "GPU" + (f" ({r['gpu']})" if r.get("gpu") else "") if r.get("where") == "gpu" else "Server"
-        lines.append(f"Gerechnet: {r['at']} (UTC), {where}, {r.get('seconds', '?')} s" + (", Schnelltest" if r.get("preview") else ""))
+        lines.append(f"{'Made' if en else 'Gerechnet'}: {r['at']} (UTC), {where}, {r.get('seconds', '?')} s"
+                     + ((", quick sample" if en else ", Schnelltest") if r.get("preview") else ""))
     if r.get("photo"):
-        lines.append(f"Foto: {r['photo']}")
+        lines.append(f"{'Photo' if en else 'Foto'}: {r['photo']}")
     lines.append("")
-    lines.append("Werte:")
+    lines.append("Values:" if en else "Werte:")
     for k, v in (r.get("settings") or {k: v for k, v in (man.get("settings") or {}).items() if k != "photo"}).items():
         lines.append(f"  {k}: {v}")
     if man.get("player"):
         lines.append("")
-        lines.append("Gefühl (player):")
+        lines.append("Feel (player):" if en else "Gefühl (player):")
         for k, v in man["player"].items():
             lines.append(f"  {k}: {v}")
     return "\n".join(lines) + "\n"
 
-
-# ---------------------------------------------------------------- pages
 
 def snippets(name: str, man: dict, hosted: str | None) -> dict:
     """The HTML to paste: hosted (files stay on our server) and own (files on your own web space)."""
@@ -273,7 +276,7 @@ looking-portrait{container-type:inline-size}
 """
 
 
-def demo_page(man: dict, token: str, base: str, paid: bool = True) -> str:
+def demo_page(man: dict, token: str, base: str, paid: bool = True, lang: str = "en") -> str:
     """The public demo page of one head. base = absolute URL of /p/<token>/ (for the copy-paste code).
     paid=False (free trial, lookingportrait/billing.py): a small watermark on every portrait, and no embed code or ZIP."""
     name = man.get("name") or "portrait"
@@ -303,6 +306,11 @@ def demo_page(man: dict, token: str, base: str, paid: bool = True) -> str:
     figs = "".join(f'<figure style="{st}">{tag()}<figcaption>{html.escape(cap)}</figcaption></figure>' for cap, st in sizes)
     hosted = sn.get("hosted", "")
     page = _demo_html(name, title, base, tag, site, figs, hosted, sn)
+    if lang != "de":  # what link previews (WhatsApp, Slack …) and search show; the page itself is translated by /i18n.js
+        page = page.replace("Ein Porträt, das dich anschaut. Beweg die Maus – das Gesicht folgt dir.",
+                            "A portrait that looks at you. Move the mouse – the face follows you.")
+        page = page.replace("Ein Porträt, das dich anschaut. Öffne den Link und beweg die Maus.",
+                            "A portrait that looks at you. Open the link and move the mouse.")
     if paid:
         return page
     a, b = page.index('  <section id="einbauen">'), page.index('  <footer class="made">')
@@ -409,7 +417,7 @@ def guide(name: str = "mein-kopf", man: dict | None = None, hosted: str | None =
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Anleitung: Looking Portrait einbauen</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<script src="{html.escape(lang_js)}"></script>
+{f'<script src="{html.escape(lang_js)}"></script>' if lang_js else ""}
 <style>{_CSS}
 .wrap{{max-width:820px}}</style>
 </head>
