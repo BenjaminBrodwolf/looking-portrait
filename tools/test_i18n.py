@@ -52,17 +52,18 @@ def main():
     base = f"http://127.0.0.1:{srv.server_port}"
     edit.PUBLIC_URL = base
 
-    def post_email(email, headers):
+    def post_email(email, lang=None, cookie=None):
         c = Client(base)
-        for k, v in headers.items():
-            c.op.addheaders.append((k, v))
+        c.lang = lang
+        if cookie:
+            c.op.addheaders.append(("Cookie", cookie))
         return c.req("POST", "/login/email", form={"email": email, "from": "start"})
 
     # ---- the language script is public, the mails follow the language of the page
     anon = Client(base)
     check(anon.req("GET", "/i18n.js")[0] == 200 and anon.req("GET", "/i18n-en.js")[0] == 200, "i18n.js und i18n-en.js ohne Login")
     check('src="/i18n.js"' in anon.req("GET", "/start")[1], "Seite /start lädt das Sprach-Skript")
-    post_email("emma@example.com", {"Accept-Language": "en-GB,en;q=0.9"})
+    post_email("emma@example.com", "en-GB,en;q=0.9")
     check(mails[-1]["Subject"] == "Welcome to Looking Portrait" and "You can try 3 portraits for free" in body(mails[-1])
           and mails[-1]["Content-Language"] == "en", "Englischer Browser: Willkommens-Mail auf Englisch")
     html = mails[-1].get_body(("html",)).get_content()
@@ -73,13 +74,15 @@ def main():
     check(emma.req("POST", "/login/link", form={"t": tok})[0] == 303, "Emma meldet sich an")
     eu = edit.ACCOUNTS.by_email("emma@example.com")
     check(eu.get("lang") == "en", "Neues Konto merkt sich Englisch")
-    post_email("hans@example.ch", {"Accept-Language": "de-CH,de;q=0.9"})
+    post_email("hans@example.ch", "de-CH,de;q=0.9")
     check(mails[-1]["Subject"] == "Willkommen bei Looking Portrait", "Deutscher Browser: Mail auf Deutsch")
-    post_email("lea@example.ch", {"Accept-Language": "de-CH", "Cookie": "lp_lang=en"})
+    post_email("lea@example.ch", "de-CH", "lp_lang=en")
     check(mails[-1]["Subject"] == "Welcome to Looking Portrait", "Gewählte Sprache (Cookie) gilt vor der Browser-Sprache")
-    post_email("emma@example.com", {"Accept-Language": "de-CH"})
+    post_email("emma@example.com", "de-CH")
     check(mails[-1]["Subject"] == "Dein Login für Looking Portrait", "Login-Mail: Sprache der Seite, auf der man ist")
-    post_email("emma@example.com", {"Cookie": "lp_lang=en"})
+    post_email("nolang@example.com")
+    check(mails[-1]["Subject"] == "Welcome to Looking Portrait", "Ohne Angabe einer Sprache: Englisch ist der Standard")
+    post_email("emma@example.com", "de-CH", "lp_lang=en")
     check(mails[-1]["Subject"] == "Your login for Looking Portrait" and "valid for" in body(mails[-1]), "Login-Mail auf Englisch")
 
     # ---- «portrait is ready» in the language of the account; the page's choice updates the account
@@ -97,10 +100,10 @@ def main():
     # ---- invitation in a chosen language
     ben = Client(base)
     check(ben.req("POST", "/login", form={"password": te.PW})[0] == 303, "Admin-Login")
-    ben.json("POST", "/api/accounts", {"email": "joe@example.com", "name": "Joe", "lang": "en"})
-    check(mails[-1]["Subject"] == "Invitation to the portrait editor" and "Hello Joe" in body(mails[-1]), "Einladung auf Englisch")
-    ben.json("POST", "/api/accounts", {"email": "uli@example.ch", "name": "Uli"})
-    check(mails[-1]["Subject"] == "Einladung zum Portrait-Editor", "Einladung: Deutsch ist der Standard")
+    ben.json("POST", "/api/accounts", {"email": "joe@example.com", "name": "Joe"})
+    check(mails[-1]["Subject"] == "Invitation to the portrait editor" and "Hello Joe" in body(mails[-1]), "Einladung: Englisch ist der Standard")
+    ben.json("POST", "/api/accounts", {"email": "uli@example.ch", "name": "Uli", "lang": "de"})
+    check(mails[-1]["Subject"] == "Einladung zum Portrait-Editor", "Einladung auf Deutsch, wenn gewählt")
 
     # ---- heads for the browser part: one for the admin (full editor), with a share link
     code, r = ben.json("POST", "/api/heads?name=Chef&full=1&device=cpu", photo)
@@ -109,6 +112,33 @@ def main():
     code, sh = ben.json("POST", "/api/heads/chef/share", {})
     token = (sh.get("url") or "").rstrip("/").split("/")[-1] if isinstance(sh, dict) else ""
     check(code == 200 and bool(token), "Link zum Zeigen")
+
+    # ---- the ZIP and the link preview in the language of the person
+    import io
+    import re
+    import zipfile
+    anon.lang = None
+    code, raw, _ = anon.req("GET", f"/p/{token}/")
+    check("A portrait that looks at you. Open the link" in raw and "das dich anschaut" not in raw, "Demo-Seite: Vorschau-Text für Links ist englisch")
+    anon.lang = "de-CH"
+    check("Ein Porträt, das dich anschaut. Öffne den Link" in anon.req("GET", f"/p/{token}/")[1], "Demo-Seite, deutscher Browser: Vorschau-Text deutsch")
+
+    def zip_names(lang):
+        ben.lang = lang
+        req = __import__("urllib.request").request.Request(base + "/api/heads/chef/zip", headers={"Accept-Language": lang} if lang else {})
+        z = zipfile.ZipFile(io.BytesIO(ben.op.open(req).read()))
+        return z, sorted(n.split("/", 1)[1] for n in z.namelist())
+    z, names = zip_names(None)
+    check("GUIDE.html" in names and "MADE-WITH.txt" in names and "ANLEITUNG.html" not in names, "ZIP: Anleitung und Notiz mit englischen Namen")
+    g = z.read("chef/GUIDE.html").decode()
+    words = re.sub(r"<(script|style|pre)[^>]*>.*?</\1>", " ", g, flags=re.S)
+    words = re.sub(r"<[^>]+>", " ", words)
+    left = re.findall(r"[^.>]*(?:[äöüÄÖÜ]|\b(?:der|die|das|und|nicht|ist|für|mit|oder|wird|auf|dein|deine|du)\b)[^.<]*", words)
+    check('<html lang="en">' in g and "How to embed your head" in g and "i18n.js" not in g and not left, "ZIP: Anleitung ist englisch, ohne Skript" + (f" | Rest: {left[:5]}" if left else ""))
+    check(z.read("chef/MADE-WITH.txt").decode().startswith("Head: chef"), "ZIP: Notiz auf Englisch")
+    z, names = zip_names("de-CH")
+    check("ANLEITUNG.html" in names and "GERECHNET-MIT.txt" in names and "So baust du deinen Kopf ein" in z.read("chef/ANLEITUNG.html").decode(), "ZIP, deutscher Browser: wie bisher")
+    ben.lang = "de-CH"
     print(f"\n{check.__globals__['ok_count']} Server-Prüfungen ok")
     if "--no-browser" in sys.argv:
         return

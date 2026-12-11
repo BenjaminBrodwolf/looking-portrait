@@ -133,7 +133,7 @@ def main():
     code, _, h = ben.req("GET", "/")
     check(code == 303 and h["Location"] == "/web/editor.html", "Admin landet im grossen Editor")
     check(ben.json("GET", "/api/me")[1]["pro"] is True, "Admin hat Profi-Modus")
-    inv = ben.json("POST", "/api/accounts", {"email": "anna@example.ch", "name": "Anna"})[1]
+    inv = ben.json("POST", "/api/accounts", {"email": "anna@example.ch", "name": "Anna", "lang": "de"})[1]
     anna = Client(base)
     tok = inv["link"].split("t=")[1]
     check(anna.req("POST", "/login/link", form={"t": tok})[0] == 303, "Freundin meldet sich an")

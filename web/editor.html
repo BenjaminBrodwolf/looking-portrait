@@ -1462,7 +1462,7 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
     if (!url) return;
     $("#shareUrl").value = url;
     $("#shareOpen").href = url;
-    $("#shareWa").href = "https://wa.me/?text=" + encodeURIComponent("Schau mal, das Porträt schaut dich an: " + url);
+    $("#shareWa").href = "https://wa.me/?text=" + encodeURIComponent((window.LookingPortraitLang ? window.LookingPortraitLang.t("Schau mal, das Porträt schaut dich an:") : "Schau mal, das Porträt schaut dich an:") + " " + url);
     $("#shareNative").classList.toggle("hidden", !navigator.share);
   }
   async function shareCall(method) {
@@ -1485,7 +1485,7 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
     try { await navigator.clipboard.writeText(i.value); } catch { i.select(); document.execCommand("copy"); }
     $("#shareCopy").textContent = "Kopiert ✓"; setTimeout(() => ($("#shareCopy").textContent = "Link kopieren"), 1600);
   };
-  $("#shareNative").onclick = () => navigator.share({ title: "Looking Portrait", text: "Schau mal, das Porträt schaut dich an:", url: $("#shareUrl").value }).catch(() => {});
+  $("#shareNative").onclick = () => navigator.share({ title: "Looking Portrait", text: window.LookingPortraitLang ? window.LookingPortraitLang.t("Schau mal, das Porträt schaut dich an:") : "Schau mal, das Porträt schaut dich an:", url: $("#shareUrl").value }).catch(() => {});
   $("#headSel").onchange = async (e) => {
     const to = e.target.value;
     if (!(await flush()) && !(await ask({ title: "Nicht gespeichert", text: "Die letzte Änderung konnte nicht gespeichert werden. Trotzdem wechseln?", ok: "Wechseln" }))) { e.target.value = head.name; return; }

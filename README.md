@@ -222,7 +222,7 @@ Am einfachsten einbauen: die 2 Zeilen von der Demo-Seite kopieren. Die Bilder ko
 <script src="https://editor.lookingportrait.com/p/<link>/looking-portrait.js" defer></script>
 ```
 
-Die Anleitung für Kunden (WordPress, Squarespace, Wix, Webflow, Shopify) liegt unter `/anleitung` und als `ANLEITUNG.html` in jedem ZIP.
+Die Anleitung für Kunden (WordPress, Squarespace, Wix, Webflow, Shopify) liegt unter `/anleitung` und in jedem ZIP (`GUIDE.html` auf Englisch, `ANLEITUNG.html` für deutsche Browser).
 Test: `python tools/test_share.py` (Links) und `node tools/test_embed.js <link> 24` (fremde Webseite mit 25 Köpfen, Computer + Handy).
 
 

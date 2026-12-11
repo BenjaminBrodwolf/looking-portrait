@@ -196,8 +196,8 @@ Du brauchst kein Passwort und keine Kreditkarte.</p>
 <input type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px">
 <button>Gratis testen</button></form>
 <p>Wir schicken dir einen Link. Mit dem Link bist du drin. Hast du schon ein Konto? Dann geht es genau gleich.</p>
-<p class="small">Mit der Anmeldung akzeptierst du die <a href="https://lookingportrait.com/agb.html" target="_blank" rel="noopener">AGB</a>
-und die <a href="https://lookingportrait.com/datenschutz.html" target="_blank" rel="noopener">Datenschutzerklärung</a>.
+<p class="small">Mit der Anmeldung akzeptierst du die <a href="https://lookingportrait.com/de/agb.html" target="_blank" rel="noopener">AGB</a>
+und die <a href="https://lookingportrait.com/de/datenschutz.html" target="_blank" rel="noopener">Datenschutzerklärung</a>.
 Lade nur Fotos hoch, die du verwenden darfst. Deine Fotos siehst nur du.
 Fragen: <a href="mailto:hello@lookingportrait.com">hello@lookingportrait.com</a></p>"""
 
@@ -423,8 +423,8 @@ def make_handler(data: Path, auth: Auth):
             m = re.search(r"(?:^|;\s*)lp_lang=(de|en)", self.headers.get("Cookie") or "")
             if m:
                 return m[1]
-            al = (self.headers.get("Accept-Language") or "de").strip().lower()
-            return "de" if al.startswith("de") else "en"
+            al = (self.headers.get("Accept-Language") or "").strip().lower()
+            return "de" if al.startswith("de") else "en"  # English is the default
 
         def base_url(self) -> str:
             return PUBLIC_URL or f"http://{self.headers.get('Host') or 'localhost'}"
@@ -595,7 +595,7 @@ def make_handler(data: Path, auth: Auth):
                 if not self.paid(d):
                     return self.send(402, "Den ZIP gibt es nach dem Freischalten.")
                 t = shares.token(d)
-                self.send(200, share.zip_export(d, m[1], t and self.share_url(t)), "application/zip",
+                self.send(200, share.zip_export(d, m[1], t and self.share_url(t), self.lang()), "application/zip",
                           {"Content-Disposition": f'attachment; filename="{m[1]}.zip"'})
             elif (m := re.match(r"^/api/heads/([^/]+)/share$", path)) and (d := self.head_dir(m[1])):
                 t = shares.token(d)
@@ -670,7 +670,7 @@ def make_handler(data: Path, auth: Auth):
             cors = {"Access-Control-Allow-Origin": "*", "Cache-Control": "public, max-age=300", "frame_ok": True} if paid \
                 else {"Cache-Control": "no-cache"}
             if f == "":
-                return self.send(200, share.demo_page(man, m[1], self.share_url(m[1]), paid=paid), "text/html; charset=utf-8",
+                return self.send(200, share.demo_page(man, m[1], self.share_url(m[1]), paid=paid, lang=self.lang()), "text/html; charset=utf-8",
                                  {"Cache-Control": "no-cache", "frame_ok": paid})
             if f == "manifest.json":
                 return self.send(200, json.dumps(share.public_manifest(man), ensure_ascii=False),
@@ -681,7 +681,7 @@ def make_handler(data: Path, auth: Auth):
                 if not paid:
                     return self.send(402, "Den ZIP gibt es nach dem Freischalten.")
                 storage.ensure(d)
-                return self.send(200, share.zip_export(d, d.name, self.share_url(m[1])), "application/zip",
+                return self.send(200, share.zip_export(d, d.name, self.share_url(m[1]), self.lang()), "application/zip",
                                  {"Content-Disposition": f'attachment; filename="{d.name}.zip"'})
             if f == "vorschau.jpg":
                 storage.ensure(d)
@@ -1086,7 +1086,7 @@ def make_handler(data: Path, auth: Auth):
                 if path == "/api/accounts":  # invite
                     u = ACCOUNTS.create(data.get("email", ""), data.get("name", ""), data.get("role", "user"),
                                         by=self.me["id"], gpu=data.get("gpu", True),
-                                        gpu_limit_usd=data.get("gpu_limit_usd", 3), lang=data.get("lang", "de"))
+                                        gpu_limit_usd=data.get("gpu_limit_usd", 3), lang=data.get("lang", "en"))
                     stats.log("signup", u["id"], kind="invite")
                     return self.invite(u, data.get("send", True))
                 m = re.match(r"^/api/accounts/([0-9a-f]{12})(/link)?$", path)

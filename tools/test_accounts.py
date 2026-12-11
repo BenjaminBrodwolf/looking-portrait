@@ -47,6 +47,7 @@ class Client:
         self.base = base
         self.jar = http.cookiejar.CookieJar()
         self.op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.jar), NoRedirect)
+        self.lang = "de-CH"  # the tests read the German texts; the server's default is English (None = send no language)
 
     def req(self, method, path, body=None, form=None, origin=True):
         data, headers = None, {}
@@ -56,6 +57,8 @@ class Client:
         elif body is not None:
             data = body if isinstance(body, bytes) else json.dumps(body).encode()
             headers["Content-Type"] = "application/json"
+        if self.lang:
+            headers["Accept-Language"] = self.lang
         if origin and method != "GET":
             headers["Origin"] = self.base
         r = urllib.request.Request(self.base + path, data=data, method=method, headers=headers)
