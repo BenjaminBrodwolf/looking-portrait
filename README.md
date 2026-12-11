@@ -103,6 +103,7 @@ Der Export enthält dann zusätzlich `<name>-poster.webp` (das ganze Foto). Eine
 | `--smile` | `0.7` | Stärke vom Lächeln (für Hover). `0` = keine Lächel-Bilder |
 | `--smile-open` | `0` | Wie weit die Lippen beim Lächeln aufgehen. `0` = Lippen bleiben zu. `1` = altes Lächeln (Mund offen, unscharfe Zähne) |
 | `--eyes` | `browser` | Wie die Augen gemacht werden. `browser` = die KI dreht nur den Kopf, die Iris gleitet im Browser (kein Flackern, siehe [docs/koerper.md](docs/koerper.md)). Alte Arten, die KI malt den Blick in jedes Bild: `photo` = Foto-Iris, `model` = KI-Auge (weicher), `old` = ganz alt |
+| `--expressions` | keine | Mehr Mimik als das Lächeln: `brauen`, `zwinkern`, `skeptisch` oder `alle` (mit Komma mehrere). Jede kostet etwa ein Drittel mehr Rechenzeit. Auslösen im Browser: `face="zwinkern"` oder `data-lp-mimik="zwinkern"` in einem Knopf. Siehe [docs/mimik.md](docs/mimik.md) |
 | `--no-body` | aus | kein Körper-Modell rechnen (sonst gehen Haare, Schultern und Wand ein wenig mit; ca. 15 s und 0,5 MB mehr) |
 | `--no-blink` | – | keine Bilder mit geschlossenen Augen |
 | `--no-detail` | – | Details nicht aus dem Foto zurückholen (schneller, weicher) |

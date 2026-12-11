@@ -44,6 +44,17 @@ def square_crop(img, lmk, zoom, shift_y, work_px):
     return cv2.resize(sq, (work_px, work_px), interpolation=cv2.INTER_AREA if side > work_px else cv2.INTER_CUBIC)
 
 
+def crop_box(img, lmk, zoom, shift_y):
+    """The square of square_crop as shares of the photo: [x, y, w, h]. It can reach past the photo."""
+    x0, y0 = lmk.min(0)
+    x1, y1 = lmk.max(0)
+    face = max(x1 - x0, y1 - y0)
+    side = int(round(face * zoom))
+    left, top = int(round((x0 + x1) / 2 - side / 2)), int(round((y0 + y1) / 2 + shift_y * face - side / 2))
+    H, W = img.shape[:2]
+    return [round(left / W, 5), round(top / H, 5), round(side / W, 5), round(side / H, 5)]
+
+
 def fit(img, longest):
     """Scale down so the longest side is at most `longest` (never up)."""
     h, w = img.shape[:2]
@@ -59,7 +70,8 @@ def eye_point(lmk, shape):
 
 
 RENDER_KEYS = ("grid", "yaw", "pitch", "pitch_up", "eye_x", "eye_y", "zoom", "shift_y", "full", "max_side",
-               "smile", "smile_open", "no_blink", "no_detail", "head", "size", "quality", "old_eyes", "eyes")
+               "smile", "smile_open", "no_blink", "no_detail", "head", "size", "quality", "old_eyes", "eyes",
+               "expressions")
 
 
 def from_manifest(p, a):
@@ -153,6 +165,11 @@ def main():
     p.add_argument("--smile-open", type=float, default=0,
                    help="how far the lips open in the smile, 0-1. 0 = closed lips (default, looks best), "
                         "1 = the old smile (lips apart, the AI paints blurry grey teeth)")
+    p.add_argument("--expressions", default="", metavar="NAMES",
+                   help="more faces than the smile, shown like it in the browser (attribute face, or data-lp-mimik on a "
+                        "button): brauen (eyebrows up), zwinkern (wink), skeptisch (sceptical), or \"alle\". Several with "
+                        "commas. Each one costs about a third more render time; the browser loads it only when it is used. "
+                        "See docs/mimik.md")
     p.add_argument("--no-blink", action="store_true", help="no blink frames")
     p.add_argument("--no-detail", action="store_true",
                    help="do not add the photo's fine detail back (faster, softer)")
@@ -206,7 +223,7 @@ def main():
         sys.exit(f"Cannot read {a.photo}")
     img = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
     try:
-        lmk = landmarks(img)
+        lmk = photo_lmk = landmarks(img)
         work_img = fit(img, a.max_side) if a.full else square_crop(img, lmk, a.zoom, a.shift_y, 1024)
         lmk = landmarks(work_img)
     except NoFaceError as e:
@@ -261,7 +278,9 @@ def main():
         "patch_px": [bx, by, bw, bh],
     }
     n = a.grid
-    kinds = ["open"] + ([] if a.no_blink else ["blink"]) + (["smile"] if a.smile else [])
+    from lookingportrait.export import expressions
+    mimik = [] if a.preview or n % 2 == 0 else expressions(a.expressions)  # they need the smooth mode (odd grid)
+    kinds = ["open"] + ([] if a.no_blink else ["blink"]) + (["smile"] if a.smile else []) + ["x-" + k for k in mimik]
     path = lambda kind, i, j: frames / (f"{i}_{j}.png" if kind == "open" else f"{kind}_{i}_{j}.png")
     poses = [(i, j) for i in range(n) for j in range(n)][part_k::part_n]  # split before the check: parts never overlap
     todo = [(i, j) for i, j in poses if not all(path(k, i, j).exists() for k in kinds)]
@@ -270,8 +289,12 @@ def main():
     for k, (i, j) in enumerate(todo, 1):
         look_x, look_y = j / (n - 1) * 2 - 1, i / (n - 1) * 2 - 1
         pitch = a.pitch_up if look_y < 0 else a.pitch
-        imgs = r.pose(look_x, look_y, a.yaw, pitch, eye_x, eye_y, blink="blink" in kinds, smile=a.smile)
-        for kind in kinds:
+        need = [kd for kd in kinds if not path(kd, i, j).exists()]
+        if all(kd.startswith("x-") for kd in need):  # only expressions are missing (added later): the rest stays
+            imgs = {kd: r.render(look_x, look_y, a.yaw, pitch, eye_x, eye_y, express=kd[2:]) for kd in need}
+        else:
+            need, imgs = kinds, r.pose(look_x, look_y, a.yaw, pitch, eye_x, eye_y, blink="blink" in kinds, smile=a.smile, express=mimik)
+        for kind in need:
             if kind == "blink":  # where the blink changes the frame (for the eye strip in the export)
                 np.save(frames / f"blink_alpha_{i}_{j}.npy", (imgs["blink_alpha"][by:by + bh, bx:bx + bw] * 255).astype(np.uint8))
             tmp = frames / f"{kind}_{i}_{j}.tmp.png"
@@ -289,8 +312,13 @@ def main():
             (a.out / name / mask_name).write_bytes(a.mask.read_bytes())
         layout["mask"] = mask_name
     settings["size"], settings["quality"], settings["body"] = a.size, a.quality, bool(a.body)
+    if mimik:  # not part of the stamp above: adding an expression later keeps the frames that are done
+        from lookingportrait.export import EXPRESSIONS
+        settings["expressions"] = "alle" if len(mimik) == len(EXPRESSIONS) else ",".join(mimik)
+    if not a.full:  # where the square sits in the photo (a video made from the photo is laid exactly over it)
+        layout["crop"] = crop_box(img, photo_lmk, a.zoom, a.shift_y)
     m = export(frames, a.out / name, name, n, a.size, a.quality, a.alt, layout,
-               {"settings": settings, **render_info(a, settings, a.out / name, T_START)})
+               {"settings": settings, **render_info(a, settings, a.out / name, T_START)}, mimik)
     from lookingportrait import body
     if a.body:  # after the export: it removes pictures it does not know
         from lookingportrait.export import write_pages

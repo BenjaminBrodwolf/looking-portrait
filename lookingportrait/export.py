@@ -10,6 +10,19 @@ from PIL import Image
 from . import storage
 from .paths import WEB
 
+# More faces than the smile ("Mimik"): name -> how the browser shows it (ms to start / stop; once = a short
+# gesture that ends by itself after so many ms). The frames are made in render.py (Renderer._express).
+EXPRESSIONS = {"brauen": {"in": 300, "out": 500}, "zwinkern": {"in": 230, "out": 330, "once": 650},
+               "skeptisch": {"in": 450, "out": 600}}
+
+
+def expressions(text) -> list[str]:
+    """"brauen, zwinkern" or a list -> the known names, in the fixed order. "alle" = all of them."""
+    names = text if isinstance(text, (list, tuple)) else str(text or "").replace(",", " ").split()
+    if "alle" in names or "all" in names:
+        return list(EXPRESSIONS)
+    return [k for k in EXPRESSIONS if k in names]
+
 
 def frame_size(frames_dir: Path, max_side: int) -> tuple[int, int]:
     """Size of one exported frame: the rendered size, scaled down to max_side, never up (upscaling only blurs)."""
@@ -106,7 +119,7 @@ def _flow_sheet(flows: dict, grid: int, sw: int, sh: int):
     return buf.getvalue(), fmax
 
 
-def smile_flow_sprite(frames_dir: Path, grid: int, w: int, h: int, down: int = 4):
+def smile_flow_sprite(frames_dir: Path, grid: int, w: int, h: int, down: int = 4, kind: str = "smile_"):
     """
     For every frame: where each point of its smile frame comes from in the normal frame
     (smile(x) ~ open(x + S(x))). The browser bends both frames to the same in-between shape,
@@ -121,7 +134,7 @@ def smile_flow_sprite(frames_dir: Path, grid: int, w: int, h: int, down: int = 4
     flows = {}
     for r in range(grid):
         for c in range(grid):
-            f = cv2.GaussianBlur(dis.calc(load(f"smile_{r}_{c}.png"), load(f"{r}_{c}.png"), None), (0, 0), 3)
+            f = cv2.GaussianBlur(dis.calc(load(f"{kind}{r}_{c}.png"), load(f"{r}_{c}.png"), None), (0, 0), 3)
             flows[r, c] = cv2.resize(f, (sw, sh), interpolation=cv2.INTER_AREA)
     return _flow_sheet(flows, grid, sw, sh)
 
@@ -188,7 +201,8 @@ def webp(im: Image.Image, quality: int) -> bytes:
 
 
 def tag(src: str, grid: int, alt: str, layout: dict, poster: str | None = None, style: str = "",
-        extras: dict | None = None, player: dict | None = None, body: dict | None = None) -> str:
+        extras: dict | None = None, player: dict | None = None, body: dict | None = None,
+        mimik: dict | None = None, video: str | None = None, crop: list | None = None) -> str:
     a = [f'src="{html.escape(src)}"', f'grid="{grid}"']
     for k, v in (extras or {}).items():
         a.append(f'{k}="{html.escape(v)}"')
@@ -201,6 +215,12 @@ def tag(src: str, grid: int, alt: str, layout: dict, poster: str | None = None, 
     if body:  # body mode: src = where body.json is (the model of hair, shoulders and wall)
         a += [f'body-src="{html.escape(body["src"])}"', 'body-patch="' + " ".join(f"{v:g}" for v in body["patch"]) + '"',
               f'body-gaze="{1 if body.get("gaze") else 0}"']
+    if mimik:  # more faces than the smile: name -> pictures (the browser loads one only when the page uses it)
+        a.append(f"mimik='{html.escape(json.dumps(mimik, separators=(',', ':')), quote=False).replace(chr(39), '&#39;')}'")
+    if video:  # the video it plays on a trigger; for a square portrait: where the square sits in the video
+        a.append(f'video="{html.escape(video)}"')
+        if crop and not poster:
+            a.append('video-box="' + " ".join(f"{v:g}" for v in crop) + '"')
     for k, v in (player or {}).items():  # the feel tuned in the editor
         a.append(f'{k}="{html.escape(f"{v:g}" if isinstance(v, float) else str(v))}"')
     a.append(f'alt="{html.escape(alt)}"')
@@ -241,7 +261,7 @@ p{{margin:0;color:var(--muted);text-align:center}}
 
 
 def export(frames_dir: Path, out_dir: Path, name: str, grid: int, size: int, quality: int, alt: str,
-           layout: dict, meta: dict) -> dict:
+           layout: dict, meta: dict, mimik: list[str] | tuple = ()) -> dict:
     out_dir.mkdir(parents=True, exist_ok=True)
     old = {}
     if (out_dir / "manifest.json").exists():  # keep what was tuned in the editor
@@ -276,6 +296,17 @@ def export(frames_dir: Path, out_dir: Path, name: str, grid: int, size: int, qua
     for v in extra.values():
         if isinstance(v, tuple):
             (out_dir / v[0]).write_bytes(v[1])
+    # more expressions: each one is a second "smile" (frames + motion). The browser loads one only when it is used.
+    faces, face_bytes = {}, 0
+    for key in mimik:
+        if grid % 2 == 0 or not (frames_dir / f"x-{key}_0_0.png").exists():
+            continue
+        img = sprite(frames_dir, grid, w, h, quality, f"x-{key}_")
+        flow, fmax = smile_flow_sprite(frames_dir, grid, w, h, kind=f"x-{key}_")
+        faces[key] = {"img": f"{name}-x-{key}.webp", "flow": f"{name}-x-{key}-flow.webp", "flow-max": f"{fmax:g}",
+                      "bytes": len(img) + len(flow), **EXPRESSIONS[key]}
+        (out_dir / faces[key]["img"]).write_bytes(img)
+        (out_dir / faces[key]["flow"]).write_bytes(flow)
 
     poster_png = frames_dir / "poster.png"
     poster_name = None
@@ -287,8 +318,12 @@ def export(frames_dir: Path, out_dir: Path, name: str, grid: int, size: int, qua
                 "grid": grid, "frame_size": [w, h], "bytes": len(data),
                 "extras": {k: v[0] if isinstance(v, tuple) else v for k, v in extra.items()},
                 "extra_bytes": sum(len(v[1]) for v in extra.values() if isinstance(v, tuple)), **layout, **meta}
+    if faces:
+        manifest["mimik"] = faces
     if old.get("player"):
         manifest["player"] = old["player"]
+    if old.get("video") and (out_dir / str(old["video"].get("file", "-"))).is_file():  # the video it plays on a trigger
+        manifest["video"] = old["video"]
     if old.get("mask") and "mask" not in manifest and (out_dir / old["mask"]).exists():
         manifest["mask"] = old["mask"]
     for k in ("variant_of", "created_at"):  # set by the editor when it made this head as a variant
@@ -296,7 +331,8 @@ def export(frames_dir: Path, out_dir: Path, name: str, grid: int, size: int, qua
             manifest[k] = old[k]
     write_pages(out_dir, manifest)
     # images of an earlier export under another name (a variant starts as a copy, or the head was renamed)
-    used = {sprite_name, poster_name, *(v[0] for v in extra.values() if isinstance(v, tuple))}
+    used = {sprite_name, poster_name, *(v[0] for v in extra.values() if isinstance(v, tuple)),
+            *(f[k] for f in faces.values() for k in ("img", "flow"))}
     for f in out_dir.glob("*.webp"):
         if f.name not in used:
             f.unlink()
@@ -344,6 +380,12 @@ def write_pages(out_dir: Path, manifest: dict) -> None:
     sprite_name, poster_name = m["sprite"], m.get("poster")
     ex = m.get("extras") or {}
     extra_files = [ex[k] for k in ("blink", "smile", "flow", "smile-flow") if ex.get(k)]
+    faces = {k: {a: b for a, b in f.items() if a != "bytes"} for k, f in (m.get("mimik") or {}).items()
+             if (out_dir / f["img"]).is_file() and (out_dir / f["flow"]).is_file()}
+    video = (m.get("video") or {}).get("file")
+    video = video if video and (out_dir / video).is_file() else None
+    at = lambda pre: {"mimik": {k: dict(f, img=pre + f["img"], flow=pre + f["flow"]) for k, f in faces.items()},
+                      "video": pre + video if video else None, "crop": m.get("crop")}
 
     def uri(f):
         return "data:image/webp;base64," + base64.b64encode((out_dir / f).read_bytes()).decode()
@@ -355,10 +397,11 @@ def write_pages(out_dir: Path, manifest: dict) -> None:
     (out_dir / "index.html").write_text(
         PAGE.format(title=html.escape(alt or name),
                     tag=tag(sprite_name, grid, alt, layout, poster_name, extras=extras(), player=player,
-                            body=battr(body["meta"]) if body else None),
+                            body=battr(body["meta"]) if body else None, **at("")),
                     script='<script src="looking-portrait.js" defer></script>'), encoding="utf-8")
 
-    # 2) one single file, everything inlined (for quick sharing / testing)
+    # 2) one single file, everything inlined (for quick sharing / testing). Without the extra faces and the video:
+    #    they would make the file several times bigger
     (out_dir / "standalone.html").write_text(
         PAGE.format(title=html.escape(alt or name),
                     tag=tag(uri(sprite_name), grid, alt, layout, poster_name and uri(poster_name),
@@ -366,12 +409,14 @@ def write_pages(out_dir: Path, manifest: dict) -> None:
                     script=f"<script>\n{inline_js}\n</script>"), encoding="utf-8")
 
     # 3) snippet for a CMS code block (WordPress / Bricks / Webflow …): only the images must be uploaded
-    files = ", ".join([sprite_name] + ([poster_name] if poster_name else []) + extra_files + (body["files"] if body else []))
+    files = ", ".join([sprite_name] + ([poster_name] if poster_name else []) + extra_files + (body["files"] if body else [])
+                      + [f[k] for f in faces.values() for k in ("img", "flow")] + ([video] if video else []))
     snippet = (
         f"<!-- looking-portrait: 1) upload {files}  2) put their URLs in src/poster  3) set the size with CSS -->\n"
         + tag("IMAGE-URL/" + sprite_name, grid, alt, layout, poster_name and "IMAGE-URL/" + poster_name,
               style="width:100%" if poster_name else "width:100%;max-width:480px",
-              extras=extras(lambda f: "IMAGE-URL/" + f), player=player, body=battr("IMAGE-URL/" + body["meta"]) if body else None)
+              extras=extras(lambda f: "IMAGE-URL/" + f), player=player, body=battr("IMAGE-URL/" + body["meta"]) if body else None,
+              **at("IMAGE-URL/"))
         + f"\n<script>\n{inline_js}\n</script>\n"
     )
     (out_dir / "embed.html").write_text(snippet, encoding="utf-8")

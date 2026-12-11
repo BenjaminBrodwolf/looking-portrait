@@ -27,6 +27,7 @@ import hashlib
 import hmac
 import json
 import os
+import shutil
 import re
 import secrets
 import threading
@@ -287,3 +288,11 @@ def clean_videos(space: Path, photo: str):
         v.pop("clean")
         v["watermark"] = False
         s.write_text(json.dumps(v, indent=1))
+        # portraits that play this video on a trigger have their own copy of the file: it gets the clean one too
+        for man in (space / "dist").glob("*/manifest.json"):
+            try:
+                mv = json.loads(man.read_text(encoding="utf-8")).get("video") or {}
+            except (OSError, ValueError):
+                continue
+            if mv.get("series") == s.parent.parent.name and mv.get("file"):
+                shutil.copy2(s.parent / v["file"], man.parent / mv["file"])

@@ -286,6 +286,8 @@ class DriverAPI:
                         "--exp-mode", b.get("exp_mode") if b.get("exp_mode") in ("full", "eyes", "none") else "full",
                         "--max-yaw", num("max_yaw", 22, 4, 30), "--max-pitch", num("max_pitch", 15, 3, 20),
                         "--head", num("head", 3.6, 2.0, 4.5), "--device", device] + (["--fast"] if b.get("fast") else [])
+                if float(b.get("back") or 0) > 0:  # the end glides back to the photo (needed to play it inside the portrait)
+                    args += ["--back", num("back", 0.6, 0.2, 2)]
                 if mark := getattr(jobs, "watermark", lambda p: "")(photo):  # free trial (lookingportrait/billing.py)
                     args += ["--watermark", mark]
             else:

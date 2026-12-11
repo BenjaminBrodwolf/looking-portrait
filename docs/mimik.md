@@ -1,0 +1,85 @@
+# Mehr Mimik und Video im Portrait
+
+Zwei Extras. Beide starten wie das Lächeln: durch einen Knopf auf der Webseite oder durch die Maus.
+
+## 1. Mehr Mimik
+
+Das Portrait kann mehr als lächeln:
+
+| Name | Was es macht |
+|---|---|
+| `brauen` | Augenbrauen hoch |
+| `zwinkern` | Zwinkert einmal kurz (endet von selbst) |
+| `skeptisch` | Schaut skeptisch |
+
+Die Qualität ist wie beim Lächeln. Das Portrait schaut dabei weiter der Maus nach.
+
+### Erstellen
+
+- Einfacher Editor: Schritt «Anpassen», Karte «Mehr Mimik», Knopf «Mimik dazu erstellen».
+- Grosser Editor: Tab «Neu erstellen», «Mehr Mimik: alle drei».
+- Befehl: `python generate.py foto.jpg --full --expressions alle` (oder `--expressions brauen,zwinkern`).
+
+Kosten: Jede Mimik braucht etwa ein Drittel mehr Rechenzeit und etwa 1,4 MB mehr Daten.
+Der Browser lädt eine Mimik nur, wenn die Seite sie braucht. Ohne Auslöser kostet sie beim Laden nichts.
+Fertige Bilder bleiben im Cache (`work/<name>/`): Wer die Mimik später dazu bestellt, rechnet auf dem Server nur die neuen Bilder.
+
+### Auslösen
+
+| Wie | Beispiel |
+|---|---|
+| Statt dem Lächeln (Regel `smile-on`) | `<looking-portrait … face="zwinkern">` |
+| Eigene Mimik für einen Knopf | `<a href="/kontakt" data-look-here data-lp-mimik="zwinkern">Schreib mir</a>` |
+| Aus einem Script | `document.querySelector("looking-portrait").mimik("brauen", 1500)` |
+
+`data-lp-mimik` wirkt, solange die Maus auf dem Element ist (oder es den Fokus hat).
+`data-look-here` ist dafür nicht nötig. Mit beiden schaut das Portrait auch zum Knopf.
+
+### Technik
+
+- `lookingportrait/render.py`: `Renderer._express` verschiebt Ausdrucks-Punkte von LivePortrait, wie `_smile`.
+- `lookingportrait/export.py`: `EXPRESSIONS` (Namen und Zeiten). Pro Mimik zwei Dateien: `<name>-x-<mimik>.webp` (Bilder) und `<name>-x-<mimik>-flow.webp` (Bewegung). In `manifest.json` unter `"mimik"`.
+- `web/looking-portrait.js`: Eine Mimik benutzt die Ebene vom Lächeln. Der Wechsel passiert nur, wenn gerade keine Mimik zu sehen ist.
+- Neue Mimik dazu: Eintrag in `EXPRESSIONS`, Zweig in `Renderer._express`, Knopf in `web/einfach.html` und `web/editor.html`, Zeile in `web/i18n-en.js`.
+- Ein offener Mund (Staunen) geht so nicht gut: Die KI malt Zähne unscharf. Dafür ist das Video da.
+
+## 2. Video im Portrait
+
+Das Portrait spielt auf der Webseite ein kurzes Video ab. Danach schaut es wieder der Maus nach.
+
+Ablauf im Browser: Der Kopf dreht nach vorne (dort beginnt das Video). Das Video blendet ein und läuft einmal. Dann blendet es aus.
+Während dem Video folgt das Portrait der Maus nicht.
+
+### Erstellen
+
+1. Einfacher Editor: Seite «Video» (Knopf «Video machen»). Vorlage wählen, «Video erstellen».
+2. Beim fertigen Video: «Im Portrait abspielen».
+3. Schritt «Anpassen», Karte «Video im Portrait»: wählen, wann es spielt.
+
+Neue Videos aus dem einfachen Editor enden so, wie sie beginnen (`--back 0.6`: die letzten 0,6 Sekunden gehen zurück zum Foto).
+So gibt es am Ende keinen Sprung. Ältere Videos haben das nicht.
+
+### Auslösen
+
+| Wie | Beispiel |
+|---|---|
+| Klick auf einen Knopf | `<button data-lp-video>Sag hallo</button>` |
+| Maus auf einem Element | `<div data-lp-video="hover">…</div>` |
+| Maus auf einem `data-look-here`-Knopf | `<looking-portrait … video-on="hover">` |
+| Klick auf das Portrait | `<looking-portrait … video-on="click">` |
+| Aus einem Script | `portrait.playVideo()` |
+
+Das Video läuft ohne Ton. Mit Ton, wenn ein Klick es startet: `video-sound="1"`.
+Ereignisse am Element: `lp-video-start`, `lp-video-end`.
+
+### Technik
+
+- `POST /api/heads/<name>/video` mit `{"series": "<serie>"}` kopiert das Video zum Export (`<name>-video.mp4`) und trägt es in `manifest.json` unter `"video"` ein. `{"series": ""}` nimmt es weg.
+- Der Link (`/p/<token>/`) und der ZIP liefern die Datei mit. Der Link liefert das Video in Teilen (Range), das braucht Safari.
+- Runde Portraits («Nur der Kopf») sind ein Ausschnitt vom Foto. Das Video zeigt das ganze Foto. `manifest.json` hat darum `"crop"` (Lage vom Ausschnitt), der Browser legt das Video passend darunter (`video-box`). Portraits von früher haben kein `"crop"`: einmal neu erstellen.
+- Test-Konto: Das Video hat das kleine Schild. Nach dem Freischalten bekommt auch die Kopie beim Portrait die Fassung ohne Schild (`billing.clean_videos`).
+
+## Test
+
+    python tools/test_mimik.py          # Export, Server, Link, ZIP und der Browser
+    python tools/test_einfach.py        # der einfache Editor mit beiden Extras

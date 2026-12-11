@@ -220,14 +220,44 @@ class Renderer:
         d[0, 7, 1] += s * -0.0035
         return d
 
+    @staticmethod
+    def _express(d, kind):
+        """More faces than the smile ("Mimik"), made like it: small moves of LivePortrait's expression points
+        (the numbers come from the sliders of its retargeting UI). See EXPRESSIONS for the names."""
+        if kind == "brauen":  # both eyebrows up
+            d[0, 1, 1] += 0.016
+            d[0, 2, 1] -= 0.016
+        elif kind == "zwinkern":  # one eye shut, with a small closed-lip smile
+            k = 28
+            d[0, 11, 1] += k * 0.001
+            d[0, 13, 1] += k * -0.0003
+            d[0, 17, 0] += k * 0.0003
+            d[0, 17, 1] += k * 0.0003
+            d[0, 3, 1] += k * -0.0003
+            d[0, 14, 1] += 0.35 * -0.02  # the mouth of a small smile (lips closed)
+            d[0, 17, 1] += 0.35 * 0.0065
+            d[0, 3, 1] += 0.35 * -0.0035
+            d[0, 7, 1] += 0.35 * -0.0035
+        elif kind == "skeptisch":  # eyebrows pulled together and down
+            k = -18
+            d[0, 1, 0] += k * -0.001
+            d[0, 2, 0] += k * 0.001
+            d[0, 1, 1] += k * 0.0003
+            d[0, 2, 1] += k * -0.0003
+        else:
+            raise ValueError(f"unknown expression {kind}")
+        return d
+
     @torch.no_grad()
-    def _raw(self, look_x, look_y, yaw, pitch, eye_x, eye_y, smile=0.0, eyes_closed=0.0) -> np.ndarray:
+    def _raw(self, look_x, look_y, yaw, pitch, eye_x, eye_y, smile=0.0, eyes_closed=0.0, express="") -> np.ndarray:
         info = self.info
         R_d = get_rotation_matrix(info["pitch"] + look_y * pitch, info["yaw"] - look_x * yaw, info["roll"])
         R_new = (R_d @ self.R_s.permute(0, 2, 1)) @ self.R_s
         d = self._eyes(info["exp"].clone(), look_x * eye_x, -look_y * eye_y)
         if smile:
             d = self._smile(d, smile, self.smile_open)
+        if express:
+            d = self._express(d, express)
         x_d = info["scale"] * (info["kp"] @ R_new + d) + info["t"]
         if eyes_closed:
             x_d = x_d + self.blink * eyes_closed
@@ -540,10 +570,10 @@ class Renderer:
         res[y0:y1, x0:x1] = m * lips + (1 - m) * inside[y0:y1, x0:x1]
         return res
 
-    def render(self, look_x, look_y, yaw, pitch, eye_x, eye_y, smile=0.0) -> np.ndarray:
+    def render(self, look_x, look_y, yaw, pitch, eye_x, eye_y, smile=0.0, express="") -> np.ndarray:
         """look_x/look_y in -1..1 from the viewer's side: +x = right, +y = down."""
-        out = self._raw(look_x, look_y, yaw, pitch, eye_x, eye_y, smile)
-        self._smile_now = smile
+        out = self._raw(look_x, look_y, yaw, pitch, eye_x, eye_y, smile, express=express)
+        self._smile_now = smile or (1.0 if express else 0.0)  # the mouth of every expression is cleaned like the smile's
         try:
             return self._limit(self._add_detail(out) if self.detail else out)
         finally:
@@ -564,9 +594,10 @@ class Renderer:
         m[max(0, int(y0)):int(y1), max(0, int(x0)):int(x1)] = 1
         return cv2.GaussianBlur(m, (0, 0), 0.08 * iod)
 
-    def pose(self, look_x, look_y, yaw, pitch, eye_x, eye_y, blink=True, smile=0.0) -> dict:
+    def pose(self, look_x, look_y, yaw, pitch, eye_x, eye_y, blink=True, smile=0.0, express=()) -> dict:
         """
-        All images for one head pose: "open", plus "blink" (eyes shut) and "smile" if asked.
+        All images for one head pose: "open", plus "blink" (eyes shut), "smile" and "x-<name>" (more
+        expressions, names from EXPRESSIONS) if asked.
         The blink image is the open image with only the eye area replaced, so the browser
         can lay a small eye strip on top of the open frame.
         """
@@ -586,4 +617,6 @@ class Renderer:
             out["blink_alpha"] = a[..., 0]
         if smile:
             out["smile"] = self.render(look_x, look_y, yaw, pitch, eye_x, eye_y, smile=smile)
+        for kind in express:
+            out["x-" + kind] = self.render(look_x, look_y, yaw, pitch, eye_x, eye_y, express=kind)
         return out

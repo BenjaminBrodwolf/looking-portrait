@@ -58,6 +58,8 @@ def main():
     p.add_argument("--grid", type=int, default=7)
     p.add_argument("--name", default="fake")
     p.add_argument("--out", type=Path, default=Path("dist-test"))
+    p.add_argument("--mimik", action="store_true",
+                   help="with two more faces (brauen: blue 50, zwinkern: blue 150) and a tiny trigger video, for tools/test_mimik.js")
     p.add_argument("--body", action="store_true", help="with a fake body model (body mode), for tools/test_body.js")
     a = p.parse_args()
 
@@ -86,7 +88,8 @@ def main():
     for r in range(n):
         for c in range(n):
             cx, cy, s = bw // 2, bh // 2, max(8, min(bw, bh) // 6)
-            for prefix, blue in (("", 200), ("blink_", 0), ("smile_", 100)):
+            for prefix, blue in (("", 200), ("blink_", 0), ("smile_", 100),
+                                 *((("x-brauen_", 50), ("x-zwinkern_", 150)) if a.mimik else ())):
                 fr = work[by:by + bh, bx:bx + bw].copy()
                 fr[cy - s:cy + s, cx - s:cx + s] = code_color(r, c, blue)
                 cv2.imwrite(str(frames / f"{prefix}{r}_{c}.png"), cv2.cvtColor(fr, cv2.COLOR_RGB2BGR))
@@ -96,7 +99,20 @@ def main():
     layout = {"eye": [ex, ey], "ratio": [W, H],
               "patch": [round(bx / W, 5), round(by / H, 5), round(bw / W, 5), round(bh / H, 5)],
               "patch_px": [bx, by, bw, bh]}
-    m = export(frames, a.out / a.name, a.name, n, 720, 90, "test", layout, {"fake": True})
+    if a.mimik and not a.full:
+        from generate import crop_box
+        layout["crop"] = crop_box(img, landmarks(img), 2.6, -0.12)
+    m = export(frames, a.out / a.name, a.name, n, 720, 90, "test", layout, {"fake": True}, ["brauen", "zwinkern"] if a.mimik else [])
+    if a.mimik:  # a 1 s video of the work picture: what the portrait plays on a trigger
+        import shutil
+        import subprocess
+        v = a.out / a.name / f"{a.name}-video.mp4"
+        cv2.imwrite(str(frames / "v.png"), cv2.cvtColor(img if not a.full else work, cv2.COLOR_RGB2BGR))
+        if shutil.which("ffmpeg"):
+            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-loop", "1", "-t", "1", "-i", str(frames / "v.png"), "-vf",
+                            "scale=320:-2,format=yuv420p", "-r", "25", "-c:v", "libx264", str(v)], check=True)
+            m["video"] = {"file": v.name, "seconds": 1}
+        write_pages(a.out / a.name, m)
     if a.body:
         m["body"] = fake_body(work, a.out / a.name, layout["patch"])
         m["player"] = {"body": 1}
