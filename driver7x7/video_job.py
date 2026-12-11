@@ -85,6 +85,7 @@ def main():
     ap.add_argument("--max-pitch", type=float, default=15)
     ap.add_argument("--head", type=float, default=3.6)
     ap.add_argument("--smooth", type=float, default=1.0)
+    ap.add_argument("--back", type=float, default=0, help="seconds at the end to go back to the photo's pose (0 = off)")
     ap.add_argument("--fast", action="store_true", help="no sharp-detail step: about 3x faster, softer")
     ap.add_argument("--mask", default="")
     ap.add_argument("--device", choices=("cpu", "gpu"), default="cpu")
@@ -99,7 +100,7 @@ def main():
     out = Path(a.series_dir) / "video"
     settings = {"mode": "video", "photo": Path(a.photo).stem, "video": Path(a.video).stem, "start": a.start,
                 "seconds": a.seconds, "fps": a.fps, "exp_mode": a.exp_mode, "max_yaw": a.max_yaw, "max_pitch": a.max_pitch,
-                "head": a.head, "smooth": a.smooth, "fast": a.fast, "use_mask": bool(a.mask), "device": a.device}
+                "head": a.head, "smooth": a.smooth, "fast": a.fast, "back": a.back, "use_mask": bool(a.mask), "device": a.device}
     J.say(f"Video «{Path(a.series_dir).name}»: {a.seconds:.0f} s, {'GPU bei RunPod' if a.device == 'gpu' else 'hier'}")
 
     J.run("crops", "Video vorbereiten", [py, "-u", str(HERE / "animate.py"), "--prepare", a.video, "--out", str(work),
@@ -107,7 +108,7 @@ def main():
     meta = json.loads((work / "meta.json").read_text())
 
     rargs = ["--exp-mode", a.exp_mode, "--max-yaw", str(a.max_yaw), "--max-pitch", str(a.max_pitch), "--head", str(a.head),
-             "--smooth", str(a.smooth)] + (["--no-detail"] if a.fast else [])
+             "--smooth", str(a.smooth)] + (["--no-detail"] if a.fast else []) + (["--back", str(a.back)] if a.back > 0 else [])
     if a.mask:
         rargs += ["--region", a.mask]
     frames = work / "vframes"

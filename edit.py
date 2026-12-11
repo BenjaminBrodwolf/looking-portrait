@@ -53,9 +53,10 @@ from lookingportrait import share, storage
 
 NAME = re.compile(r"^[a-z0-9][a-z0-9_-]{0,60}$")
 PLAYER_KEYS = {"body", "gaze", "gaze-limit", "breathe", "ease", "damping", "smooth", "reach", "range", "idle", "look-at", "morph", "fade-ms", "blink-every",
-               "blink-ms", "blink-double", "smile-on", "smile-max", "smile-in", "smile-out"}
+               "blink-ms", "blink-double", "smile-on", "smile-max", "smile-in", "smile-out", "face", "video-on", "video-sound"}
 SCRIPTS = {"cpu": "generate.py", "gpu": "lookingportrait/gpu_generate.py"}
-RENDER_KEYS = {"yaw", "pitch", "pitch_up", "eye_x", "eye_y", "smile", "smile_open", "eyes", "grid", "size", "quality", "head", "body"}
+RENDER_KEYS = {"yaw", "pitch", "pitch_up", "eye_x", "eye_y", "smile", "smile_open", "eyes", "grid", "size", "quality", "head", "body",
+               "expressions"}
 MAX_BODY = 60 * 1024 * 1024
 PHOTO_TYPES = {b"\xff\xd8\xff": ".jpg", b"\x89PNG": ".png", b"RIFF": ".webp"}
 SESSION_DAYS = 30
@@ -460,7 +461,7 @@ def make_handler(data: Path, auth: Auth):
                 return self.video(p, ctype)
             self.send(200, p.read_bytes(), ctype)
 
-        def video(self, p: Path, ctype: str):
+        def video(self, p: Path, ctype: str, cache: str = "no-store"):
             size = p.stat().st_size
             a, b = 0, size - 1
             m = re.match(r"bytes=(\d*)-(\d*)$", self.headers.get("Range") or "")
@@ -474,7 +475,7 @@ def make_handler(data: Path, auth: Auth):
                     return self.send(416, "", headers={"Content-Range": f"bytes */{size}"})
             self.send_response(206 if part else 200)
             for k, v in (("Content-Type", ctype), ("Content-Length", str(b - a + 1)), ("Accept-Ranges", "bytes"),
-                         ("Cache-Control", "no-store"), ("X-Content-Type-Options", "nosniff"), ("Referrer-Policy", "same-origin")):
+                         ("Cache-Control", cache), ("X-Content-Type-Options", "nosniff"), ("Referrer-Policy", "same-origin")):
                 self.send_header(k, v)
             if part:
                 self.send_header("Content-Range", f"bytes {a}-{b}/{size}")
@@ -676,12 +677,14 @@ def make_handler(data: Path, auth: Auth):
             if f in share.public_files(man) and (d / f).is_file():
                 if not storage.ensure(d / f):
                     return self.send(503, "Die Datei wird gerade geholt. Bitte gleich nochmals versuchen.", headers={"Retry-After": "5"})
+                if Path(f).suffix in (".mp4", ".webm"):  # the video it plays on a trigger: with byte ranges (Safari needs them)
+                    return self.video(d / f, "video/mp4" if f.endswith(".mp4") else "video/webm", cors["Cache-Control"])
                 ctype = {".png": "image/png", ".json": "application/json; charset=utf-8"}.get(Path(f).suffix, "image/webp")
                 return self.send(200, (d / f).read_bytes(), ctype, cors)
             self.send(404, "nicht gefunden")
 
         def route(self):
-            m = re.match(r"^/api/heads/([^/]+)/(manifest|mask|render|variant|rename)$", unquote(urlparse(self.path).path))
+            m = re.match(r"^/api/heads/([^/]+)/(manifest|mask|render|variant|rename|video)$", unquote(urlparse(self.path).path))
             if not m:
                 return None, None, None
             return m[1], m[2], self.head_dir(m[1])
@@ -787,6 +790,8 @@ def make_handler(data: Path, auth: Auth):
                 return self.json(man)
             if what == "rename":
                 return self.rename_head(name, d, man, data)
+            if what == "video":
+                return self.head_video(d, man, data)
             if what == "variant":
                 made = self.make_variant(name, d, man, data)
                 if not made:
@@ -812,6 +817,34 @@ def make_handler(data: Path, auth: Auth):
                 self.jobs.add(job, args, self.work, script=SCRIPTS[device], device=device, page="editor", head=job, label=label)
                 return self.json(self.jobs.legacy("editor"))
             self.send(405, "")
+
+        def head_video(self, d: Path, man: dict, data: dict):
+            """
+            The video this portrait plays on a trigger (player: data-lp-video, video-on). {"series": name} takes the
+            video of that series (made on the page «Video» from the same photo), {"series": ""} takes it away.
+            The file is copied next to the export, so the share link and the ZIP have it.
+            """
+            series = str(data.get("series") or "")
+            for f in d.glob(f"{d.name}-video.*"):
+                f.unlink()
+            man.pop("video", None)
+            if series:
+                v = self.driver.series / series / "video"
+                try:
+                    vs = json.loads((v / "settings.json").read_text())
+                    src = v / vs["file"]
+                except (OSError, ValueError, KeyError):
+                    vs, src = {}, None
+                photo = Path((man.get("settings") or {}).get("photo", "")).stem
+                if not NAME.match(series) or not src or vs.get("photo") != photo or not storage.ensure(src) or not src.is_file():
+                    return self.send(404, "Dieses Video gibt es für dieses Portrait nicht.")
+                dst = d / f"{d.name}-video{src.suffix}"
+                shutil.copy2(src, dst)
+                man["video"] = {"file": dst.name, "series": series, "seconds": vs.get("out_seconds"),
+                                "back": bool(vs.get("back")), "bytes": dst.stat().st_size}
+            write_pages(d, man)
+            storage.STORE.kick()
+            return self.json(man)
 
         def head_info(self, d: Path) -> dict:
             try:

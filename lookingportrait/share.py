@@ -24,7 +24,8 @@ from pathlib import Path
 from .export import write_pages
 
 TOKEN = re.compile(r"^[A-Za-z0-9_-]{12,40}$")
-PUBLIC_KEYS = ("name", "alt", "sprite", "poster", "grid", "frame_size", "eye", "ratio", "patch", "extras", "player", "body")
+PUBLIC_KEYS = ("name", "alt", "sprite", "poster", "grid", "frame_size", "eye", "ratio", "patch", "extras", "player", "body",
+               "mimik", "video", "crop")
 IMAGE_EXTRAS = ("blink", "smile", "flow", "smile-flow")
 
 
@@ -98,6 +99,8 @@ def public_files(man: dict) -> set[str]:
     ex = man.get("extras") or {}
     files = {man.get("sprite"), man.get("poster")} | {ex.get(k) for k in IMAGE_EXTRAS}
     files |= set((man.get("body") or {}).get("files") or [])  # body mode: body.json and its pictures
+    files |= {f.get(k) for f in (man.get("mimik") or {}).values() for k in ("img", "flow")}  # more faces than the smile
+    files.add((man.get("video") or {}).get("file"))  # the video it plays on a trigger
     return {f for f in files if f and "/" not in f and not f.startswith(".")}
 
 
@@ -445,6 +448,16 @@ def guide(name: str = "mein-kopf", man: dict | None = None, hosted: str | None =
 </table>
 <p>Der Kopf schaut zu einem Knopf, wenn die Maus darauf ist, und lächelt: schreib <code>data-look-here</code> in den Knopf,
 z.&nbsp;B. <code>&lt;a href="/kontakt" data-look-here&gt;Kontakt&lt;/a&gt;</code>.</p>
+</section>
+
+<section>
+<h2>Mehr Mimik und Video</h2>
+<p>Das geht nur, wenn dein Portrait damit erstellt ist. Im Editor: Schritt «Anpassen», «Mehr Mimik» und «Video im Portrait».</p>
+<table>
+<tr><td><code>data-lp-mimik="zwinkern"</code></td><td>in einem Knopf: Das Portrait zwinkert, wenn die Maus auf dem Knopf ist. Auch möglich: <code>brauen</code>, <code>skeptisch</code></td></tr>
+<tr><td><code>data-lp-video</code></td><td>in einem Knopf: Ein Klick spielt das Video im Portrait einmal ab</td></tr>
+</table>
+<p>Beispiel: <code>&lt;button data-lp-video&gt;Sag hallo&lt;/button&gt;</code></p>
 </section>
 
 <section>

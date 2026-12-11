@@ -520,6 +520,15 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
       hint: "So lange dauert es, bis das Lächeln ganz da ist. Länger = sanfter." },
     { g: "smile", k: "smile-out", label: "Lächeln endet in", min: 50, max: 3000, step: 25, def: 640, fmt: (v) => v + " ms",
       hint: "So lange dauert es, bis das Lächeln wieder weg ist." },
+    { g: "smile", k: "face", label: "Mimik statt Lächeln", type: "select", def: "smile",
+      options: [["smile", "Lächeln", "Wie immer: das Portrait lächelt."],
+                ["brauen", "Augenbrauen hoch", "Statt zu lächeln zieht es die Augenbrauen hoch. Nur wenn das Portrait mit «Mehr Mimik» erstellt ist (Tab «Neu erstellen»)."],
+                ["zwinkern", "Zwinkern", "Statt zu lächeln zwinkert es einmal kurz. Nur wenn das Portrait mit «Mehr Mimik» erstellt ist."],
+                ["skeptisch", "Skeptisch", "Statt zu lächeln schaut es skeptisch. Nur wenn das Portrait mit «Mehr Mimik» erstellt ist."]] },
+    { g: "smile", k: "video-on", label: "Video im Portrait abspielen", type: "select", def: "never",
+      options: [["never", "nie", "Das Video spielt nur bei einem Knopf mit data-lp-video. Ein Video hängst du im einfachen Editor ans Portrait (Seite «Video»)."],
+                ["hover", "Maus auf einem Knopf", "Geht die Maus auf ein Element mit data-look-here, dreht der Kopf nach vorne und das Video spielt einmal."],
+                ["click", "Klick auf das Portrait", "Ein Klick auf das Portrait spielt das Video einmal."]] },
     { g: "frames", k: "morph", label: "Wie wechseln die Bilder?", type: "select", def: "fade",
       options: [["flow", "fliessend (empfohlen)", "Der Browser macht jedes Zwischenbild live aus den Bewegungs-Daten. Ganz weich, scharf, ohne Stufen. Braucht WebGL, sonst automatisch «überblenden»."],
                 ["fade", "überblenden", "Zeigt immer das nächste der fertigen Bilder. Beim Wechsel wird kurz überblendet. Man sieht kleine Stufen."],
@@ -555,6 +564,9 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
                 ["photo", "Foto-Iris", "Alte Art: die KI malt den Blick in jedes Bild, mit der Iris aus dem Foto. Die Augen können flackern, ganz links und rechts wird die Iris gross.", "Alte Arten"],
                 ["model", "KI-Auge", "Alte Art: die KI malt das ganze Auge selbst. Weicher. Bei manchen Fotos sieht man ein zweites unteres Lid.", "Alte Arten"],
                 ["old", "ganz alt", "Alte Art, wie ganz am Anfang: Foto-Details auch im Auge. Scharf, aber bei starkem Seitenblick eine zweite, blasse Pupille.", "Alte Arten"]] },
+    { k: "expressions", label: "Mehr Mimik", type: "select", def: "",
+      options: [["", "keine", "Nur das Lächeln."],
+                ["alle", "alle drei", "Zusätzlich: Augenbrauen hoch, Zwinkern, Skeptisch. Das Erstellen dauert etwa doppelt so lange. Der Browser lädt eine Mimik nur, wenn die Seite sie braucht. Auslösen: oben «Mimik statt Lächeln», oder data-lp-mimik=\"zwinkern\" in einem Knopf."]] },
     { k: "grid", label: "Bilder pro Reihe", min: 5, max: 9, step: 2, def: 7, fmt: (v) => `${v} × ${v} = ${v * v}`,
       hint: "Mehr Bilder = genauer, aber die Dateien werden grösser und das Erstellen dauert länger (9 × 9 ca. 1,7× so lange). Mit «fliessend» reicht 7 meistens." },
   ];
@@ -782,6 +794,8 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
     if (ex.flow) { at.flow = h.url(ex.flow); at["flow-max"] = ex["flow-max"]; }
     if (ex["smile-flow"]) { at["smile-flow"] = h.url(ex["smile-flow"]); at["smile-flow-max"] = ex["smile-flow-max"]; }
     if (ex.lids) at.lids = ex.lids;
+    if (m.mimik && h.server) at.mimik = JSON.stringify(Object.fromEntries(Object.entries(m.mimik).map(([k, f]) => [k, { ...f, img: h.url(f.img), flow: h.url(f.flow) }])));
+    if (m.video?.file && h.server) { at.video = h.url(m.video.file); if (m.crop && !m.poster) at["video-box"] = m.crop.join(" "); }
     // body mode: the model's pictures are found next to body.json, so it needs a real address (the editor's server)
     if (m.body && h.server) { at["body-src"] = h.url(m.body.meta); at["body-patch"] = m.body.patch.join(" "); at["body-gaze"] = m.body.gaze ? 1 : 0; }
     $("#bodyHint").textContent = !m.body ? "Dieses Portrait ist von früher und hat noch kein Körper-Modell. Erstelle es einmal neu: Tab «Neu erstellen». Bis dann ändern diese Regler nichts."

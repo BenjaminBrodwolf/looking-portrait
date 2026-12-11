@@ -167,6 +167,12 @@ def render(a):
         exp *= keep
     elif a.exp_mode == "none":
         exp *= 0
+    if a.back > 0:  # end like it began: the last part glides back to the photo's own pose and face
+        k = min(n - 1, max(2, round(a.back * fps)))
+        w = np.linspace(1, 0, k, dtype=np.float32)
+        w = w * w * (3 - 2 * w)  # soft start and soft stop
+        ang[-k:] *= w[:, None]
+        exp[-k:] *= w.reshape(-1, *([1] * (exp.ndim - 1)))
     print(f"Kopf im Video: seitlich bis {np.abs(ang[:, 1]).max():.0f}°, nicken bis {np.abs(ang[:, 0]).max():.0f}°", flush=True)
 
     dst = out / (a.dst or "vframes")
@@ -205,6 +211,9 @@ def main():
     ap.add_argument("--exp-mode", choices=("full", "eyes", "none"), default="full",
                     help="full = mimic of the whole face; eyes = only eyes and lids; none = head pose only")
     ap.add_argument("--exp-gain", type=float, default=1.0)
+    ap.add_argument("--back", type=float, default=0,
+                    help="seconds at the end in which head and face go back to the photo (0 = off). The video then ends "
+                         "like it begins: it can loop, and the portrait on a web page can take over without a jump")
     ap.add_argument("--max-yaw", type=float, default=22.0, help="largest head turn (and tilt) in degrees")
     ap.add_argument("--max-pitch", type=float, default=15.0, help="largest nod in degrees")
     ap.add_argument("--smooth", type=float, default=1.0, help="smoothing over time in frames at 25/s, 0 = off")

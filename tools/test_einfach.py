@@ -42,6 +42,12 @@ if "--from" in a:
     m.setdefault("settings", {}).update(m.pop("next_render", None) or {})
     m["settings"]["mask"] = bool(m.get("mask"))
     m["rerendered"] = m.get("rerendered", 0) + 1
+    if m["settings"].get("expressions"):  # more faces: here copies of the smile
+        ex = m["extras"]
+        m["mimik"] = {}
+        for k in ("brauen", "zwinkern", "skeptisch"):
+            shutil.copy(d / ex["smile"], d / f"{d.name}-x-{k}.webp"); shutil.copy(d / ex["smile-flow"], d / f"{d.name}-x-{k}-flow.webp")
+            m["mimik"][k] = {"img": f"{d.name}-x-{k}.webp", "flow": f"{d.name}-x-{k}-flow.webp", "flow-max": ex["smile-flow-max"], "in": 300, "out": 500}
 else:
     photo, name, out = Path(a[0]), a[a.index("--name") + 1], Path(a[a.index("--out") + 1])
     if b"FAIL" in photo.read_bytes()[-16:]:
@@ -68,15 +74,20 @@ time.sleep(1.5)
 (d / "portrait.mp4").write_bytes(Path(g("--video")).read_bytes()[:200000])
 (d / "poster.jpg").write_bytes(b"\xff\xd8\xff\xd9")
 (d / "settings.json").write_text(json.dumps({"mode": "video", "photo": Path(g("--photo")).stem, "video": Path(g("--video")).stem,
-                                             "file": "portrait.mp4", "out_seconds": float(g("--seconds")), "out_fps": 25}))
+                                             "file": "portrait.mp4", "out_seconds": float(g("--seconds")), "out_fps": 25,
+                                             "back": float(g("--back")) if "--back" in a else 0}))
 '''
 
 
 def jpeg(path: Path, tail=b""):
     import cv2
     import numpy as np
-    img = np.full((300, 400, 3), (190, 160, 200), np.uint8)
-    cv2.circle(img, (260, 150), 70, (190, 200, 240), -1)
+    img = cv2.imread(str(TEMPLATE / "hero-poster.webp"))  # a real face: where the face model is installed, the photo check runs
+    if img is None:
+        img = np.full((300, 400, 3), (190, 160, 200), np.uint8)
+        cv2.circle(img, (260, 150), 70, (190, 200, 240), -1)
+    else:
+        img = cv2.resize(img, (900, 600), interpolation=cv2.INTER_AREA)
     path.write_bytes(cv2.imencode(".jpg", img)[1].tobytes() + tail)
     return path
 
@@ -191,6 +202,30 @@ def main():
     check(v and v["settings"]["photo"] == "anna-muller" and anna.req("GET", v["url"].split("?")[0])[0] == 200, "Video ist da und lässt sich laden")
     n_ready = sum(1 for m in mails if m["Subject"] == "Dein Portrait ist fertig")
     check(n_ready == 2, "für ein Video kommt keine «Portrait fertig»-Mail")
+
+    # ---- the portrait plays its video on the web page; more faces than the smile
+    code, m = anna.json("POST", "/api/heads/anna-muller/video", {"series": "anna-muller-zwinkern"})
+    check(code == 200 and m["video"]["file"] == "anna-muller-video.mp4" and m["video"]["series"] == "anna-muller-zwinkern",
+          "Video ans Portrait gehängt")
+    check(anna.req("GET", "/dist/anna-muller/anna-muller-video.mp4")[0] == 200, "das Video liegt beim Portrait")
+    check(anna.json("POST", "/api/heads/anna-muller-2/video", {"series": "anna-muller-zwinkern"})[0] == 404,
+          "Video von einem anderen Foto: geht nicht")
+    code, r = anna.json("POST", "/api/driver/run", {"mode": "video", "series": "anna-muller-staunen", "photo": "anna-muller",
+                                                    "video": "staunen-lachen", "sample": True, "seconds": 5, "device": "auto", "back": 0.6})
+    wait_jobs(anna)
+    v = next(s for s in anna.json("GET", "/api/driver")[1]["series"] if s["name"] == "anna-muller-staunen")["video"]
+    check(v["settings"].get("back") == 0.6, "Video mit sanftem Ende (zurück zum Foto) bestellt")
+    code, m = anna.json("POST", "/api/heads/anna-muller/manifest", {"player": {**(m.get("player") or {}), "face": "zwinkern", "video-on": "hover"},
+                                                                     "next_render": {"expressions": "alle"}})
+    check(code == 200 and m["player"]["face"] == "zwinkern" and m["player"]["video-on"] == "hover" and m["next_render"] == {"expressions": "alle"},
+          "Mimik und Video-Auslöser gespeichert")
+    check(anna.json("POST", "/api/heads/anna-muller/render", {"preview": False, "device": "auto"})[0] == 200, "Mimik dazu erstellen: startet")
+    wait_jobs(anna)
+    m = json.loads(anna.req("GET", "/dist/anna-muller/manifest.json")[1])
+    check(list(m.get("mimik") or {}) == ["brauen", "zwinkern", "skeptisch"] and m.get("video", {}).get("file") == "anna-muller-video.mp4",
+          "nach dem Erstellen: 3 Mimiken da, das Video ist noch dran")
+    code, m = anna.json("POST", "/api/heads/anna-muller/video", {"series": ""})
+    check(code == 200 and "video" not in m and anna.req("GET", "/dist/anna-muller/anna-muller-video.mp4")[0] == 404, "Video wieder weg")
 
     # ---- a failed render
     code, r = anna.json("POST", "/api/heads?name=kaputt&auto=1&device=auto", jpeg(tmp / "k.jpg", b"FAIL").read_bytes())

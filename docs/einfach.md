@@ -35,7 +35,8 @@ Seite: `web/einfach.html`. Der grosse Editor (`web/editor.html`) bleibt, wie er 
 
 ## Extra: Video
 
-Im Schritt 4: «Video machen». Das Portrait spielt ein Referenzvideo nach, das Ergebnis ist eine Video-Datei zum Herunterladen.
+Im Schritt 4 oben und im Schritt 3 (Karte «Video im Portrait»): «Video machen». Das Portrait spielt ein Referenzvideo nach, das Ergebnis ist eine Video-Datei zum Herunterladen.
+Das Portrait kann das Video auch auf der Webseite abspielen («Im Portrait abspielen»), und es gibt mehr Mimik als das Lächeln: siehe [mimik.md](mimik.md).
 Gleiche Technik wie die Seite «Referenzvideo» (`/api/driver/run`, mode `video`, ganzes Gesicht, höchstens 10 Sekunden).
 Vorlagen: `driver7x7/samples/` (3 Clips von Mixkit, Quellen in `QUELLEN.md` dort). Eigene Videos gehen auch.
 

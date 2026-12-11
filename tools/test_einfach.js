@@ -175,6 +175,46 @@ const host = new URL(base).hostname;
   check("eigenes Video hochgeladen: es ist gewählt", (await page.$eval('#clips .clip[aria-pressed="true"] span', (s) => s.textContent)) === "mein-clip");
   await shot("5b-video-fertig");
 
+  // ---- the portrait plays this video on the web page
+  await page.click("#vids [data-pin]");
+  await page.waitForSelector("#vids .pinned", { timeout: 8000 });
+  let mm = await man("mein-foto");
+  check("«Im Portrait abspielen»: Video hängt am Portrait, Auslöser = Maus auf dem Knopf", mm.video?.file === "mein-foto-video.mp4" && mm.player["video-on"] === "hover", JSON.stringify(mm.video));
+  await shot("5c-video-im-portrait");
+  await page.click('#vids a[href^="#p="]');
+  await on("edit");
+  await page.waitForSelector("#stage looking-portrait[data-ready]");
+  check("Anpassen zeigt «Video im Portrait» mit der Wahl", await page.isVisible("#vidHave") && !(await page.isVisible("#vidNone")) && (await pressed("video")) === "hover" && await page.isVisible("#vidHover"));
+  check("Portrait im Editor hat das Video", (await page.$eval("#stage looking-portrait", (e) => e.getAttribute("video") || "")).includes("mein-foto-video.mp4"));
+  await page.click('#v-edit .seg[data-q="video"] [data-v="click"]');
+  await saved();
+  check("«Klick auf das Portrait» gespeichert", (await man("mein-foto")).player["video-on"] === "click" && (await page.$eval("#stage looking-portrait", (e) => e.getAttribute("video-on"))) === "click");
+  await page.click("#vidPlay");
+  check("«Jetzt abspielen» startet das Video im Bild", await page.$eval("#stage looking-portrait", (e) => !!e.vid));
+
+  // ---- more faces than the smile
+  check("«Mehr Mimik»: noch keine da, Knopf zum Erstellen", await page.isVisible("#mimikMake") && !(await page.isVisible("#mimikOn")));
+  await shot("3d-mimik-und-video", true);
+  await page.click("#mimikMake");
+  await on("wait");
+  await on("edit");
+  await page.waitForSelector("#stage looking-portrait[data-ready]");
+  mm = await man("mein-foto");
+  check("Mimik dazu erstellt: 3 Mimiken, Einstellungen und Video sind geblieben", Object.keys(mm.mimik || {}).length === 3 && mm.player["video-on"] === "click" && !!mm.video, JSON.stringify(Object.keys(mm.mimik || {})));
+  check("Wahl der Mimik: 4 Knöpfe, «Lächeln» ist gewählt", (await page.$$('#v-edit .seg[data-q="face"] button:not(.hidden)')).length === 4 && (await pressed("face")) === "smile");
+  await page.click('#v-edit .seg[data-q="face"] [data-v="zwinkern"]');
+  await saved();
+  check("«Zwinkern» gewählt: gespeichert, das Bild zeigt es gleich", (await man("mein-foto")).player.face === "zwinkern" && await page.$eval("#stage looking-portrait", (e) => e.getAttribute("face") === "zwinkern" && (!!e.gesture || e.face === "zwinkern")), JSON.stringify(await page.$eval("#stage looking-portrait", (e) => [e.getAttribute("face"), e.gesture, e.face, Object.keys(e.faces()), e.smileA])));
+  await shot("3e-mimik-gewaehlt", true);
+  await page.click('#v-edit .seg[data-q="face"] [data-v="smile"]');
+  await saved();
+  check("zurück auf «Lächeln»", (await man("mein-foto")).player.face === undefined && !(await page.$eval("#stage looking-portrait", (e) => e.hasAttribute("face"))));
+  await page.click("#toDone");
+  await on("done");
+  check("Einbauen erklärt die Mimik pro Knopf und das Video per Klick", await page.isVisible("#knopfMimik") && await page.isVisible("#knopfVideo") && (await page.textContent("#knopfMimik")).includes("data-lp-mimik"));
+  check("«Dein Portrait als Video» steht oben, vor dem Link", await page.evaluate(() => document.querySelector("#toVideo").getBoundingClientRect().top < document.querySelector("#shareOn").getBoundingClientRect().top));
+  await shot("4b-einbauen-mimik-video", true);
+
   // ---- a photo that fails
   await page.goto(base + "/web/einfach.html#neu"); await on("photo");
   await page.setInputFiles("#file", photoFail);

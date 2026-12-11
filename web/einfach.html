@@ -75,6 +75,7 @@ h3{font-size:1rem;margin:0 0 2px}
 .grp{grid-column:1/-1;margin:6px 0 -4px}.grp:first-child{margin-top:0}
 .grp h2{margin:0;font-size:1.05rem}.grp p{margin:.15rem 0 0;color:var(--muted);font-size:.9rem}
 .tile .tag{position:absolute;left:10px;top:10px;border-radius:99px;padding:.2rem .65rem;font-size:.8rem;font-weight:700;box-shadow:0 2px 8px rgba(0,0,0,.35)}
+.pinned{border-radius:99px;padding:.2rem .65rem;font-size:.8rem;font-weight:700;background:#1f8f55;color:#fff}
 .tile .tag.paid{background:#1f8f55;color:#fff}.tile .tag.test{background:#f2c14e;color:#2a2000}
 .tile .buy{align-self:stretch;text-align:center}
 .tile .new{flex:1;display:grid;place-items:center;text-align:center;padding:24px;min-height:220px;border:0;background:var(--soft);cursor:pointer;font-weight:650;color:var(--accent);font-size:1.05rem;width:100%}
@@ -132,6 +133,7 @@ h3{font-size:1rem;margin:0 0 2px}
 .seg button{border:0;background:var(--panel);padding:.65rem .4rem;cursor:pointer;font-weight:600;font-size:.95rem}
 .seg button+button{border-left:1px solid var(--line)}
 .seg button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink)}
+.seg.two{grid-auto-flow:row;grid-template-columns:1fr 1fr}.seg.two button:nth-child(odd){border-left:0}.seg.two button:nth-child(n+3){border-top:1px solid var(--line)}
 .saved{color:var(--ok);font-size:.9rem;font-weight:600}
 .saved.busy{color:var(--muted)}.saved.bad{color:var(--err-ink)}
 .foot{display:flex;justify-content:space-between;align-items:center;margin-top:8px;gap:10px}
@@ -299,6 +301,22 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
             <div class="ends"><span>Nur leicht</span><span>Stark</span></div></div></div>
         <div class="q"><h3>Wie oft soll es blinzeln?</h3><p>Mit Blinzeln wirkt das Gesicht echter.</p>
           <div class="seg" data-q="blink" role="group" aria-label="Blinzeln"><button data-v="off">Nie</button><button data-v="rare">Selten</button><button data-v="normal">Normal</button><button data-v="often">Oft</button></div></div>
+        <div class="q" id="qMimik"><h3>Mehr Mimik</h3>
+          <div id="mimikOff"><p>Dein Portrait kann mehr als lächeln: die Augenbrauen hochziehen, zwinkern oder skeptisch schauen.</p>
+            <p style="margin:.5rem 0 .3rem"><button class="btn small" id="mimikMake" type="button">Mimik dazu erstellen</button></p>
+            <p style="color:var(--muted)">Dafür erstellen wir das Portrait neu. Das dauert ein paar Minuten. Deine Einstellungen bleiben.</p></div>
+          <div id="mimikOn" class="hidden"><p>Welche Mimik zeigt das Portrait, wenn es sonst lächeln würde? Ein Klick zeigt sie dir gleich im Bild.</p>
+            <div class="seg two" data-q="face" role="group" aria-label="Mimik"><button data-v="smile">Lächeln</button><button data-v="brauen">Brauen hoch</button><button data-v="zwinkern">Zwinkern</button><button data-v="skeptisch">Skeptisch</button></div>
+            <p class="hidden" id="faceNever" style="margin-top:6px">Oben steht bei «Wann soll es lächeln?» die Antwort «Nie». Dann zeigt das Portrait auch diese Mimik nie.</p>
+            <p style="margin-top:6px;color:var(--muted)">Beispiel: Du wählst «Zwinkern». Geht die Maus auf deinen Knopf «Jetzt kaufen», zwinkert das Portrait. Jeder Knopf kann auch eine eigene Mimik haben. Das steht im Schritt «Einbauen».</p></div></div>
+        <div class="q" id="qVid"><h3>Video im Portrait</h3>
+          <div id="vidNone"><p>Dein Portrait kann auf deiner Webseite ein kurzes Video abspielen: es staunt, lacht oder spricht. Danach schaut es wieder der Maus nach.</p>
+            <p style="margin:.5rem 0 0"><button class="btn small" id="vidMake" type="button">🎬 Video machen ›</button></p></div>
+          <div id="vidHave" class="hidden"><p>Dieses Portrait hat ein Video. Wann spielt es das Video ab?</p>
+            <div class="seg" data-q="video" role="group" aria-label="Video abspielen"><button data-v="never">Nie</button><button data-v="hover">Maus auf deinem Knopf</button><button data-v="click">Klick auf das Portrait</button></div>
+            <div class="how2 hidden" id="vidHover">Geht die Maus auf deinen Knopf, dreht das Portrait den Kopf nach vorne und spielt das Video einmal ab. Probier es: Geh mit der Maus auf den Beispiel-Knopf <b>«Jetzt kaufen»</b> im Bild.</div>
+            <div class="how2 hidden" id="vidClick">Ein Klick auf das Portrait spielt das Video einmal ab. Probier es: Klick auf das Bild.</div>
+            <p style="margin:.5rem 0 0"><button class="btn small" id="vidPlay" type="button">▶ Jetzt abspielen</button> <button class="btn small" id="vidOther" type="button">Anderes Video ›</button></p></div></div>
         <details class="fine" id="fine"><summary>Feiner einstellen</summary>
           <p>Nur wenn du willst. Du siehst jede Änderung sofort im Bild.</p>
           <div class="sl"><label for="fRange">Wie weit dreht sich der Kopf?</label><input type="range" id="fRange" data-k="range" min="0.3" max="1" step="0.05"><div class="ends"><span>Wenig</span><span>Weit</span></div></div>
@@ -354,6 +372,11 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
       <div class="row" id="payRow"><button class="btn primary big" id="payGo">Freischalten für CHF <span id="payPrice"></span></button><span class="hint">Einmal zahlen. Kein Abo. Es gelten die <a href="https://lookingportrait.com/agb.html" target="_blank" rel="noopener">AGB</a>.</span></div>
     </div>
     <div class="msg hidden" id="payMsg" style="max-width:620px;margin-bottom:18px"></div>
+    <div class="card extra" style="margin:0 0 18px">
+      <div><h2>🎬 Dein Portrait als Video</h2>
+        <p class="hint" style="margin:0">Dein Portrait spielt ein kurzes Video nach: es staunt, lacht oder zwinkert. Du kannst das Video herunterladen, zum Beispiel für Instagram oder WhatsApp. Oder das Portrait spielt es auf deiner Webseite ab.</p></div>
+      <button class="btn" id="toVideo">Video machen ›</button>
+    </div>
     <div class="card" id="shareOff" style="max-width:620px">
       <h2>Zuerst: Link erstellen</h2>
       <p class="hint">Der Link führt zu einer Seite mit deinem Portrait. Wer den Link hat, sieht sie ohne Passwort. Du kannst den Link später wieder ausschalten.</p>
@@ -377,7 +400,11 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
           <p style="margin:.3rem 0" id="knopfText"></p>
           <p style="margin:.3rem 0">Schreib dazu <code>data-look-here</code> in deinen Knopf oder Link. Zum Beispiel:</p>
           <pre id="knopfCode" style="margin:.3rem 0">&lt;a href="/kaufen" data-look-here&gt;Jetzt kaufen&lt;/a&gt;</pre>
-          <p style="margin:.3rem 0;color:var(--muted)">Du kannst das Wort in mehrere Knöpfe schreiben. Ohne das Wort schaut das Portrait nur der Maus nach.</p></div>
+          <p style="margin:.3rem 0;color:var(--muted)">Du kannst das Wort in mehrere Knöpfe schreiben. Ohne das Wort schaut das Portrait nur der Maus nach.</p>
+          <div class="hidden" id="knopfMimik"><p style="margin:.7rem 0 .3rem"><b>Eigene Mimik für einen Knopf.</b> Schreib <code>data-lp-mimik</code> und den Namen der Mimik dazu: <code>brauen</code>, <code>zwinkern</code> oder <code>skeptisch</code>. Zum Beispiel:</p>
+            <pre style="margin:.3rem 0">&lt;a href="/kontakt" data-look-here data-lp-mimik="zwinkern"&gt;Schreib mir&lt;/a&gt;</pre></div>
+          <div class="hidden" id="knopfVideo"><p style="margin:.7rem 0 .3rem"><b>Video bei einem Klick.</b> Schreib <code>data-lp-video</code> in einen Knopf. Ein Klick darauf spielt das Video im Portrait ab. Zum Beispiel:</p>
+            <pre style="margin:.3rem 0">&lt;button data-lp-video&gt;Sag hallo&lt;/button&gt;</pre></div></div>
         <p class="hint" style="margin:16px 0 0">So geht es bei:</p>
         <details class="how"><summary>WordPress</summary><p>Seite bearbeiten. Block hinzufügen: «Individuelles HTML». Code einfügen. Aktualisieren.</p></details>
         <details class="how"><summary>Squarespace</summary><p>Seite bearbeiten. Block «Code» hinzufügen. Code einfügen. Das geht nicht im kleinsten Abo.</p></details>
@@ -388,11 +415,6 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
       </div>
     </div>
     <div class="msg err hidden" id="shareErr"></div>
-    <div class="card extra">
-      <div><h2>🎬 Extra: als Video</h2>
-        <p class="hint" style="margin:0">Dein Portrait spielt ein kurzes Video nach: es staunt, lacht oder zwinkert. Du bekommst eine Video-Datei zum Herunterladen, zum Beispiel für Instagram oder WhatsApp.</p></div>
-      <button class="btn" id="toVideo">Video machen ›</button>
-    </div>
     <p style="margin-top:20px"><button class="btn" id="backEdit">‹ Zurück zum Anpassen</button></p>
   </section>
 
@@ -524,7 +546,7 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
         await refresh();
         if (jobFor(v)) return go("warten=" + v);
         if (!heads.some((h) => h.name === v)) return go("");
-        if (!cur || cur.name !== v) await openHead(v);
+        if (!cur || cur.name !== v || (cur.stale && k !== "video")) await openHead(v);
         return k === "p" ? view("edit") : k === "bereich" ? showRegion() : k === "video" ? showVideo() : showDone();
       }
       await showHome();
@@ -832,11 +854,17 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
     if (ex["smile-flow"]) { at["smile-flow"] = u(ex["smile-flow"]); at["smile-flow-max"] = ex["smile-flow-max"]; }
     if (ex.lids) at.lids = ex.lids;
     if (m.body) { at["body-src"] = u(m.body.meta); at["body-patch"] = m.body.patch.join(" "); at["body-gaze"] = m.body.gaze ? 1 : 0; }
+    if (m.mimik) at.mimik = JSON.stringify(Object.fromEntries(Object.entries(m.mimik).map(([k, f]) => [k, { ...f, img: u(f.img), flow: u(f.flow) }])));
+    if (m.video?.file) { at.video = u(m.video.file); if (m.crop && !m.poster) at["video-box"] = m.crop.join(" "); }
     for (const [k, val] of Object.entries(at)) el.setAttribute(k, val);
     $("#stage").classList.toggle("round", !m.poster);
     $("#stage").append(el);
     $("#stage").insertAdjacentHTML("beforeend", `<button class="cta" id="cta" type="button" data-look-here><small>Beispiel-Knopf</small>Jetzt kaufen</button>`);
     show($("#qSmile"), !!ex.smile);
+    const faces = Object.keys(m.mimik || {});
+    show($("#qMimik"), m.grid % 2 === 1); show($("#mimikOff"), !faces.length); show($("#mimikOn"), !!faces.length);
+    document.querySelectorAll('#v-edit .seg[data-q="face"] button').forEach((b) => show(b, b.dataset.v === "smile" ? !!ex.smile : faces.includes(b.dataset.v)));
+    show($("#vidNone"), !m.video); show($("#vidHave"), !!m.video);
     $("#editName").textContent = name;
     show($("#fGazeRow"), !!m.body?.gaze); show($("#fBodyRow"), !!m.body);
 
@@ -861,6 +889,8 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
     smile: ["never", "hover", "near"].includes(player["smile-on"]) ? player["smile-on"] : player["smile-on"] === undefined ? "hover" : "",
     blink: blinkKind(),
     idle: player["look-at"] ? "button" : "front",
+    face: player.face && cur?.manifest.mimik?.[player.face] ? player.face : "smile",
+    video: ["hover", "click"].includes(player["video-on"]) ? player["video-on"] : "never",
   });
   const SLIDER_DEFAULT = { "smile-max": 1, range: 0.85, ease: 0.05, gaze: 2, body: 0, breathe: 0 };
   function showAnswers() {
@@ -868,6 +898,7 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
     document.querySelectorAll("#v-edit .seg").forEach((g) => g.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === a[g.dataset.q]))));
     show($("#ownMove"), !a.move);
     show($("#smileHover"), a.smile === "hover"); show($("#smileNear"), a.smile === "near"); show($("#smileMaxRow"), a.smile !== "never");
+    show($("#faceNever"), a.smile === "never"); show($("#vidHover"), a.video === "hover"); show($("#vidClick"), a.video === "click");
     document.querySelectorAll("#v-edit input[type=range]").forEach((r) => { r.value = player[r.dataset.k] ?? SLIDER_DEFAULT[r.dataset.k]; });
   }
   function flashCta() {
@@ -882,11 +913,24 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
     if (q === "smile") player["smile-on"] = v;
     if (q === "blink") player["blink-every"] = v === "off" ? "0" : BLINK[v];
     if (q === "idle") { if (v === "button") player["look-at"] = LOOK_BUTTON; else { delete player["look-at"]; el.removeAttribute("look-at"); } }
+    if (q === "face") { if (v === "smile") { delete player.face; el.removeAttribute("face"); } else player.face = v; }
+    if (q === "video") { if (v === "never") { delete player["video-on"]; el.removeAttribute("video-on"); } else player["video-on"] = v; }
     applyPlayer(); showAnswers(); save();
+    if (q === "face") el.mimik?.(v);   // show it once, so the choice is seen at once
+    if (q === "video" && v === "hover") flashCta();
     if (q === "blink" && v !== "off") el.blinkNow?.();
     if ((q === "smile" && v === "hover") || (q === "idle" && v === "button")) flashCta();
   }));
   $("#showCta").onclick = flashCta;
+  $("#mimikMake").onclick = async () => {
+    if (!cur) return;
+    $("#mimikMake").disabled = true;
+    try { await rerender({ expressions: "alle" }); }
+    catch (e) { if (e.message !== "login") await ask({ title: "Das hat nicht geklappt", text: e.message, ok: "OK" }); }
+    $("#mimikMake").disabled = false;
+  };
+  $("#vidMake").onclick = $("#vidOther").onclick = async () => { await flush(); go("video=" + cur.name); };
+  $("#vidPlay").onclick = () => el?.playVideo?.("click");
   // sliders: the picture changes while you drag; saved a moment later
   let smileWas = null;
   const smileShowEnd = () => { if (smileWas === null || !el) return; el.setAttribute("smile-on", player["smile-on"] ?? "hover"); smileWas = null; };
@@ -1131,6 +1175,7 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
     const sm = cur.manifest.player?.["smile-on"] ?? "hover", hasSmile = !!cur.manifest.extras?.smile;
     $("#knopfText").textContent = hasSmile && sm === "hover" ? "Du hast gewählt: Das Portrait lächelt bei einem Knopf. Jetzt sagst du ihm, welcher Knopf das auf deiner Seite ist."
       : "Wenn du willst, schaut das Portrait zu einem Knopf auf deiner Seite, sobald die Maus darauf ist.";
+    show($("#knopfMimik"), !!Object.keys(cur.manifest.mimik || {}).length); show($("#knopfVideo"), !!cur.manifest.video);
     clearTimeout(payTimer);
     if (payBack) {
       history.replaceState(null, "", location.pathname + location.hash);
@@ -1188,6 +1233,9 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
     $("#vids").innerHTML = series.length ? series.map((x) => `<div class="vid"><video src="${esc(x.video.url)}" poster="${esc(x.video.poster)}" controls loop playsinline preload="none"></video>
       <div class="row" style="margin-top:8px"><a class="btn primary small" href="${esc(x.video.url)}" download="${esc(x.name)}.${esc((x.video.file || "v.mp4").split(".").pop())}">Herunterladen</a>
       <span class="hint">${esc(x.video.seconds)} s · ${esc(x.video.size_mb)} MB</span></div>
+      <div class="row" style="margin-top:8px">${cur.manifest.video?.series === x.name
+        ? `<span class="pinned">✓ Spielt im Portrait</span><a class="btn small" href="#p=${enc(cur.name)}">Einstellen, wann ›</a><button class="btn small" type="button" data-unpin>Nicht mehr im Portrait</button>`
+        : `<button class="btn small" type="button" data-pin="${esc(x.name)}" title="Das Portrait spielt dieses Video auf deiner Webseite ab, zum Beispiel wenn die Maus auf deinen Knopf geht.">Im Portrait abspielen</button>`}</div>
       ${x.video.settings?.watermark ? `<p class="hint">Test-Fassung mit kleinem Schild. Ohne Schild: <a href="#fertig=${enc(cur.name)}">Portrait freischalten</a>. Das Video musst du dann nicht neu machen.</p>` : ""}</div>`).join("") : `<p class="hint">Noch kein Video.</p>`;
     showPick();
   }
@@ -1197,6 +1245,19 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
     $("#vidHint").textContent = busy ? "" : !vidPick ? "Wähle zuerst eine Vorlage."
       : `Dauert etwa ${gpuOk ? "5 bis 8" : "15 bis 30"} Minuten.` + (vidPick.seconds > 10 ? " Wir nehmen die ersten 10 Sekunden." : "");
   }
+  // the portrait plays one of its videos on the web page (server: POST /api/heads/<name>/video)
+  $("#vids").addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-pin],[data-unpin]"); if (!b || !cur) return;
+    b.disabled = true; show($("#vidErr"), false);
+    try {
+      const pin = b.dataset.pin || "";
+      let m = await post(`/api/heads/${enc(cur.name)}/video`, { series: pin });
+      // the first video: play it when the mouse is on the button (changed in step 3 «Anpassen»)
+      if (pin && m.player && !m.player["video-on"]) m = await post(`/api/heads/${enc(cur.name)}/manifest`, { player: { ...m.player, "video-on": "hover" } });
+      cur.manifest = m; cur.stale = true;   // step 3 loads the portrait again, with or without the video
+      await loadVideos();
+    } catch (err) { if (err.message !== "login") { $("#vidErr").textContent = err.message; show($("#vidErr"), true); b.disabled = false; } }
+  });
   $("#clips").addEventListener("click", (e) => {
     const b = e.target.closest(".clip"); if (!b) return;
     const c = vidList.clips[+b.dataset.i];
@@ -1230,7 +1291,7 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
     show($("#vidErr"), false); $("#vidGo").disabled = true;
     try {
       await post("/api/driver/run", { mode: "video", series: seriesName(vidPick.name), photo: photoName(), video: vidPick.name, sample: vidPick.sample,
-        exp_mode: "full", seconds: Math.min(10, Math.max(1, vidPick.seconds || 10)), device: "auto" });
+        exp_mode: "full", seconds: Math.min(10, Math.max(1, vidPick.seconds || 10)), device: "auto", back: 0.6 });
       pollVideo();
     } catch (e) { if (e.message !== "login") { $("#vidErr").textContent = e.message; show($("#vidErr"), true); showPick(); } }
   };
