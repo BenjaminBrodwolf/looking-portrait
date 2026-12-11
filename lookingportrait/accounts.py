@@ -13,7 +13,7 @@
 
 Files under --data:
   .accounts.json   {"users": {id: {...}}, "tokens": {sha256(token): {"uid", "exp", "kind"}}}
-  .usage.jsonl     one line per finished job: {"t", "uid", "label", "device", "seconds", "usd"}
+  .usage.jsonl     one line per finished job: {"t", "uid", "label", "device", "seconds", "usd", "page", "head", "state"}
 """
 import hashlib
 import hmac
@@ -440,9 +440,10 @@ class Accounts:
         return self.user(m[2])
 
     # ---- usage
-    def record(self, uid: str, label: str, device: str, seconds: float, usd: float):
+    def record(self, uid: str, label: str, device: str, seconds: float, usd: float, **more):
+        """more = page, head, state of the job: for the admin's numbers (lookingportrait/stats.py)."""
         line = json.dumps({"t": round(now()), "uid": uid, "label": label, "device": device,
-                           "seconds": round(seconds), "usd": round(usd, 4)})
+                           "seconds": round(seconds), "usd": round(usd, 4), **{k: v for k, v in more.items() if v}})
         with self.lock, open(self.usage_path, "a") as f:
             f.write(line + "\n")
 

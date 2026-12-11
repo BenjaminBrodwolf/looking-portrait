@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Statistik · Portrait-Editor</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<script src="favicon.js" defer></script>
+<script src="i18n.js"></script>
+<!--
+  Numbers for the admin: sign-ups, logins, portraits, payments, jobs and costs per day.
+  Server: lookingportrait/stats.py, route /api/stats?days=N in edit.py. Doc: docs/statistik.md.
+  The charts are plain HTML bars (no library). Numbers and names carry data-no-i18n; every German text has a line in i18n-en.js.
+-->
+<style>
+:root{
+  --bg:#f3f2ee;--panel:#ffffff;--ink:#1c1f1d;--muted:#646b67;--line:#dedcd5;--accent:#5b3fd1;--accent-ink:#fff;--soft:#efeafc;
+  --warn-bg:#fff4d6;--warn-ink:#6b4b00;--grid:#ebe9e3;
+  --s1:#257de0;--s2:#f47230;--s3:#00b894;--s4:#f2a600;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#141615;--panel:#1d201e;--ink:#eceeeb;--muted:#9ba29e;--line:#2f3431;--accent:#9d86ff;--accent-ink:#140d33;--soft:#262040;
+  --warn-bg:#3a2f12;--warn-ink:#ffdf8a;--grid:#272b29;
+  --s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;color-scheme:dark}}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+button,select,input{font:inherit;color:inherit}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem 1rem;padding:.7rem 16px;border-bottom:1px solid var(--line);background:var(--panel)}
+header .grow{flex:1}
+nav.pages{display:flex;gap:4px;flex-wrap:wrap}
+nav.pages a{padding:.4rem .7rem;border-radius:8px;text-decoration:none;color:var(--muted)}
+nav.pages a[aria-current]{background:var(--bg);color:var(--ink);font-weight:650}
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:.45rem .8rem;cursor:pointer;text-decoration:none;color:inherit;display:inline-block}
+.btn:hover{border-color:var(--muted)}
+.btn.small{padding:.2rem .55rem;font-size:.85rem}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden;background:var(--panel)}
+.seg button{border:0;background:none;padding:.4rem .8rem;cursor:pointer;color:var(--muted)}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed=true]{background:var(--soft);color:var(--ink);font-weight:650}
+.hidden{display:none!important}
+.hint{color:var(--muted);font-size:.88rem;margin:.3rem 0}
+.warn{background:var(--warn-bg);color:var(--warn-ink);border-radius:10px;padding:.6rem .8rem;margin:16px}
+main{max-width:1280px;margin:0 auto;padding:16px 16px 60px}
+h1{font-size:1.35rem;margin:.2rem 0 .1rem}
+h2{font-size:.8rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:1.8rem 0 .6rem}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px}
+.tile,.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:.85rem 1rem}
+.tile .k{color:var(--muted);font-size:.86rem}
+.tile .v{font-size:1.9rem;font-weight:700;line-height:1.15;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+.tile .v small{font-size:.9rem;font-weight:600;color:var(--muted)}
+.tile .s{color:var(--muted);font-size:.84rem}
+.charts{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:12px}
+.card h3{margin:0;font-size:.95rem;font-weight:650}
+.card .sum{font-size:1.5rem;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.2}
+.card .sum small{font-size:.85rem;font-weight:500;color:var(--muted)}
+.legend{display:flex;flex-wrap:wrap;gap:.2rem .9rem;font-size:.82rem;color:var(--muted);margin:.2rem 0 0}
+.legend i,.dot{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:.35rem;vertical-align:-1px}
+.c1{background:var(--s1)}.c2{background:var(--s2)}.c3{background:var(--s3)}.c4{background:var(--s4)}
+.plot{position:relative;height:130px;margin:.7rem 0 0 0;padding-left:30px}
+.plot .gl{position:absolute;left:30px;right:0;border-top:1px solid var(--grid);height:0}
+.plot .gl span{position:absolute;left:-30px;top:-.6em;width:24px;text-align:right;font-size:.7rem;color:var(--muted);font-variant-numeric:tabular-nums}
+.bars{position:relative;height:100%;display:flex;align-items:flex-end;gap:2px}
+.col{flex:1;min-width:0;height:100%;display:flex;flex-direction:column-reverse;gap:2px;cursor:default;border-radius:4px}
+.col:hover,.col:focus{background:var(--grid);outline:0}
+.col b{display:block;min-height:2px;max-width:24px;width:100%;margin:0 auto}
+.col b:last-child{border-radius:4px 4px 0 0}
+.xax{display:flex;justify-content:space-between;font-size:.72rem;color:var(--muted);padding-left:30px;margin-top:.25rem}
+#tip{position:fixed;z-index:50;pointer-events:none;background:var(--ink);color:var(--panel);border-radius:8px;padding:.4rem .6rem;font-size:.82rem;max-width:260px;box-shadow:0 6px 20px -8px rgba(0,0,0,.5)}
+#tip b{display:block}
+#tip i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:.35rem}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:12px}
+.fun{display:grid;grid-template-columns:minmax(120px,auto) 1fr auto;gap:.45rem .7rem;align-items:center;margin-top:.7rem;font-size:.9rem}
+.fun .bar{height:18px;background:var(--grid);border-radius:4px;overflow:hidden}
+.fun .bar b{display:block;height:100%;background:var(--s1);border-radius:0 4px 4px 0;min-width:2px}
+.fun .n{font-variant-numeric:tabular-nums;font-weight:650;text-align:right}
+.fun .n small{color:var(--muted);font-weight:400}
+.split{display:flex;gap:2px;height:22px;margin:.8rem 0 .5rem;border-radius:5px;overflow:hidden;background:var(--grid)}
+.split b{display:block;min-width:3px}
+.rows{display:grid;grid-template-columns:auto 1fr auto;gap:.3rem .6rem;font-size:.9rem;align-items:baseline}
+.rows .n{font-variant-numeric:tabular-nums;font-weight:650;text-align:right}
+.tablewrap{overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:14px;max-height:520px}
+table{border-collapse:collapse;width:100%;font-size:.9rem}
+th,td{text-align:left;padding:.45rem .7rem;border-bottom:1px solid var(--line);white-space:nowrap}
+th{position:sticky;top:0;background:var(--panel);color:var(--muted);font-weight:600;font-size:.8rem;z-index:1}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+tr:last-child td{border-bottom:0}
+.tag{font-size:.78rem;border:1px solid var(--line);border-radius:99px;padding:.05rem .55rem;white-space:nowrap}
+.bar-top{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;margin:0 0 .6rem}
+details{margin-top:.8rem}
+summary{cursor:pointer;color:var(--muted)}
+@media (max-width:480px){.charts,.two{grid-template-columns:1fr}}
+</style>
+<script src="jobs-status.js" defer></script>
+</head>
+<body>
+<header>
+  <nav class="pages" aria-label="Seiten"><a href="editor.html">Portrait-Editor</a><a href="accounts.html">Konten</a><a href="support.html">Support</a><a href="stats.html" aria-current="page">Statistik</a></nav>
+  <span class="grow"></span>
+</header>
+<p id="noAdmin" class="warn hidden">Diese Seite ist nur für den Admin.</p>
+<main id="main">
+  <div class="bar-top">
+    <h1 style="flex:1">Statistik</h1>
+    <div class="seg" id="range" role="group" aria-label="Zeitraum">
+      <button type="button" data-d="7" aria-pressed="false">7 Tage</button><button type="button" data-d="30" aria-pressed="true">30 Tage</button><button type="button" data-d="90" aria-pressed="false">90 Tage</button><button type="button" data-d="365" aria-pressed="false">1 Jahr</button>
+    </div>
+    <button class="btn" id="reload" type="button">Neu laden</button>
+  </div>
+  <p class="hint" id="note">Lädt …</p>
+
+  <h2>Stand jetzt</h2>
+  <div class="tiles" id="tiles"></div>
+
+  <h2 id="perDay">Pro Tag</h2>
+  <div class="charts" id="charts"></div>
+  <details id="dayTable"><summary>Alle Tage als Tabelle</summary><div class="tablewrap" style="margin-top:.6rem"><table id="days"></table></div></details>
+
+  <h2>Vom Test zum Kauf</h2>
+  <div class="two">
+    <div class="card"><h3>Test-Konten: wie weit kommen sie?</h3><p class="hint">Nur Konten, die sich selbst registriert haben.</p><div class="fun" id="funnel"></div></div>
+    <div class="card"><h3>Portraits: bezahlt oder nicht?</h3><p class="hint">Alle Portraits, die es jetzt bei Kunden gibt.</p><div class="split" id="split"></div><div class="rows" id="splitRows"></div></div>
+    <div class="card"><h3>Was wurde erstellt?</h3><p class="hint">Alle Aufträge von Kunden, seit Beginn.</p><div class="rows" id="jobRows" style="margin-top:.7rem"></div></div>
+  </div>
+
+  <h2>Portraits</h2>
+  <div class="bar-top">
+    <div class="seg" id="pFilter" role="group" aria-label="Portraits filtern">
+      <button type="button" data-f="" aria-pressed="true">Alle</button><button type="button" data-f="paid" aria-pressed="false">Bezahlt</button><button type="button" data-f="unpaid" aria-pressed="false">Nicht bezahlt</button><button type="button" data-f="gift" aria-pressed="false">Geschenkt</button><button type="button" data-f="invited" aria-pressed="false">Eingeladen</button>
+    </div>
+    <span class="hint" id="pCount"></span>
+  </div>
+  <div class="tablewrap"><table id="portraits"></table></div>
+
+  <h2>Konten</h2>
+  <div class="tablewrap"><table id="customers"></table></div>
+</main>
+<div id="tip" class="hidden" role="status" data-no-i18n></div>
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const L = window.LookingPortraitLang, T = (s) => (L ? L.t(s) : s);
+const LOC = L?.lang === "en" ? "en-GB" : "de-CH";
+const num = (v, d = 0) => Number(v || 0).toLocaleString(LOC, { minimumFractionDigits: d, maximumFractionDigits: d });
+const N = (v, d) => `<span data-no-i18n>${num(v, d)}</span>`;
+const date = (t) => (t ? new Date(t * 1000).toLocaleDateString(LOC, { day: "numeric", month: "short", year: "numeric" }) : "");
+const dayLabel = (iso, long) => new Date(iso + "T12:00:00").toLocaleDateString(LOC, long ? { weekday: "short", day: "numeric", month: "short", year: "numeric" } : { day: "numeric", month: "short" });
+let data = null, days = 30, pf = "";
+
+async function api(url, opt = {}) {
+  const r = await fetch(url, { ...opt, headers: { "content-type": "application/json" } });
+  if (r.status === 401) { location.href = "/login"; throw new Error("login"); }
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+
+// ---- the tiles on top
+function tile(k, v, s = "") { return `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s}</div></div>`; }
+function drawTiles() {
+  const n = data.now, p = data.period;
+  $("#tiles").innerHTML = [
+    tile("Konten", N(n.accounts), `<span>Test-Konten:</span> ${N(n.trial)} · <span>Eingeladen:</span> ${N(n.invited)}`),
+    tile("Aktive Konten", N(n.active_7), `<span>in 7 Tagen</span> · <span>heute:</span> ${N(n.active_today)} · <span>in 30 Tagen:</span> ${N(n.active_30)}`),
+    tile("Portraits", N(n.portraits), `<span>bei Kunden</span> · <span>deine eigenen:</span> ${N(n.portraits_admin)}`),
+    tile("Bezahlte Portraits", N(n.p_paid), `<span>Nicht bezahlt:</span> ${N(n.p_unpaid)} · <span>Geschenkt:</span> ${N(n.p_gift)}`),
+    tile("Einnahmen", `<small data-no-i18n>CHF</small> ${N(n.chf_total, 2)}`, `<span>Diesen Monat:</span> <span data-no-i18n>CHF ${num(n.chf_month, 2)}</span> · <span>Käufe:</span> ${N(n.payments)}`),
+    tile("GPU-Kosten", `<small data-no-i18n>USD</small> ${N(n.gpu_usd_total, 2)}`, `<span>Diesen Monat:</span> <span data-no-i18n>USD ${num(n.gpu_usd_month, 2)}</span> · <span>du selbst:</span> <span data-no-i18n>USD ${num(n.gpu_usd_admin_total, 2)}</span>`),
+    tile("Test wird Kauf", n.conversion == null ? "–" : `${N(n.conversion, 1)}<small data-no-i18n> %</small>`, `${N(n.funnel[3])} <span>von</span> ${N(n.funnel[0])} <span>Test-Konten haben gekauft</span>`),
+    tile("Offene Käufe", N(n.orders_open), n.pay_on ? "<span>Bezahlen begonnen, nicht fertig (30 Tage)</span>" : "<span>Bezahlen ist nicht eingerichtet</span>"),
+    tile("Support", N(n.support.unread), `<span>ungelesen</span> · <span>Gespräche:</span> ${N(n.support.threads)}`),
+  ].join("");
+}
+
+// ---- one bar chart per number. parts = [[series key, label, color class]]
+const CHARTS = [
+  { title: "Registrierungen", parts: [["signups_self", "Selbst registriert", "c1"], ["signups_invite", "Eingeladen", "c2"]] },
+  { title: "Anmeldungen (Logins)", parts: [["logins", "Anmeldungen", "c1"]], counted: true },
+  { title: "Aktive Konten", parts: [["active", "Aktive Konten", "c1"]], counted: true, sum: "active", hint: "Konten, die an dem Tag im Editor waren." },
+  { title: "Neue Portraits", parts: [["portraits", "Neue Portraits", "c1"]] },
+  { title: "Bezahlte Portraits", parts: [["paid", "Bezahlte Portraits", "c1"]] },
+  { title: "Einnahmen", parts: [["chf", "Einnahmen", "c1"]], unit: "CHF", dec: 2 },
+  { title: "Aufträge", parts: [["jobs_portrait", "Portrait", "c1"], ["jobs_video", "Video", "c2"], ["jobs_other", "Anderes", "c3"]], extra: "jobs_failed" },
+  { title: "GPU-Kosten", parts: [["gpu_usd", "GPU-Kosten", "c1"]], unit: "USD", dec: 2 },
+  { title: "Support-Nachrichten von Kunden", parts: [["messages", "Nachrichten", "c1"]] },
+];
+function niceMax(v) {
+  if (v <= 4) return v <= 1 ? (v <= 0.5 && v > 0 ? 0.5 : 1) : v <= 2 ? 2 : 4;
+  const p = 10 ** Math.floor(Math.log10(v));
+  return [1, 2, 4, 5, 10].map((m) => m * p).find((m) => m >= v);
+}
+function drawCharts() {
+  const s = data.series, d = data.days;
+  $("#charts").innerHTML = CHARTS.map((c, ci) => {
+    const tot = d.map((_, i) => c.parts.reduce((a, [k]) => a + s[k][i], 0));
+    const max = Math.max(niceMax(Math.max(...tot, 0)) || 1, c.dec ? 0 : 2);  // counts: no half steps on the axis
+    const sum = c.sum ? data.period[c.sum] : tot.reduce((a, b) => a + b, 0);
+    const cols = d.map((_, i) => `<div class="col" tabindex="0" data-c="${ci}" data-i="${i}">${c.parts.map(([k, , cls]) => (s[k][i] ? `<b class="${cls}" style="height:${(100 * s[k][i] / max).toFixed(2)}%"></b>` : "")).join("")}</div>`).join("");
+    return `<div class="card"><h3>${c.title}</h3>
+      <div class="sum">${c.unit ? `<small data-no-i18n>${c.unit}</small> ` : ""}${N(sum, c.dec)} <small>${c.sum ? "verschiedene Konten" : "im Zeitraum"}</small></div>
+      ${c.parts.length > 1 ? `<div class="legend">${c.parts.map(([, l, cls]) => `<span><i class="${cls}"></i><span>${l}</span></span>`).join("")}</div>` : ""}
+      ${c.hint ? `<p class="hint">${c.hint}</p>` : ""}
+      <div class="plot" role="img" aria-label="${c.title}"><div class="gl" style="top:0"><span data-no-i18n>${num(max, max < 1 ? 1 : 0)}</span></div><div class="gl" style="top:50%"><span data-no-i18n>${num(max / 2, max / 2 % 1 ? (max < 1 ? 2 : 1) : 0)}</span></div><div class="gl" style="bottom:0"><span data-no-i18n>0</span></div><div class="bars">${cols}</div></div>
+      <div class="xax" data-no-i18n><span>${dayLabel(d[0])}</span>${d.length > 2 ? `<span>${dayLabel(d[d.length >> 1])}</span>` : ""}<span>${dayLabel(d[d.length - 1])}</span></div></div>`;
+  }).join("");
+  // the same numbers as a table
+  const keys = [["signups_self", "Selbst registriert"], ["signups_invite", "Eingeladen"], ["logins", "Anmeldungen"], ["active", "Aktive Konten"], ["portraits", "Neue Portraits"],
+    ["paid", "Bezahlte Portraits"], ["chf", "CHF", 2], ["jobs_portrait", "Aufträge Portrait"], ["jobs_video", "Aufträge Video"], ["jobs_other", "Aufträge Anderes"], ["jobs_failed", "Fehlgeschlagen"], ["gpu_usd", "GPU USD", 2], ["messages", "Nachrichten"]];
+  $("#days").innerHTML = `<thead><tr><th>Tag</th>${keys.map(([, l, dec]) => `<th class="num" ${dec ? "data-no-i18n" : ""}>${l}</th>`).join("")}</tr></thead><tbody>` +
+    d.map((_, j) => { const i = d.length - 1 - j; return `<tr><td data-no-i18n>${dayLabel(d[i], true)}</td>${keys.map(([k, , dec]) => `<td class="num" data-no-i18n>${s[k][i] ? num(s[k][i], dec) : "·"}</td>`).join("")}</tr>`; }).join("") + "</tbody>";
+}
+// hover and keyboard focus on a bar: the day and its numbers
+const tip = $("#tip");
+function showTip(col) {
+  const c = CHARTS[+col.dataset.c], i = +col.dataset.i, s = data.series;
+  const before = !c.counted ? false : new Date(data.days[i] + "T23:59:59").getTime() / 1000 < data.start;
+  tip.innerHTML = `<b>${esc(dayLabel(data.days[i], true))}</b>` + c.parts.map(([k, l, cls]) => `<div><i class="${cls}"></i>${esc(T(l))}: ${c.unit ? c.unit + " " : ""}${num(s[k][i], c.dec)}</div>`).join("") +
+    (c.extra && s[c.extra][i] ? `<div>${esc(T("Fehlgeschlagen"))}: ${num(s[c.extra][i])}</div>` : "") + (before ? `<div>${esc(T("Vor dem Start der Zählung"))}</div>` : "");
+  tip.classList.remove("hidden");
+  const r = col.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+  tip.style.left = Math.max(6, Math.min(innerWidth - w - 6, r.left + r.width / 2 - w / 2)) + "px";
+  tip.style.top = (r.top - h - 8 > 4 ? r.top - h - 8 : r.bottom + 8) + "px";
+}
+for (const ev of ["mouseover", "focusin"]) $("#charts").addEventListener(ev, (e) => { const c = e.target.closest(".col"); if (c) showTip(c); });
+for (const ev of ["mouseout", "focusout"]) $("#charts").addEventListener(ev, (e) => { if (e.target.closest(".col")) tip.classList.add("hidden"); });
+addEventListener("scroll", () => tip.classList.add("hidden"), true);
+
+// ---- from sign-up to payment
+function drawFunnel() {
+  const f = data.now.funnel, labels = ["Registriert", "Portrait erstellt", "Bezahlen begonnen", "Bezahlt"];
+  $("#funnel").innerHTML = f.map((v, i) => `<span>${labels[i]}</span><div class="bar"><b style="width:${f[0] ? 100 * v / f[0] : 0}%"></b></div><span class="n">${N(v)} <small data-no-i18n>${f[0] ? num(100 * v / f[0]) + " %" : ""}</small></span>`).join("");
+  const n = data.now, parts = [["p_paid", "Bezahlt", "c1"], ["p_unpaid", "Nicht bezahlt (Test)", "c2"], ["p_gift", "Geschenkt (von dir freigeschaltet)", "c3"], ["p_invited", "Von eingeladenen Konten (gratis)", "c4"]];
+  $("#split").innerHTML = parts.map(([k, , cls]) => (n[k] ? `<b class="${cls}" style="flex:${n[k]}"></b>` : "")).join("");
+  $("#splitRows").innerHTML = parts.map(([k, l, cls]) => `<i class="dot ${cls}"></i><span>${l}</span><span class="n">${N(n[k])}</span>`).join("");
+  const j = n.jobs, rows = [["new", "Neue Portraits"], ["render", "Portrait neu erstellt"], ["probe", "Schnelle Proben"], ["video", "Videos"], ["raster", "7×7 aus Referenzvideo"], ["3d", "3D-Modelle"], ["failed", "Fehlgeschlagen oder gestoppt"]];
+  $("#jobRows").innerHTML = rows.map(([k, l]) => `<span></span><span>${l}</span><span class="n">${N(j[k])}</span>`).join("") +
+    `<span></span><span>GPU-Zeit (Minuten)</span><span class="n">${N(n.gpu_min)}</span><span></span><span>Server-Zeit (Minuten)</span><span class="n">${N(n.cpu_min)}</span>`;
+}
+
+// ---- tables
+const STATUS = { paid: "Bezahlt", unpaid: "Nicht bezahlt", gift: "Geschenkt", invited: "Eingeladen" };
+function drawPortraits() {
+  const list = data.portraits.filter((p) => !pf || p.status === pf);
+  $("#pCount").innerHTML = `${N(list.length)} <span>Portraits</span>`;
+  $("#portraits").innerHTML = `<thead><tr><th>Portrait</th><th>Konto</th><th>Erstellt</th><th>Status</th><th class="num" data-no-i18n>CHF</th><th>Bezahlt am</th><th></th></tr></thead><tbody>` +
+    (list.length ? list.map((p) => `<tr><td data-no-i18n>${esc(p.head)}</td><td data-no-i18n>${esc(p.who)}</td><td data-no-i18n>${date(p.created)}</td>
+      <td><span class="tag"><i class="dot c${{ paid: 1, unpaid: 2, gift: 3, invited: 4 }[p.status]}"></i><span>${STATUS[p.status]}</span></span>${p.variant_of ? ` <span class="hint">Variante</span>` : ""}</td>
+      <td class="num" data-no-i18n>${p.chf != null ? num(p.chf, 2) : ""}</td><td data-no-i18n>${date(p.paid_at)}</td>
+      <td><button class="btn small" type="button" data-open="${esc(p.head)}" data-uid="${esc(p.uid)}">Öffnen</button></td></tr>`).join("")
+      : `<tr><td colspan="7" class="hint">Kein Portrait in dieser Liste.</td></tr>`) + "</tbody>";
+}
+function drawCustomers() {
+  const list = [...data.customers].sort((a, b) => (b.last || 0) - (a.last || 0));
+  $("#customers").innerHTML = `<thead><tr><th>Konto</th><th>Art</th><th>Dabei seit</th><th>Zuletzt da</th><th class="num">Portraits</th><th class="num">Bezahlt</th><th class="num" data-no-i18n>CHF</th><th class="num">Aufträge</th><th class="num" data-no-i18n>GPU USD</th><th></th></tr></thead><tbody>` +
+    (list.length ? list.map((u) => `<tr><td><span data-no-i18n>${esc(u.who)}</span>${u.active ? "" : ` <span class="hint">(gesperrt)</span>`}</td><td>${u.plan === "trial" ? "Test-Konto" : "Eingeladen"}</td>
+      <td data-no-i18n>${date(u.created)}</td><td ${u.last ? "data-no-i18n" : ""}>${u.last ? date(u.last) : "noch nie"}</td><td class="num" data-no-i18n>${num(u.portraits)}</td><td class="num" data-no-i18n>${num(u.paid)}</td>
+      <td class="num" data-no-i18n>${u.chf ? num(u.chf, 2) : ""}</td><td class="num" data-no-i18n>${num(u.jobs)}</td><td class="num" data-no-i18n>${u.gpu_usd ? num(u.gpu_usd, 2) : ""}</td>
+      <td><a class="btn small" href="support.html?u=${esc(u.id)}">Nachricht schreiben</a></td></tr>`).join("")
+      : `<tr><td colspan="10" class="hint">Noch kein Konto.</td></tr>`) + "</tbody>";
+}
+
+async function load() {
+  try {
+    data = await api(`/api/stats?days=${days}`);
+  } catch (e) {
+    if (e.message === "login") return;
+    $("#noAdmin").classList.remove("hidden"); $("#main").classList.add("hidden");
+    return;
+  }
+  $("#note").innerHTML = `<span>Anmeldungen und aktive Konten werden gezählt seit</span> <span data-no-i18n>${date(data.start)}</span>. <span>Ältere Zahlen kommen aus den Konten, Käufen und Aufträgen. Deine eigenen Anmeldungen und Aufträge zählen nicht mit.</span>`;
+  drawTiles(); drawCharts(); drawFunnel(); drawPortraits(); drawCustomers();
+}
+$("#range").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  days = +b.dataset.d;
+  for (const x of $("#range").children) x.setAttribute("aria-pressed", x === b);
+  load();
+});
+$("#pFilter").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  pf = b.dataset.f;
+  for (const x of $("#pFilter").children) x.setAttribute("aria-pressed", x === b);
+  drawPortraits();
+});
+$("#reload").onclick = load;
+// open a customer's portrait in the editor: «view as» (cookie lp_as), then the editor
+$("#portraits").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-open]"); if (!b) return;
+  try {
+    await api("/api/view", { method: "POST", body: JSON.stringify({ id: b.dataset.uid }) });
+    location.href = `editor.html?head=${encodeURIComponent(b.dataset.open)}`;
+  } catch (err) { alert(err.message); }
+});
+load();
+</script>
+</body>
+</html>
