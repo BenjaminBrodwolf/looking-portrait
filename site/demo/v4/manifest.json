@@ -74,8 +74,8 @@
   }
  },
  "video": {
-  "file": "hero-video.mp4",
-  "seconds": 5.0,
+  "file": "hero-video-2.mp4",
+  "seconds": 4.4,
   "back": 0.6
  },
  "player": {
