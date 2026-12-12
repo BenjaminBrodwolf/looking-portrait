@@ -530,7 +530,7 @@
     lp.setAttribute("sharp", "1");  // paintings: brush strokes must not go soft between two frames; 1 (not 2) keeps the eyes following the pointer
     lp.setAttribute("look-at", "#galerie-cta");
     lp.setAttribute("alt", box.dataset[root.dataset.lang === "en" ? "altEn" : "altDe"] || "");
-    if (box.dataset.face && document.getElementById("galerie").classList.contains("night")) lp.setAttribute("face", box.dataset.face);
+    if (box.dataset.face && document.getElementById("galerie").classList.contains("night")) { lp.setAttribute("face", box.dataset.face); lp.setAttribute("idle", "30"); }
     box.appendChild(lp); box.lp = lp;
   };
   const unmount = (box) => { if (box.lp) { box.lp.remove(); box.lp = null; } };
@@ -547,7 +547,11 @@
     night.setAttribute("aria-pressed", String(on));
     room.classList.toggle("night", on);
     // torch on: the painting in the light makes its own funny face (data-face) instead of the smile
-    for (const b of pics) if (b.lp && b.dataset.face) on ? b.lp.setAttribute("face", b.dataset.face) : b.lp.removeAttribute("face");
+    // idle 30: the face stays while the torch rests on the painting (after the usual 4 s a still pointer counts as away)
+    for (const b of pics) if (b.lp && b.dataset.face) {
+      if (on) { b.lp.setAttribute("face", b.dataset.face); b.lp.setAttribute("idle", "30"); }
+      else { b.lp.removeAttribute("face"); b.lp.removeAttribute("idle"); }
+    }
   });
   const torch = (e) => {
     if (!room.classList.contains("night")) return;

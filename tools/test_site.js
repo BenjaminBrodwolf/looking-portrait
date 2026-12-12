@@ -84,6 +84,9 @@ async function run(browser, label, ctxOpts, small) {
     await page.waitForFunction(() => { const p = document.querySelector(".art-pic looking-portrait"); return p.face === p.parentNode.dataset.face && p.smileA > 0.9; }, null, { timeout: 20000 }).catch(() => {});
     const tf = await page.evaluate(() => { const ps = [...document.querySelectorAll(".art-pic looking-portrait")]; return { want: ps[0].parentNode.dataset.face, face: ps[0].face, a: ps[0].smileA, set: ps.map((p) => p.getAttribute("face")), kinds: new Set(ps.map((p) => p.parentNode.dataset.face)).size }; });
     check(`${label}: torch on a painting -> its funny face`, !!tf.want && tf.face === tf.want && tf.a > 0.9, `${tf.face} ${tf.a.toFixed(2)}`);
+    await page.waitForTimeout(6000);  // the torch rests on the painting: the face must stay (a still pointer is "idle" after 4 s by default)
+    const stay = await page.evaluate(() => document.querySelector(".art-pic looking-portrait").smileA);
+    check(`${label}: the face stays while the torch rests there`, stay > 0.9, stay.toFixed(2));
     check(`${label}: every painting has another face`, tf.kinds === tf.set.length && tf.set.every(Boolean), tf.set.join(" "));
     await page.locator("#night").click();
     await page.waitForTimeout(1500);
