@@ -120,3 +120,12 @@ Reaktion: `smile`, ein Name aus `mimik` (`brauen`, `zwinkern`, `skeptisch`) oder
 (`export.MORE_EXPRESSIONS`, moves in `Renderer._MORE_FACES`). They are stronger than the three faces above and are made
 only when named: `alle` and the editors do not include them. Not every face works on every picture (see `site/galerie/README.md`).
 On lookingportrait.com each painting shows one of them while the torch shines on it (`data-face` in `site/index.html`).
+
+### Video: Zwinkern und ruhiges Bild (2026-12-12)
+
+Zwei Fehler im Video-Rendern (`driver7x7/animate.py`) sind behoben:
+
+- Beim Zwinkern blieb die Pupille sichtbar. Der Renderer hat die scharfe Iris vom Foto in das Auge gesetzt, auch wenn das Lid zu war. Jetzt gilt im Video: Schliesst ein Auge, kommt das Lid von der KI (`Renderer.lid_motion`, `_closing_eyes`). Die Augen im Video kommen neu ganz von der KI (`--eyes model`, ruhiger; `--eyes photo` ist der alte Weg).
+- Das Gesicht hat leicht geflackert. Die KI liest Kopf und Mimik aus jedem Videobild einzeln, das zittert ein wenig. Kopf und Lippen werden jetzt stärker über die Zeit geglättet, die Lider nur wenig (sie sind schnell). Auch die Bewegung für die scharfen Foto-Details wird über die Zeit geglättet (`--flow-smooth`).
+
+Alte Videos haben die Fehler noch. Ein Video neu erstellen behebt sie.

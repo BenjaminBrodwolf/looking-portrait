@@ -50,6 +50,9 @@ class Renderer:
         # (lids stay the photo's), "model" = the AI's own eye inside the eye opening (softer)
         self.eye_mode = eye_mode
         self.flow_blur = 2.5
+        # video mode (driver7x7/animate.py): the lids move in the clip (blink, wink). Then the eye is not
+        # rebuilt from the photo's open eye while it closes. Off for the still pictures of the grid.
+        self.lid_motion = False
         self.smile_open = smile_open  # 0 = closed-lip smile, 1 = LivePortrait's smile with open lips
         self.w = LivePortraitWrapper(inference_cfg=cfg)
         self.img = img_rgb
@@ -298,9 +301,19 @@ class Renderer:
         d[0, far, 1] -= 0.05 * min(1.0, abs(yaw) / 8)
         return d
 
-    def _add_detail(self, out: np.ndarray) -> np.ndarray:
+    def detail_flow(self) -> np.ndarray:
+        """Step 1 of _add_detail alone, for the model output of the last _decode() call. Video mode
+        computes it for all frames first and smooths it over time (see driver7x7/animate.py)."""
+        x, y, w, h = self._area
+        sl = (slice(y, y + h), slice(x, x + w))
+        g = lambda a: cv2.cvtColor(np.clip(a, 0, 255).astype(np.uint8), cv2.COLOR_RGB2GRAY)
+        flow = self._flow.calc(g(self._square(self._crop_out)[sl]), g(self.base_sq[sl]), None)  # P(p) ~ B(p + flow(p))
+        return cv2.GaussianBlur(flow, (0, 0), self.flow_blur) if self.flow_blur else flow  # no folds or cracks
+
+    def _add_detail(self, out: np.ndarray, flow: np.ndarray | None = None) -> np.ndarray:
         """
         Makes the final frame from the model output of the last _raw() call.
+        flow: the result of detail_flow() if it was made before (video mode), else it is made here.
 
         1. Optical flow tells where each pixel of the new pose comes from in the unchanged pose.
         2. Outside the model's square the flow is carried on and fades out slowly, so hair,
@@ -315,9 +328,8 @@ class Renderer:
         P = self._square(self._crop_out)[sl]
         B = self.base_sq[sl]
         S = self.img[sl].astype(np.float32)
-        g = lambda a: cv2.cvtColor(np.clip(a, 0, 255).astype(np.uint8), cv2.COLOR_RGB2GRAY)
-        flow = self._flow.calc(g(P), g(B), None)  # P(p) ~ B(p + flow(p))
-        flow = cv2.GaussianBlur(flow, (0, 0), self.flow_blur) if self.flow_blur else flow  # no folds or cracks
+        if flow is None:
+            flow = self.detail_flow()
         # carry the motion of the head outwards (normalized blur), fading with distance
         c = self._core
         sig = 0.06 * self.side
@@ -346,10 +358,13 @@ class Renderer:
         # face mask: at the face edge the flow sometimes pulls hair pixels onto the cheek
         # (dark spots). There the model output wins.
         if self.clean_eyes:
+            before = inside
             if self.eye_mode == "model":
                 inside = self._model_eyes(out, inside, P, (x, y, w, h))
             else:
                 inside = self._clean_eyes(out, inside, P, (x, y, w, h), moved)
+            if self.lid_motion:
+                inside = self._closing_eyes(out, before, inside, (x, y, w, h), moved)
         if self._smile_now and self.clean_eyes:
             inside = self._clean_mouth(out, inside, (x, y, w, h), flow)
         if self.region_motion:  # outside the region the motion fades to zero: one continuous picture
@@ -398,6 +413,45 @@ class Renderer:
         clean = P + 0.6 * (P - cv2.GaussianBlur(P, (0, 0), max(1.0, 0.02 * iod)))
         b = ball[..., None]
         return b * clean + (1 - b) * inside
+
+    LID = ((159, 145, 33, 133), (386, 374, 362, 263))  # upper lid, lower lid, two corners
+
+    def _closing_eyes(self, out, before, after, area, moved):
+        """
+        Video mode: an eye that closes (blink, wink). _clean_eyes puts the photo's open iris into the
+        eye opening of the moved photo, so the pupil stayed where the lid should be. For an eye that
+        is clearly less open than in the photo, the frame from before that step is used: there the
+        fit check has already taken the model's closed lid.
+        """
+        from .face import landmarks, NoFaceError
+        x, y, w, h = area
+        full = self.img.copy()
+        full[y:y + h, x:x + w] = np.clip(moved, 0, 255).astype(np.uint8)
+        try:
+            p = landmarks(out)
+            q = landmarks(full)
+        except NoFaceError:
+            return before  # no face found in a frame: often both eyes shut. Never the photo's open iris then.
+        off = np.array([x, y], np.float32)
+        iod = float(np.linalg.norm(q[468] - q[473]))
+        if iod < 8:
+            return after
+        opened = lambda a, i: float(np.linalg.norm(a[i[0]] - a[i[1]]) / (np.linalg.norm(a[i[2]] - a[i[3]]) + 1e-6))
+        m = np.zeros((h, w), np.float32)
+        for ring, lid in zip(self.EYE_RING, self.LID):
+            rel = opened(p, lid) / max(opened(self.lmk, lid), 1e-3)
+            t = float(np.clip((0.88 - rel) / 0.2, 0, 1))
+            t = t * t * (3 - 2 * t)
+            if t <= 0:
+                continue
+            one = np.zeros((h, w), np.uint8)
+            for a in (p, q):
+                cv2.fillPoly(one, [np.round(a[list(ring)] - off).astype(np.int32)], 1)
+            k = 2 * int(round(0.14 * iod)) + 1  # lids, lashes and the reflex clean-up around the opening
+            one = cv2.dilate(one, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k))).astype(np.float32)
+            m = np.maximum(m, t * cv2.GaussianBlur(one, (0, 0), max(1.0, 0.03 * iod)))
+        m = m[..., None]
+        return m * before + (1 - m) * after
 
     def _clean_eyes(self, out, inside, P, area, moved):
         """
