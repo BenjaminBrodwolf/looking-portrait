@@ -44,6 +44,20 @@ def smooth_time(a: np.ndarray, sigma: float) -> np.ndarray:
     return out.reshape(a.shape).astype(a.dtype)
 
 
+def blur_time(a: np.ndarray, sigma: float) -> np.ndarray:
+    """Like smooth_time for large arrays (a motion field per frame): Gaussian blur over time, the ends held."""
+    if sigma <= 0.05 or len(a) < 3:
+        return a
+    r = max(1, int(round(3 * sigma)))
+    k = np.exp(-0.5 * (np.arange(-r, r + 1) / sigma) ** 2)
+    k /= k.sum()
+    n = len(a)
+    out = np.zeros(a.shape, np.float32)
+    for j, w in zip(range(-r, r + 1), k):
+        out += w * a[np.clip(np.arange(n) + j, 0, n - 1)]
+    return out.astype(a.dtype)
+
+
 def prepare(video, out: Path, start: float, seconds: float, fps: float):
     """Pick frames at the wanted rate, find the face (MediaPipe), cut steady 256 px crops."""
     from analyse_driver import detector, detect
@@ -138,7 +152,8 @@ def render(a):
     # (-0.125 - 0.12 * (head - 2.3)); with head 3.6 its lower edge then cuts through the mouth, so
     # mouth and chin stayed still below a line. A video needs the whole face incl. chin inside.
     r = Renderer(img, landmarks(img), device=a.device, detail=not a.no_detail, region=region,
-                 crop_scale=a.head, crop_y=a.crop_y, region_motion=True)
+                 crop_scale=a.head, crop_y=a.crop_y, region_motion=True, eye_mode=a.eyes)
+    r.lid_motion = True  # blink and wink of the clip: the lid closes over the pupil
     n = len(files)
     with torch.no_grad():
         ang, exp = [], []
@@ -150,8 +165,14 @@ def render(a):
                 print(f"progress {k}/{11 * n}", flush=True)
     fps = json.loads((out / "meta.json").read_text())["fps"]
     sig = a.smooth * fps / 25
-    ang = smooth_time(np.array(ang, np.float32), sig)
-    exp = smooth_time(np.array(exp, np.float32), sig * 0.6)  # lips and lids are fast: smooth them less
+    # The AI reads pose and face from each video picture by itself, so both tremble a little from picture
+    # to picture. On a sharp photo that shows as a flicker of the whole face. The head is slow: smooth it
+    # most. Lips less. Lids are fast (blink, wink): smooth them least.
+    ang = smooth_time(np.array(ang, np.float32), sig * a.calm * 2.2)
+    exp = np.array(exp, np.float32)
+    lids = smooth_time(exp[:, EYE_KP], sig * 0.7)
+    exp = smooth_time(exp, sig * a.calm * 1.5)
+    exp[:, EYE_KP] = lids
     ang -= ang[0]
     exp -= exp[0]
     # never turn further than the limits: one gain per axis and side for the whole clip
@@ -173,6 +194,9 @@ def render(a):
         w = w * w * (3 - 2 * w)  # soft start and soft stop
         ang[-k:] *= w[:, None]
         exp[-k:] *= w.reshape(-1, *([1] * (exp.ndim - 1)))
+    if a.first or a.count:
+        ang, exp = ang[a.first:a.first + (a.count or n)], exp[a.first:a.first + (a.count or n)]
+        n = len(ang)
     print(f"Kopf im Video: seitlich bis {np.abs(ang[:, 1]).max():.0f}°, nicken bis {np.abs(ang[:, 0]).max():.0f}°", flush=True)
 
     dst = out / (a.dst or "vframes")
@@ -181,16 +205,41 @@ def render(a):
     s = r.info
     dev, dt = s["exp"].device, s["exp"].dtype
     t0 = time.time()
+
+    def decode(k):
+        p, y, ro = (torch.tensor([float(v)], device=dev) for v in ang[k])
+        R_new = get_rotation_matrix(p, y, ro).to(dt) @ r.R_s
+        e = s["exp"] + a.exp_gain * torch.tensor(exp[k], device=dev, dtype=dt)[None]
+        return r._decode(s["scale"] * (s["kp"] @ R_new + e) + s["t"])
+
     with torch.no_grad():
+        # The sharp photo is laid on each frame along a motion field (Renderer.detail_flow). Made frame by
+        # frame, that field trembles a little: skin and knit shimmer, the face seems to flicker. So first
+        # the fields of all frames, then a blur over time, then the frames.
+        flows, kept = None, []
+        if r.detail and a.flow_smooth > 0 and n > 2:
+            for k in range(n):
+                o = decode(k)
+                f = r.detail_flow()
+                if flows is None:
+                    flows = np.zeros((n, *f.shape), np.float16)
+                flows[k] = f
+                kept.append((o, r._crop_out))  # the AI's picture: made once, used again below
+                if k % 5 == 4:
+                    print(f"progress {n + 7 * (k + 1)}/{11 * n}", flush=True)
+            flows = blur_time(flows, a.flow_smooth * fps / 25)
+        base = 8 if flows is not None else 1
         for k in range(n):
-            p, y, ro = (torch.tensor([float(v)], device=dev) for v in ang[k])
-            R_new = get_rotation_matrix(p, y, ro).to(dt) @ r.R_s
-            e = s["exp"] + a.exp_gain * torch.tensor(exp[k], device=dev, dtype=dt)[None]
-            x_d = s["scale"] * (s["kp"] @ R_new + e) + s["t"]
-            o = r._decode(x_d)
-            o = r._limit(r._add_detail(o) if r.detail else o)
+            if flows is None:
+                o = decode(k)
+                o = r._add_detail(o) if r.detail else o
+            else:
+                o, r._crop_out = kept[k]
+                kept[k] = None
+                o = r._add_detail(o, flows[k].astype(np.float32))
+            o = r._limit(o)
             cv2.imwrite(str(dst / f"f_{k + 1:05d}.jpg"), cv2.cvtColor(o, cv2.COLOR_RGB2BGR), [cv2.IMWRITE_JPEG_QUALITY, 93])
-            print(f"progress {n + 10 * (k + 1)}/{11 * n}", flush=True)
+            print(f"progress {base * n + (11 - base) * (k + 1)}/{11 * n}", flush=True)
     print(f"{n} Bilder in {time.time() - t0:.0f} s → {dst}", flush=True)
 
 
@@ -217,6 +266,13 @@ def main():
     ap.add_argument("--max-yaw", type=float, default=22.0, help="largest head turn (and tilt) in degrees")
     ap.add_argument("--max-pitch", type=float, default=15.0, help="largest nod in degrees")
     ap.add_argument("--smooth", type=float, default=1.0, help="smoothing over time in frames at 25/s, 0 = off")
+    ap.add_argument("--calm", type=float, default=1.0, help="test: factor on the smoothing of head and lips")
+    ap.add_argument("--eyes", choices=("photo", "model"), default="model",
+                    help="photo = the photo's sharp iris is moved; model = the AI's own eye (softer, steadier)")
+    ap.add_argument("--flow-smooth", type=float, default=1.2,
+                    help="smoothing over time of the sharp-detail motion in frames at 25/s (stops the shimmer), 0 = off")
+    ap.add_argument("--first", type=int, default=0, help="test: render only frames from this one on (0-based)")
+    ap.add_argument("--count", type=int, default=0, help="test: render only this many frames (0 = all)")
     ap.add_argument("--max-side", type=int, default=1280, help="scale the photo down to this longest side")
     ap.add_argument("--dst", default="", help="output folder name (default vframes)")
     a = ap.parse_args()

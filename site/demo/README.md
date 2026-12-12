@@ -9,3 +9,6 @@ trigger video. manifest.json is the public part only (no settings/history) with 
 
 2026-12-12: new click video `hero-video-2.mp4` (driver7x7/samples/staunen-zwinkern.mp4, 0.3-4.9 s (4.4 s at 25 pictures/s), --exp-gain 0.8,
 --back 0.6; Ben chose it from 4 variants). New file name + `manifest.json?v=2` in site/index.html, so no browser keeps the old one.
+
+2026-12-12 (later): `hero-video-3.mp4` = the same clip rendered again after two fixes in driver7x7/animate.py: the lid now
+closes over the pupil in a wink, and head and lips no longer tremble from picture to picture. `manifest.json?v=3`.
