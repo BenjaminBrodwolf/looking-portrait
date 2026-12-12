@@ -382,7 +382,8 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
       <p class="hint">Das ist deine Test-Fassung. Der Link unten geht schon, mit einem kleinen Schild «Test» auf dem Bild.</p>
       <p style="margin:.4rem 0">Mit dem Freischalten bekommst du:</p>
       <ul style="margin:.2rem 0 1rem;padding-left:1.2rem"><li>den Code für deine Webseite und den ZIP</li><li>kein Schild mehr auf dem Bild und im Video</li><li>Platz für ein neues Gratis-Portrait</li></ul>
-      <div class="row" id="payRow"><button class="btn primary big" id="payGo">Freischalten für CHF <span id="payPrice"></span></button><span class="hint">Einmal zahlen. Kein Abo. Es gelten die <a href="https://lookingportrait.com/de/agb.html" target="_blank" rel="noopener">AGB</a>.</span></div>
+      <div class="row" id="payRow"><button class="btn primary big" id="payGo">Freischalten für CHF <span id="payPrice"></span></button><button class="btn primary big hidden" id="payCredit"></button><span class="hint">Einmal zahlen. Kein Abo. Es gelten die <a href="https://lookingportrait.com/de/agb.html" target="_blank" rel="noopener">AGB</a>.</span></div>
+      <div class="row hidden" id="packRow" style="margin-top:14px;padding-top:14px;border-top:1px solid #0002"><div style="flex:1 1 16em"><b>👥 Für ein Team?</b><div class="hint" id="packText"></div></div><button class="btn big" id="payPack"></button></div>
     </div>
     <div class="msg hidden" id="payMsg" style="max-width:620px;margin-bottom:18px"></div>
     <div class="card extra" style="margin:0 0 18px">
@@ -648,12 +649,14 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
       $("#trialBox").innerHTML = `<strong>Dein Gratis-Test</strong><ul style="margin:.3rem 0 0;padding-left:1.2rem">
         <li>Gratis-Portraits: <b>${used} von ${n}</b> belegt. Ein freigeschaltetes Portrait braucht keinen Platz mehr.</li>
         ${jl ? `<li>Erstellen in diesem Monat: <b>${ju} von ${jl}</b> gebraucht. Es zählt jedes neue Portrait, jedes «neu erstellen» und jedes Video.</li>` : ""}
-        <li>Freischalten kostet CHF ${esc(bill.price)} pro Portrait, einmal. Dazu gibt es 10 Mal Erstellen mehr pro Monat.</li></ul>`;
+        <li>Freischalten kostet CHF ${esc(bill.price)} pro Portrait, einmal. Dazu gibt es 10 Mal Erstellen mehr pro Monat.</li>
+        ${bill.credits ? `<li>Team-Paket: Du kannst noch <b>${bill.credits}</b> ${bill.credits === 1 ? "Portrait" : "Portraits"} ohne Bezahlen freischalten.</li>`
+          : bill.pack && bill.pay ? `<li>Team-Paket: ${bill.pack.heads} Portraits für CHF ${esc(bill.pack.price)}, eine Zahlung. Du findest es beim Freischalten.</li>` : ""}</ul>`;
     }
     const tile = (h) => {
       const j = jobFor(h.name), test = unpaid.has(h.name);
       const tag = !bill ? "" : test ? `<span class="tag test">Test</span>` : `<span class="tag paid">✓ Freigeschaltet</span>`;
-      const buy = !bill || !test || j ? "" : bill.pay ? `<button class="btn primary small buy" data-buy="${esc(h.name)}">Freischalten für CHF ${esc(bill.price)}</button>`
+      const buy = !bill || !test || j ? "" : bill.credits ? `<button class="btn primary small buy" data-buy="${esc(h.name)}">Freischalten (noch ${bill.credits} im Paket)</button>` : bill.pay ? `<button class="btn primary small buy" data-buy="${esc(h.name)}">Freischalten für CHF ${esc(bill.price)}</button>`
         : `<a class="btn primary small buy" href="#fertig=${enc(h.name)}">Freischalten</a>`;
       return `<div class="tile" data-paid="${bill ? String(!test) : ""}"><a href="#${j ? "warten" : "p"}=${enc(h.name)}" aria-label="${esc(h.name)} öffnen">${tilePic(h, j ? "Wird neu erstellt …" : "").replace(/<\/span>$/, tag + "</span>")}</a>
         <div class="body"><b title="${esc(h.name)}">${esc(h.name)}</b>${buy}
@@ -1195,9 +1198,17 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
     const locked = d.paid === false;   // free trial: code and ZIP come with the payment
     show($("#payBox"), locked); show($("#webCard"), !locked); show($("#zipOnly"), !locked);
     $("#payPrice").textContent = me.billing?.price || "";
-    $("#payGo").disabled = false; show($("#payRow"), !!me.billing?.pay);
-    if (locked && !me.billing?.pay) payNote("Das Freischalten kommt in ein paar Tagen. Bis dann kannst du alles testen. Eilt es? Schreib uns: hello@lookingportrait.com");
-    if (d.paid && payWait) { payWait = 0; payNote("✓ Danke! Dein Portrait ist freigeschaltet."); }
+    const cr = me.billing?.credits || 0, pk = me.billing?.pack;
+    $("#payGo").disabled = $("#payCredit").disabled = $("#payPack").disabled = false;
+    show($("#payRow"), !!me.billing?.pay || cr > 0); show($("#payGo"), !cr); show($("#payCredit"), cr > 0);
+    $("#payCredit").textContent = `Freischalten (noch ${cr} im Paket)`;
+    show($("#packRow"), !cr && !!pk && !!me.billing?.pay);
+    if (pk) {
+      $("#packText").textContent = `Team-Paket: ${pk.heads} Portraits für CHF ${pk.price}. Das sind CHF ${pk.each} pro Portrait. Eine Zahlung. Dieses Portrait ist gleich frei, die anderen schaltest du später mit einem Klick frei.`;
+      $("#payPack").textContent = `Team-Paket für CHF ${pk.price}`;
+    }
+    if (locked && !me.billing?.pay && !cr) payNote("Das Freischalten kommt in ein paar Tagen. Bis dann kannst du alles testen. Eilt es? Schreib uns: hello@lookingportrait.com");
+    if (d.paid && payWait) { payWait = 0; payNote(cr ? `✓ Danke! Dein Portrait ist freigeschaltet. Im Team-Paket sind noch ${cr}.` : "✓ Danke! Dein Portrait ist freigeschaltet."); }
     $("#zipBtn").href = $("#zipOnly").href = `/api/heads/${enc(cur.name)}/zip`;
     if (!d.url) return;
     $("#shareUrl").value = d.url; $("#shareOpen").href = d.url; $("#code").textContent = d.code;
@@ -1212,13 +1223,17 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
   function payNote(text, kind) {
     const m = $("#payMsg"); m.textContent = text || ""; m.className = "msg " + (kind || "good") + (text ? "" : " hidden");
   }
-  $("#payGo").onclick = async () => {
-    $("#payGo").disabled = true; payNote("");
+  const payStart = (btn, pack) => async () => {
+    btn.disabled = true; payNote("");
     try {
-      const r = await post(`/api/heads/${enc(cur.name)}/buy`);
-      if (r.link) location.href = r.link; else showDone();
-    } catch (e) { if (e.message !== "login") payNote(e.message, "err"); $("#payGo").disabled = false; }
+      const r = await post(`/api/heads/${enc(cur.name)}/buy`, pack ? { pack: true } : {});
+      if (r.link) { location.href = r.link; return; }
+      if (r.paid) payWait = 1;   // unlocked with the team pack: say thanks
+      try { me = await api("/api/me"); } catch (e) { if (e.message === "login") return; }
+      showDone();
+    } catch (e) { if (e.message !== "login") payNote(e.message, "err"); btn.disabled = false; }
   };
+  $("#payGo").onclick = payStart($("#payGo")); $("#payCredit").onclick = payStart($("#payCredit")); $("#payPack").onclick = payStart($("#payPack"), true);
   async function showDone() {
     view("done"); show($("#shareErr"), false);
     const sm = cur.manifest.player?.["smile-on"] ?? "hover", hasSmile = !!cur.manifest.extras?.smile;
@@ -1234,6 +1249,7 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
       payBack = null;
     }
     try {
+      if (payWait) me = await api("/api/me");   // a team pack may have come with the payment
       const d = await api(shareApi());
       showShare(d);
       if (payWait && d.paid === false) {   // the confirmation can take some seconds

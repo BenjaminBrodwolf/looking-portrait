@@ -30,7 +30,7 @@ SEO = {
         "locale": "de_CH",
         "service": "Interaktives Porträt, das der Maus folgt",
         "offers": [("Ein Porträt", "7", "Selber machen aus einem Foto, mit Einbau-Code. Erst gratis testen."),
-                   ("Die Team-Seite", "390", "Bis 10 Personen, alle Porträts im gleichen Stil, mit Einbau.")],
+                   ("Das Team-Paket", "50", "10 Porträts, eine Zahlung. Selber machen im Editor, ein Foto pro Person.")],
         "switch": ("en", "EN", "English"),
     },
     "en": {
@@ -42,7 +42,7 @@ SEO = {
         "locale": "en_GB",
         "service": "Interactive portrait that follows the mouse",
         "offers": [("One portrait", "7", "Do it yourself from one photo, with embed code. Try it free first."),
-                   ("The team page", "390", "Up to 10 people, all portraits in one style, setup included.")],
+                   ("The team pack", "50", "10 portraits, one payment. Do it yourself in the editor, one photo per person.")],
         "switch": ("de", "DE", "Deutsch"),
     },
 }

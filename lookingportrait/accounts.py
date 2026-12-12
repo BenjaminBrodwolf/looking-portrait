@@ -227,6 +227,11 @@ class Accounts:
                 u["plan"] = data["plan"]
             if isinstance(data.get("paid"), list):  # heads that are unlocked (bought, or a gift from the admin)
                 u["paid"] = sorted({str(h) for h in data["paid"] if HEAD.match(str(h))})[:500]
+            if "credits" in data:  # team pack: portraits this account may still unlock without a payment
+                try:
+                    u["credits"] = max(0, min(500, int(data["credits"])))
+                except (TypeError, ValueError):
+                    pass
             if data.get("logout"):
                 u["gen"] += 1
             self._save()
@@ -250,6 +255,26 @@ class Accounts:
             u["paid"].append(head)
             if gpu_plus and u.get("gpu_limit_usd"):  # 0 = no limit: stays
                 u["gpu_limit_usd"] = self._limit(u["gpu_limit_usd"] + gpu_plus)
+            self._save()
+            return True
+
+    def add_credits(self, uid: str, n: int) -> int:
+        """Team pack: n more portraits this account may unlock without a payment. Returns how many it has now."""
+        with self.lock:
+            u = self.db["users"].get(uid)
+            if not u:
+                return 0
+            u["credits"] = max(0, int(u.get("credits") or 0) + int(n))
+            self._save()
+            return u["credits"]
+
+    def take_credit(self, uid: str) -> bool:
+        """Uses one portrait of the team pack. False when none is left."""
+        with self.lock:
+            u = self.db["users"].get(uid)
+            if not u or int(u.get("credits") or 0) < 1:
+                return False
+            u["credits"] = int(u["credits"]) - 1
             self._save()
             return True
 
