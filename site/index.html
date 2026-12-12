@@ -123,6 +123,8 @@
   .room::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:3;opacity:0;transition:opacity .6s;
     background:radial-gradient(circle 400px at var(--mx) var(--my),transparent 0,rgba(6,3,10,.5) 55%,rgba(6,3,10,.9) 100%)}
   .room.night::after{opacity:1}
+  .room.hall{margin-top:0;background:radial-gradient(120% 90% at 50% 0%,#1f5a55,#123a3b 60%,#08201f)}
+  .room.hall .sub{color:#cfe3dc} .room.hall .room-cta p{color:#b5cfc7}
   .room .wrap{position:relative}
   .room h2{color:#fff8ea} .room h2 em{color:var(--butter)}
   .room .sub{color:#e6cfc6}
@@ -150,6 +152,7 @@
   .art-pic{position:relative;aspect-ratio:var(--ar,1/1);overflow:hidden;background:#1a1216;box-shadow:inset 0 0 0 2px rgba(0,0,0,.5)}
   .art-pic img,.art-pic looking-portrait{position:absolute;left:50%;top:0;height:100%;width:auto;aspect-ratio:1/1;transform:translateX(-50%);max-width:none}
   .art-pic img{object-fit:cover}
+  .art.trim .art-pic img,.art.trim .art-pic looking-portrait{top:-3%;height:106%}  /* the painting's own edge shows at the top of the picture: cut it off */
   .plaque{margin:16px auto 0;width:max-content;max-width:100%;background:linear-gradient(#f3e3b5,#d9bd7a);color:#2a1c08;padding:7px 12px 8px;border-radius:2px;font-size:12px;line-height:1.35;text-align:center;box-shadow:0 6px 12px -6px rgba(0,0,0,.7),inset 0 0 0 1px rgba(90,60,20,.5)}
   .plaque strong{display:block;font-family:var(--display);font-size:15px;font-weight:700}
   .plaque em{display:block;font-size:13.5px;margin-top:2px;color:#6a2a18}
@@ -325,9 +328,64 @@
     </div>
   </section>
 
+  <section id="ruhm" class="room hall">
+    <div class="wrap">
+      <div class="room-head">
+        <div>
+          <div class="kicker"><b><span lang="de">Saal 2</span><span lang="en">Room 2</span></b><span lang="de">Die Berühmten</span><span lang="en">Hall of fame</span></div>
+          <h2><span lang="de">Sie haben Geschichte gemacht. <em>Jetzt schauen sie Ihnen zu.</em></span><span lang="en">They made history. <em>Now they watch you.</em></span></h2>
+          <p class="sub"><span lang="de">Ein Kaiser, eine Zarin, ein König, eine Königin, zwei Präsidenten, ein Dichter und zwei Komponisten. Alle folgen Ihrer Maus. Keiner hat das je für jemanden getan.</span><span lang="en">An emperor, an empress, a king, a queen, two presidents, a poet and two composers. All of them follow your mouse. They never did that for anyone.</span></p>
+        </div>
+        <button class="switch" type="button" id="night2" aria-pressed="false"><i aria-hidden="true"></i><span lang="de">Licht aus. Taschenlampe an. Wer macht welches Gesicht?</span><span lang="en">Lights off. Torch on. Who pulls which face?</span></button>
+      </div>
+      <div class="salon" id="salon2">
+        <figure class="art big" style="--w:300px;--r:-1.5deg;--mt:0px;--ar:4/5">
+          <div class="art-frame"><div class="art-pic" data-portrait="galerie/ruhm1/napoleon" data-face="schreck" data-alt-de="Napoleon Bonaparte, gemalt von Jacques-Louis David" data-alt-en="Napoleon Bonaparte, painted by Jacques-Louis David"><img src="galerie/ruhm1/napoleon/poster.jpg" alt="Napoleon Bonaparte, gemalt von Jacques-Louis David" loading="lazy" width="480" height="480"></div></div>
+          <figcaption class="plaque"><strong>Napoleon</strong>Jacques-Louis David, 1812<em><span lang="de">Erobert zuerst Ihre Maus.</span><span lang="en">Conquers your mouse first.</span></em></figcaption>
+        </figure>
+        <figure class="art " style="--w:250px;--r:2deg;--mt:30px;--ar:4/5">
+          <div class="art-frame"><div class="art-pic" data-portrait="galerie/ruhm1/elizabeth" data-face="augenauf" data-alt-de="Königin Elizabeth I. im Krönungsornat" data-alt-en="Queen Elizabeth I in coronation robes"><img src="galerie/ruhm1/elizabeth/poster.jpg" alt="Königin Elizabeth I. im Krönungsornat" loading="lazy" width="480" height="480"></div></div>
+          <figcaption class="plaque"><strong>Elizabeth I</strong><span lang="de">England, um 1600</span><span lang="en">England, c. 1600</span><em><span lang="de">Die Königin ist amüsiert.</span><span lang="en">The Queen is amused.</span></em></figcaption>
+        </figure>
+        <figure class="art black" style="--w:250px;--r:-2deg;--mt:14px;--ar:1/1">
+          <div class="art-frame"><div class="art-pic" data-portrait="galerie/ruhm1/lincoln" data-face="grinsen" data-alt-de="Abraham Lincoln, Gemälde um 1864" data-alt-en="Abraham Lincoln, painting c. 1864"><img src="galerie/ruhm1/lincoln/poster.jpg" alt="Abraham Lincoln, Gemälde um 1864" loading="lazy" width="480" height="480"></div></div>
+          <figcaption class="plaque"><strong>Abraham Lincoln</strong><span lang="de">USA, um 1864</span><span lang="en">USA, c. 1864</span><em><span lang="de">Ehrlich: er sieht alles.</span><span lang="en">Honestly: he sees everything.</span></em></figcaption>
+        </figure>
+        <figure class="art wood" style="--w:260px;--r:1.5deg;--mt:40px;--ar:1/1">
+          <div class="art-frame"><div class="art-pic" data-portrait="galerie/ruhm1/beethoven" data-face="traurig" data-alt-de="Ludwig van Beethoven, gemalt von Joseph Karl Stieler" data-alt-en="Ludwig van Beethoven, painted by Joseph Karl Stieler"><img src="galerie/ruhm1/beethoven/poster.jpg" alt="Ludwig van Beethoven, gemalt von Joseph Karl Stieler" loading="lazy" width="480" height="480"></div></div>
+          <figcaption class="plaque"><strong>Beethoven</strong>Joseph Karl Stieler, 1820<em><span lang="de">Hört nichts. Sieht alles.</span><span lang="en">Hears nothing. Sees everything.</span></em></figcaption>
+        </figure>
+        <figure class="art " style="--w:270px;--r:-1deg;--mt:0px;--ar:1/1">
+          <div class="art-frame"><div class="art-pic" data-portrait="galerie/ruhm1/heinrich" data-face="zwinkern" data-alt-de="König Heinrich VIII., nach Hans Holbein" data-alt-en="King Henry VIII, after Hans Holbein"><img src="galerie/ruhm1/heinrich/poster.jpg" alt="König Heinrich VIII., nach Hans Holbein" loading="lazy" width="480" height="480"></div></div>
+          <figcaption class="plaque"><strong><span lang="de">Heinrich VIII.</span><span lang="en">Henry VIII</span></strong><span lang="de">nach Hans Holbein d. J., um 1540</span><span lang="en">after Hans Holbein the Younger, c. 1540</span><em><span lang="de">Sucht gerade Nummer sieben.</span><span lang="en">Looking for number seven.</span></em></figcaption>
+        </figure>
+        <figure class="art oval" style="--w:240px;--r:2.5deg;--mt:26px;--ar:4/5">
+          <div class="art-frame"><div class="art-pic" data-portrait="galerie/ruhm1/katharina" data-face="kuss" data-alt-de="Katharina die Grosse, gemalt von Johann Baptist Lampi" data-alt-en="Catherine the Great, painted by Johann Baptist Lampi"><img src="galerie/ruhm1/katharina/poster.jpg" alt="Katharina die Grosse, gemalt von Johann Baptist Lampi" loading="lazy" width="480" height="480"></div></div>
+          <figcaption class="plaque"><strong><span lang="de">Katharina die Grosse</span><span lang="en">Catherine the Great</span></strong><span lang="de">J. B. Lampi d. Ä., 1780er-Jahre</span><span lang="en">J. B. Lampi the Elder, 1780s</span><em><span lang="de">Regiert auch Ihren Bildschirm.</span><span lang="en">Rules your screen too.</span></em></figcaption>
+        </figure>
+        <figure class="art black trim" style="--w:240px;--r:-2.5deg;--mt:34px;--ar:4/5">
+          <div class="art-frame"><div class="art-pic" data-portrait="galerie/ruhm1/washington" data-face="boese" data-alt-de="George Washington, gemalt von Gilbert Stuart" data-alt-en="George Washington, painted by Gilbert Stuart"><img src="galerie/ruhm1/washington/poster.jpg" alt="George Washington, gemalt von Gilbert Stuart" loading="lazy" width="480" height="480"></div></div>
+          <figcaption class="plaque"><strong>George Washington</strong><span lang="de">Gilbert Stuart, um 1803</span><span lang="en">Gilbert Stuart, c. 1803</span><em><span lang="de">Kann nicht lügen. Nur schauen.</span><span lang="en">Cannot tell a lie. Only stare.</span></em></figcaption>
+        </figure>
+        <figure class="art wood trim" style="--w:230px;--r:1deg;--mt:8px;--ar:1/1">
+          <div class="art-frame"><div class="art-pic" data-portrait="galerie/ruhm1/shakespeare" data-face="schmollen" data-alt-de="William Shakespeare, das Chandos-Porträt" data-alt-en="William Shakespeare, the Chandos portrait"><img src="galerie/ruhm1/shakespeare/poster.jpg" alt="William Shakespeare, das Chandos-Porträt" loading="lazy" width="480" height="480"></div></div>
+          <figcaption class="plaque"><strong>William Shakespeare</strong><span lang="de">John Taylor zugeschrieben, um 1610</span><span lang="en">attributed to John Taylor, c. 1610</span><em><span lang="de">Schauen oder nicht schauen?</span><span lang="en">To look or not to look?</span></em></figcaption>
+        </figure>
+        <figure class="art " style="--w:250px;--r:-1.5deg;--mt:30px;--ar:4/5">
+          <div class="art-frame"><div class="art-pic" data-portrait="galerie/ruhm1/bach" data-face="schielen" data-alt-de="Johann Sebastian Bach, gemalt von Elias Gottlob Haussmann" data-alt-en="Johann Sebastian Bach, painted by Elias Gottlob Haussmann"><img src="galerie/ruhm1/bach/poster.jpg" alt="Johann Sebastian Bach, gemalt von Elias Gottlob Haussmann" loading="lazy" width="480" height="480"></div></div>
+          <figcaption class="plaque"><strong>Johann Sebastian Bach</strong>E. G. Haussmann, 1746<em><span lang="de">Folgt Ihnen im Takt.</span><span lang="en">Follows you in time.</span></em></figcaption>
+        </figure>
+      </div>
+      <div class="room-cta">
+        <a class="btn" id="ruhm-cta" href="https://editor.lookingportrait.com/start" data-look-here><span lang="de">Mein Foto in die Ruhmeshalle</span><span lang="en">Put my photo in the hall of fame</span></a>
+        <p><span lang="de">Alle Gemälde sind gemeinfrei. Alle Personen sind seit über 150 Jahren tot. <a href="galerie/QUELLEN.html">Quellen</a></span><span lang="en">All paintings are in the public domain. Everyone shown died more than 150 years ago. <a href="galerie/QUELLEN.html">Sources</a></span></p>
+      </div>
+    </div>
+  </section>
+
   <section id="mimik">
     <div class="wrap">
-      <div class="kicker"><b><span lang="de">Saal 2</span><span lang="en">Room 2</span></b><span lang="de">Mimik</span><span lang="en">Expressions</span></div>
+      <div class="kicker"><b><span lang="de">Saal 3</span><span lang="en">Room 3</span></b><span lang="de">Mimik</span><span lang="en">Expressions</span></div>
       <h2><span lang="de">Und jetzt mit <em>Mimik</em>.</span><span lang="en">And now with <em>expression</em>.</span></h2>
       <p class="sub"><span lang="de">Ein kurzes Video gibt den Takt vor. Das Porträt macht alles nach: staunen, zwinkern, sprechen. Unten rechts sehen Sie das Vorbild.</span><span lang="en">A short video sets the pace. The portrait copies it all: marvelling, winking, talking. The model is in the bottom right corner.</span></p>
       <div class="clips" id="clips">
@@ -529,9 +587,10 @@
     lp.setAttribute("ease", "0.13"); lp.setAttribute("smooth", "0.45");  // follows about 2x faster than the default (0.06 / 0.6), still a soft spring with no overshoot
     lp.setAttribute("reach", "0.3"); lp.setAttribute("range", "1");  // the paintings hang close together: the full turn is reached after a short way of the pointer (default 0.6 / 0.85 looked weak)
     lp.setAttribute("sharp", "1");  // paintings: brush strokes must not go soft between two frames; 1 (not 2) keeps the eyes following the pointer
-    lp.setAttribute("look-at", "#galerie-cta");
+    const hall = box.closest(".room");  // every room has its own button and its own light switch
+    lp.setAttribute("look-at", "#" + hall.querySelector(".room-cta .btn").id);
     lp.setAttribute("alt", box.dataset[root.dataset.lang === "en" ? "altEn" : "altDe"] || "");
-    if (box.dataset.face && document.getElementById("galerie").classList.contains("night")) { lp.setAttribute("face", box.dataset.face); lp.setAttribute("idle", "30"); }
+    if (box.dataset.face && hall.classList.contains("night")) { lp.setAttribute("face", box.dataset.face); lp.setAttribute("idle", "30"); }
     box.appendChild(lp); box.lp = lp;
   };
   const unmount = (box) => { if (box.lp) { box.lp.remove(); box.lp = null; } };
@@ -541,27 +600,29 @@
     pics.forEach((b) => io.observe(b));
   }
 
-  /* lights off: the pointer is a torch */
-  const room = document.getElementById("galerie"), night = document.getElementById("night");
-  night.addEventListener("click", () => {
-    const on = night.getAttribute("aria-pressed") !== "true";
-    night.setAttribute("aria-pressed", String(on));
-    room.classList.toggle("night", on);
-    // torch on: the painting in the light makes its own funny face (data-face) instead of the smile
-    // idle 30: the face stays while the torch rests on the painting (after the usual 4 s a still pointer counts as away)
-    for (const b of pics) if (b.lp && b.dataset.face) {
-      if (on) { b.lp.setAttribute("face", b.dataset.face); b.lp.setAttribute("idle", "30"); }
-      else { b.lp.removeAttribute("face"); b.lp.removeAttribute("idle"); }
-    }
-  });
-  const torch = (e) => {
-    if (!room.classList.contains("night")) return;
-    const r = room.getBoundingClientRect();
-    room.style.setProperty("--mx", `${e.clientX - r.left}px`);
-    room.style.setProperty("--my", `${e.clientY - r.top}px`);
-  };
-  addEventListener("pointermove", torch, { passive: true });
-  addEventListener("pointerdown", torch, { passive: true });
+  /* lights off: the pointer is a torch (each room has its own switch) */
+  for (const room of document.querySelectorAll(".room")) {
+    const night = room.querySelector(".switch"), mine = pics.filter((b) => room.contains(b));
+    night.addEventListener("click", () => {
+      const on = night.getAttribute("aria-pressed") !== "true";
+      night.setAttribute("aria-pressed", String(on));
+      room.classList.toggle("night", on);
+      // torch on: the painting in the light makes its own funny face (data-face) instead of the smile
+      // idle 30: the face stays while the torch rests on the painting (after the usual 4 s a still pointer counts as away)
+      for (const b of mine) if (b.lp && b.dataset.face) {
+        if (on) { b.lp.setAttribute("face", b.dataset.face); b.lp.setAttribute("idle", "30"); }
+        else { b.lp.removeAttribute("face"); b.lp.removeAttribute("idle"); }
+      }
+    });
+    const torch = (e) => {
+      if (!room.classList.contains("night")) return;
+      const r = room.getBoundingClientRect();
+      room.style.setProperty("--mx", `${e.clientX - r.left}px`);
+      room.style.setProperty("--my", `${e.clientY - r.top}px`);
+    };
+    addEventListener("pointermove", torch, { passive: true });
+    addEventListener("pointerdown", torch, { passive: true });
+  }
 
   /* room 2: clips play only while they are on screen */
   const vids = [...document.querySelectorAll(".clip video")];

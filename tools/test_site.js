@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
- * Browser test for the landing page gallery (site/index.html, rooms «Alte Meister» and «Mimik»).
+ * Browser test for the landing page gallery (site/index.html, rooms «Alte Meister», «Die Berühmten» and «Mimik»).
  *   (cd site && python -m http.server 8011) & node tools/test_site.js http://localhost:8011/
  */
 const { chromium, devices } = require("playwright");
@@ -16,82 +16,85 @@ async function run(browser, label, ctxOpts, small) {
   page.on("pageerror", (e) => errors.push(String(e)));
   page.on("response", (r) => { asked.push(r.url()); if (r.status() >= 400) missing.push(`${r.status()} ${r.url()}`); });
   await page.goto(url);
-  const want = await page.locator(".art-pic[data-portrait]").count();
-  check(`${label}: paintings on the wall`, want >= 6, String(want));
-  // walk down the wall, so every painting comes near the screen once
-  const tops = await page.evaluate(() => [...document.querySelectorAll(".art-pic")].map((b) => b.getBoundingClientRect().top + scrollY));
-  let ready = 0, flow = 0;
-  for (const top of [...new Set(tops.map((t) => Math.round(t / 200) * 200))]) {
-    await page.evaluate((y) => scrollTo(0, y - innerHeight / 2), top);
-    await page.waitForTimeout(400);
-  }
-  await page.locator("#galerie-cta").scrollIntoViewIfNeeded();
-  await page.waitForFunction(() => { const l = [...document.querySelectorAll(".art-pic looking-portrait")]; return l.length && l.every((p) => p.hasAttribute("data-ready") && p.view); }, null, { timeout: 60000 }).catch(() => {});
-  const st = await page.evaluate(() => [...document.querySelectorAll(".art-pic looking-portrait")].map((p) => ({ ready: p.hasAttribute("data-ready"), flow: !!p.view, lids: !!(p.view && p.view.hasLids), m: p.getAttribute("manifest") })));
-  ready = st.filter((s) => s.ready).length; flow = st.filter((s) => s.flow && s.lids).length;
-  check(`${label}: live portraits near the screen are ready`, st.length > 0 && ready === st.length, `${ready}/${st.length}`);
-  check(`${label}: smooth in-between frames + live lids (WebGL)`, flow === st.length, `${flow}/${st.length}`);
-  // sharp mode: the fine texture must not go soft and sharp again while the head turns (was 21 % on Van Gogh)
-  if (!small) {
-    const pump = await page.evaluate(async () => {
-      const el = document.querySelector(".art-pic looking-portrait"), c = el.canvas, w = c.width, h = c.height, n = el.n;
-      const detail = () => {
-        const d = c.getContext("2d").getImageData(0, 0, w, h).data, L = new Float32Array(w * h);
-        for (let i = 0; i < w * h; i++) L[i] = 0.299 * d[4 * i] + 0.587 * d[4 * i + 1] + 0.114 * d[4 * i + 2];
-        let s = 0;
-        for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const i = y * w + x; s += Math.abs(4 * L[i] - L[i - 1] - L[i + 1] - L[i - w] - L[i + w]); }
-        return s / (w * h);
-      };
-      // one grid step to the side of the middle: on the frame, and half way to the next one
-      const at = (gx) => { el.view.draw(el.ctx, gx, (n - 1) / 2, 0, 0, null); return detail(); };
-      const a = at((n - 1) / 2 + 1), m = at((n - 1) / 2 + 1.5), b = at((n - 1) / 2 + 2);
-      return 1 - m / ((a + b) / 2);
-    });
-    check(`${label}: texture stays sharp between two frames`, pump < 0.04, `${(pump * 100).toFixed(1)} % softer half way`);
-  }
-  check(`${label}: ${small ? "small" : "big"} files are used`, st.every((s) => s.m.includes("/s/") === small), st[0] && st[0].m);
-  if (!small) {
-    check(`${label}: all paintings are live at once`, st.length === want, `${st.length}/${want}`);
-    // pointer on the button: everyone looks there and smiles
-    await page.locator("#galerie-cta").hover();
-    await page.waitForTimeout(2500);
-    // only portraits on the screen animate (the others sleep)
-    const sm = await page.evaluate(() => [...document.querySelectorAll(".art-pic looking-portrait")].filter((p) => p.visible).map((p) => p.smileA));
-    check(`${label}: hover on the button -> all on screen smile`, sm.length >= 3 && sm.every((v) => v > 0.9), sm.map((v) => v.toFixed(2)).join(" "));
-    const b = await page.locator("#galerie-cta").boundingBox();
-    const dir = await page.evaluate(([bx, by]) => [...document.querySelectorAll(".art-pic looking-portrait")].map((p) => { const r = p.getBoundingClientRect(); return Math.sign(bx - (r.left + r.width / 2)) * p.cur.x >= -0.05 && p.cur.y > 0; }), [b.x + b.width / 2, b.y]);
-    check(`${label}: all look towards the button`, dir.every(Boolean), dir.join(" "));
-    // sharp="2" freezes the gaze (eyes come from the middle frame only): the gallery must use 1
-    const sh = await page.evaluate(() => [...document.querySelectorAll(".art-pic looking-portrait")].map((p) => p.getAttribute("sharp")));
-    check(`${label}: eyes follow the pointer (sharp mode 1)`, sh.length > 0 && sh.every((v) => v === "1"), sh.join(" "));
-    // pointer on one face: that one smiles, the others stop
-    await page.mouse.move(5, 5);
-    const first = page.locator(".art-pic looking-portrait").first();
-    await first.scrollIntoViewIfNeeded();
-    const fb = await first.boundingBox();
-    await page.mouse.move(fb.x + fb.width / 2, fb.y + fb.height * 0.45, { steps: 8 });
-    await page.waitForFunction(() => document.querySelector(".art-pic looking-portrait").smileA > 0.9, null, { timeout: 12000 }).catch(() => {});  // slow machines need longer
-    await page.waitForTimeout(600);
-    const near = await page.evaluate(() => [...document.querySelectorAll(".art-pic looking-portrait")].map((p) => p.smileA));
-    check(`${label}: pointer on a face -> it smiles`, near[0] > 0.9, near.map((v) => v.toFixed(2)).join(" "));
-    await page.locator("#night").click();
-    check(`${label}: light switch -> torch mode`, await page.evaluate(() => document.getElementById("galerie").classList.contains("night")));
-    // torch on a painting: it makes its own funny face (data-face) instead of the smile
-    await page.mouse.move(5, 5);
-    await first.scrollIntoViewIfNeeded();
-    const tb = await first.boundingBox();
-    await page.mouse.move(tb.x + tb.width / 2, tb.y + tb.height * 0.45, { steps: 8 });
-    await page.waitForFunction(() => { const p = document.querySelector(".art-pic looking-portrait"); return p.face === p.parentNode.dataset.face && p.smileA > 0.9; }, null, { timeout: 20000 }).catch(() => {});
-    const tf = await page.evaluate(() => { const ps = [...document.querySelectorAll(".art-pic looking-portrait")]; return { want: ps[0].parentNode.dataset.face, face: ps[0].face, a: ps[0].smileA, set: ps.map((p) => p.getAttribute("face")), kinds: new Set(ps.map((p) => p.parentNode.dataset.face)).size }; });
-    check(`${label}: torch on a painting -> its funny face`, !!tf.want && tf.face === tf.want && tf.a > 0.9, `${tf.face} ${tf.a.toFixed(2)}`);
-    await page.waitForTimeout(6000);  // the torch rests on the painting: the face must stay (a still pointer is "idle" after 4 s by default)
-    const stay = await page.evaluate(() => document.querySelector(".art-pic looking-portrait").smileA);
-    check(`${label}: the face stays while the torch rests there`, stay > 0.9, stay.toFixed(2));
-    check(`${label}: every painting has another face`, tf.kinds === tf.set.length && tf.set.every(Boolean), tf.set.join(" "));
-    await page.locator("#night").click();
-    await page.waitForTimeout(1500);
-    const back = await page.evaluate(() => [...document.querySelectorAll(".art-pic looking-portrait")].map((p) => p.getAttribute("face")));
-    check(`${label}: light on -> the smile is back`, back.every((v) => !v), back.join(" "));
+  for (const R of ["#galerie", "#ruhm"]) {
+    await page.evaluate((r) => { window.R = r; }, R);  // the checks below run in the page and read R there
+    const want = await page.locator(`${R} .art-pic[data-portrait]`).count();
+    check(`${label} ${R}: paintings on the wall`, want >= 6, String(want));
+    // walk down the wall, so every painting comes near the screen once
+    const tops = await page.evaluate(() => [...document.querySelectorAll(`${R} .art-pic`)].map((b) => b.getBoundingClientRect().top + scrollY));
+    let ready = 0, flow = 0;
+    for (const top of [...new Set(tops.map((t) => Math.round(t / 200) * 200))]) {
+      await page.evaluate((y) => scrollTo(0, y - innerHeight / 2), top);
+      await page.waitForTimeout(400);
+    }
+    await page.locator(`${R}-cta`).scrollIntoViewIfNeeded();
+    await page.waitForFunction(() => { const l = [...document.querySelectorAll(`${R} .art-pic looking-portrait`)]; return l.length && l.every((p) => p.hasAttribute("data-ready") && p.view); }, null, { timeout: 60000 }).catch(() => {});
+    const st = await page.evaluate(() => [...document.querySelectorAll(`${R} .art-pic looking-portrait`)].map((p) => ({ ready: p.hasAttribute("data-ready"), flow: !!p.view, lids: !!(p.view && p.view.hasLids), m: p.getAttribute("manifest") })));
+    ready = st.filter((s) => s.ready).length; flow = st.filter((s) => s.flow && s.lids).length;
+    check(`${label} ${R}: live portraits near the screen are ready`, st.length > 0 && ready === st.length, `${ready}/${st.length}`);
+    check(`${label} ${R}: smooth in-between frames + live lids (WebGL)`, flow === st.length, `${flow}/${st.length}`);
+    // sharp mode: the fine texture must not go soft and sharp again while the head turns (was 21 % on Van Gogh)
+    if (!small) {
+      const pump = await page.evaluate(async () => {
+        const el = document.querySelector(`${R} .art-pic looking-portrait`), c = el.canvas, w = c.width, h = c.height, n = el.n;
+        const detail = () => {
+          const d = c.getContext("2d").getImageData(0, 0, w, h).data, L = new Float32Array(w * h);
+          for (let i = 0; i < w * h; i++) L[i] = 0.299 * d[4 * i] + 0.587 * d[4 * i + 1] + 0.114 * d[4 * i + 2];
+          let s = 0;
+          for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const i = y * w + x; s += Math.abs(4 * L[i] - L[i - 1] - L[i + 1] - L[i - w] - L[i + w]); }
+          return s / (w * h);
+        };
+        // one grid step to the side of the middle: on the frame, and half way to the next one
+        const at = (gx) => { el.view.draw(el.ctx, gx, (n - 1) / 2, 0, 0, null); return detail(); };
+        const a = at((n - 1) / 2 + 1), m = at((n - 1) / 2 + 1.5), b = at((n - 1) / 2 + 2);
+        return 1 - m / ((a + b) / 2);
+      });
+      check(`${label} ${R}: texture stays sharp between two frames`, pump < 0.04, `${(pump * 100).toFixed(1)} % softer half way`);
+    }
+    check(`${label} ${R}: ${small ? "small" : "big"} files are used`, st.every((s) => s.m.includes("/s/") === small), st[0] && st[0].m);
+    if (!small) {
+      check(`${label} ${R}: all paintings are live at once`, st.length === want, `${st.length}/${want}`);
+      // pointer on the button: everyone looks there and smiles
+      await page.locator(`${R}-cta`).hover();
+      await page.waitForTimeout(2500);
+      // only portraits on the screen animate (the others sleep)
+      const sm = await page.evaluate(() => [...document.querySelectorAll(`${R} .art-pic looking-portrait`)].filter((p) => p.visible).map((p) => p.smileA));
+      check(`${label} ${R}: hover on the button -> all on screen smile`, sm.length >= 3 && sm.every((v) => v > 0.9), sm.map((v) => v.toFixed(2)).join(" "));
+      const b = await page.locator(`${R}-cta`).boundingBox();
+      const dir = await page.evaluate(([bx, by]) => [...document.querySelectorAll(`${R} .art-pic looking-portrait`)].map((p) => { const r = p.getBoundingClientRect(); return Math.sign(bx - (r.left + r.width / 2)) * p.cur.x >= -0.05 && p.cur.y > 0; }), [b.x + b.width / 2, b.y]);
+      check(`${label} ${R}: all look towards the button`, dir.every(Boolean), dir.join(" "));
+      // sharp="2" freezes the gaze (eyes come from the middle frame only): the gallery must use 1
+      const sh = await page.evaluate(() => [...document.querySelectorAll(`${R} .art-pic looking-portrait`)].map((p) => p.getAttribute("sharp")));
+      check(`${label} ${R}: eyes follow the pointer (sharp mode 1)`, sh.length > 0 && sh.every((v) => v === "1"), sh.join(" "));
+      // pointer on one face: that one smiles, the others stop
+      await page.mouse.move(5, 5);
+      const first = page.locator(`${R} .art-pic looking-portrait`).first();
+      await first.scrollIntoViewIfNeeded();
+      const fb = await first.boundingBox();
+      await page.mouse.move(fb.x + fb.width / 2, fb.y + fb.height * 0.45, { steps: 8 });
+      await page.waitForFunction(() => document.querySelector(`${R} .art-pic looking-portrait`).smileA > 0.9, null, { timeout: 12000 }).catch(() => {});  // slow machines need longer
+      await page.waitForTimeout(600);
+      const near = await page.evaluate(() => [...document.querySelectorAll(`${R} .art-pic looking-portrait`)].map((p) => p.smileA));
+      check(`${label} ${R}: pointer on a face -> it smiles`, near[0] > 0.9, near.map((v) => v.toFixed(2)).join(" "));
+      await page.locator(`${R} .switch`).click();
+      check(`${label} ${R}: light switch -> torch mode`, await page.evaluate(() => document.querySelector(R).classList.contains("night")));
+      // torch on a painting: it makes its own funny face (data-face) instead of the smile
+      await page.mouse.move(5, 5);
+      await first.scrollIntoViewIfNeeded();
+      const tb = await first.boundingBox();
+      await page.mouse.move(tb.x + tb.width / 2, tb.y + tb.height * 0.45, { steps: 8 });
+      await page.waitForFunction(() => { const p = document.querySelector(`${R} .art-pic looking-portrait`); return p.face === p.parentNode.dataset.face && p.smileA > 0.9; }, null, { timeout: 20000 }).catch(() => {});
+      const tf = await page.evaluate(() => { const ps = [...document.querySelectorAll(`${R} .art-pic looking-portrait`)]; return { want: ps[0].parentNode.dataset.face, face: ps[0].face, a: ps[0].smileA, set: ps.map((p) => p.getAttribute("face")), kinds: new Set(ps.map((p) => p.parentNode.dataset.face)).size }; });
+      check(`${label} ${R}: torch on a painting -> its funny face`, !!tf.want && tf.face === tf.want && tf.a > 0.9, `${tf.face} ${tf.a.toFixed(2)}`);
+      await page.waitForTimeout(6000);  // the torch rests on the painting: the face must stay (a still pointer is "idle" after 4 s by default)
+      const stay = await page.evaluate(() => document.querySelector(`${R} .art-pic looking-portrait`).smileA);
+      check(`${label} ${R}: the face stays while the torch rests there`, stay > 0.9, stay.toFixed(2));
+      check(`${label} ${R}: every painting has another face`, tf.kinds === tf.set.length && tf.set.every(Boolean), tf.set.join(" "));
+      await page.locator(`${R} .switch`).click();
+      await page.waitForTimeout(1500);
+      const back = await page.evaluate(() => [...document.querySelectorAll(`${R} .art-pic looking-portrait`)].map((p) => p.getAttribute("face")));
+      check(`${label} ${R}: light on -> the smile is back`, back.every((v) => !v), back.join(" "));
+    }
   }
   // clips
   const nv = await page.locator(".clip video").count();
