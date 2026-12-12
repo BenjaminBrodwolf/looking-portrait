@@ -244,9 +244,23 @@ class Renderer:
             d[0, 2, 0] += k * 0.001
             d[0, 1, 1] += k * 0.0003
             d[0, 2, 1] += k * -0.0003
+        elif kind in Renderer._MORE_FACES:  # stronger, funny faces (export.MORE_EXPRESSIONS): point, axis -> move
+            for (i, j), v in Renderer._MORE_FACES[kind].items():
+                d[0, i, j] += v
         else:
             raise ValueError(f"unknown expression {kind}")
         return d
+
+    _MORE_FACES = {
+        "augenauf": {(1, 1): 0.02, (2, 1): -0.02, (11, 1): -0.012, (15, 1): -0.012},  # eyes wide open, brows up
+        "schreck": {(1, 1): 0.024, (2, 1): -0.024, (11, 1): -0.016, (15, 1): -0.016, (14, 1): 0.014, (3, 1): -0.007, (7, 1): -0.007, (17, 2): -0.007},  # the same + a small tight mouth
+        "schielen": {(11, 0): 0.022, (15, 0): -0.022},  # cross-eyed
+        "kuss": {(14, 1): 0.022, (3, 1): -0.011, (7, 1): -0.011, (17, 2): -0.011},  # lips pursed (point 19 "pouting" tears a line into the cheek: not used)
+        "schmollen": {(14, 1): 0.03, (17, 1): -0.01, (3, 1): 0.006, (7, 1): 0.006, (1, 0): 0.018, (2, 0): -0.018, (1, 1): -0.0054, (2, 1): 0.0054},  # mouth corners down, brows together
+        "boese": {(1, 0): 0.034, (2, 0): -0.034, (1, 1): -0.022, (2, 1): 0.022, (14, 1): 0.02, (17, 1): -0.006},  # angry: brows down and together, tight mouth
+        "grinsen": {(14, 1): -0.03, (17, 1): 0.01, (17, 2): 0.0045, (13, 1): -0.004, (16, 1): -0.004, (3, 1): -0.005, (7, 1): -0.005, (1, 1): 0.014, (2, 1): -0.014},  # broad grin, lips closed, brows up
+        "traurig": {(1, 0): 0.03, (2, 0): -0.03, (1, 1): -0.009, (2, 1): 0.009},  # inner brow ends up (sad puppy)
+    }
 
     @torch.no_grad()
     def _raw(self, look_x, look_y, yaw, pitch, eye_x, eye_y, smile=0.0, eyes_closed=0.0, express="") -> np.ndarray:

@@ -113,3 +113,10 @@ Reaktion: `smile`, ein Name aus `mimik` (`brauen`, `zwinkern`, `skeptisch`) oder
 
     python tools/test_mimik.py          # Export, Server, Link, ZIP und der Browser
     python tools/test_einfach.py        # der einfache Editor mit beiden Extras und der Karte «Was macht das Portrait wann?»
+
+## More funny faces (web site gallery)
+
+`generate.py --expressions` also knows `augenauf`, `schreck`, `schielen`, `kuss`, `schmollen`, `traurig`, `boese`, `grinsen`
+(`export.MORE_EXPRESSIONS`, moves in `Renderer._MORE_FACES`). They are stronger than the three faces above and are made
+only when named: `alle` and the editors do not include them. Not every face works on every picture (see `site/galerie/README.md`).
+On lookingportrait.com each painting shows one of them while the torch shines on it (`data-face` in `site/index.html`).

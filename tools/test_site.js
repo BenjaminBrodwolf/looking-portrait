@@ -76,7 +76,19 @@ async function run(browser, label, ctxOpts, small) {
     check(`${label}: pointer on a face -> it smiles`, near[0] > 0.9, near.map((v) => v.toFixed(2)).join(" "));
     await page.locator("#night").click();
     check(`${label}: light switch -> torch mode`, await page.evaluate(() => document.getElementById("galerie").classList.contains("night")));
+    // torch on a painting: it makes its own funny face (data-face) instead of the smile
+    await page.mouse.move(5, 5);
+    await first.scrollIntoViewIfNeeded();
+    const tb = await first.boundingBox();
+    await page.mouse.move(tb.x + tb.width / 2, tb.y + tb.height * 0.45, { steps: 8 });
+    await page.waitForFunction(() => { const p = document.querySelector(".art-pic looking-portrait"); return p.face === p.parentNode.dataset.face && p.smileA > 0.9; }, null, { timeout: 20000 }).catch(() => {});
+    const tf = await page.evaluate(() => { const ps = [...document.querySelectorAll(".art-pic looking-portrait")]; return { want: ps[0].parentNode.dataset.face, face: ps[0].face, a: ps[0].smileA, set: ps.map((p) => p.getAttribute("face")), kinds: new Set(ps.map((p) => p.parentNode.dataset.face)).size }; });
+    check(`${label}: torch on a painting -> its funny face`, !!tf.want && tf.face === tf.want && tf.a > 0.9, `${tf.face} ${tf.a.toFixed(2)}`);
+    check(`${label}: every painting has another face`, tf.kinds === tf.set.length && tf.set.every(Boolean), tf.set.join(" "));
     await page.locator("#night").click();
+    await page.waitForTimeout(1500);
+    const back = await page.evaluate(() => [...document.querySelectorAll(".art-pic looking-portrait")].map((p) => p.getAttribute("face")));
+    check(`${label}: light on -> the smile is back`, back.every((v) => !v), back.join(" "));
   }
   // clips
   const nv = await page.locator(".clip video").count();

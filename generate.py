@@ -314,7 +314,7 @@ def main():
     settings["size"], settings["quality"], settings["body"] = a.size, a.quality, bool(a.body)
     if mimik:  # not part of the stamp above: adding an expression later keeps the frames that are done
         from lookingportrait.export import EXPRESSIONS
-        settings["expressions"] = "alle" if len(mimik) == len(EXPRESSIONS) else ",".join(mimik)
+        settings["expressions"] = "alle" if set(mimik) == set(EXPRESSIONS) else ",".join(mimik)
     if not a.full:  # where the square sits in the photo (a video made from the photo is laid exactly over it)
         layout["crop"] = crop_box(img, photo_lmk, a.zoom, a.shift_y)
     m = export(frames, a.out / name, name, n, a.size, a.quality, a.alt, layout,
