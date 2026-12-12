@@ -242,8 +242,42 @@ def main():
               "Webhook mit richtiger Signatur schaltet frei")
     bill.hook_key = ""
 
+    # ---- team pack: 10 portraits for CHF 50 in one payment
+    b = lea.json("GET", "/api/me")[1]["billing"]
+    check(b["pack"] == {"heads": 10, "price": "50", "each": "5"} and b["credits"] == 0, "/api/me nennt das Team-Paket: 10 für CHF 50")
+    check(Billing(data, None, env={"PACK_HEADS": "0"}).pack_heads == 0, "PACK_HEADS=0: kein Team-Paket")
+    new_head(lea, "vier")
+    te.wait_jobs(lea)
+    code, r = lea.json("POST", "/api/heads/vier/buy", {"pack": True})
+    g = pay.gateways[104]
+    check(code == 200 and r["link"] == g["link"] and g["amount"] == 5000 and g["body"]["sku"] == "pack"
+          and "Team-Paket, 10 Portraits" in g["body"]["purpose"], "Team-Paket kaufen: Bezahl-Seite für CHF 50.00")
+    check(lea.json("GET", "/api/me")[1]["billing"]["credits"] == 0, "Vor der Zahlung: noch nichts im Paket")
+    pay.pay(g["referenceId"])
+    lea.req("GET", f"/pay/back?o={g['referenceId']}")
+    lea.req("GET", f"/pay/back?o={g['referenceId']}")
+    b = lea.json("GET", "/api/me")[1]["billing"]
+    check(lea.json("GET", "/api/heads/vier/share")[1]["paid"] is True and b["credits"] == 9,
+          "Nach der Zahlung: dieses Portrait ist frei, 9 bleiben im Paket (auch bei zweimal bestätigen)")
+    new_head(lea, "fuenf")
+    te.wait_jobs(lea)
+    n = len(pay.gateways)
+    code, r = lea.json("POST", "/api/heads/fuenf/buy")
+    check(code == 200 and r == {"paid": True, "credits": 8} and len(pay.gateways) == n
+          and lea.json("GET", "/api/heads/fuenf/share")[1]["paid"] is True, "Nächstes Portrait: frei mit dem Paket, ohne Bezahl-Seite")
+    check(lea.json("POST", "/api/heads/fuenf/buy")[1] == {"paid": True}
+          and lea.json("GET", "/api/me")[1]["billing"]["credits"] == 8, "Schon frei: braucht kein zweites aus dem Paket")
+    orders = json.loads((data / ".orders.json").read_text()).values()
+    check(sum(o["chf"] for o in orders if o["state"] == "paid") == 7 * 3 + 50
+          and [o["head"] for o in orders if o.get("credit")] == ["fuenf"], "Bestellungen: CHF 50 einmal, das Paket-Portrait mit CHF 0")
+    edit.ACCOUNTS.add_credits(edit.ACCOUNTS.by_email("lea@example.ch")["id"], -8)
+    new_head(lea, "sechs")
+    te.wait_jobs(lea)
+    code, r = lea.json("POST", "/api/heads/sechs/buy")
+    check(code == 200 and r.get("link") and pay.gateways[105]["amount"] == 700, "Paket leer: wieder die Bezahl-Seite für CHF 7")
+
     # ---- jobs per month
-    bill.trial_renders = 0  # lea has 3 paid heads: 30 jobs per month
+    bill.trial_renders = -20  # lea has 5 paid heads: 50 jobs per month, minus 20 = 30
     check(bill.job_refused(edit.ACCOUNTS.by_email("lea@example.ch")) is None, "Bezahlte Köpfe geben mehr Rechnungen pro Monat")
     anon.req("POST", "/login/email", form={"email": "tim@example.ch"})
     tim = login(base, mails[-1])
@@ -272,7 +306,7 @@ def main():
           "Admin: Demo-Link wie bisher")
     users = ben.json("GET", "/api/accounts")[1]["users"]
     lu = next(x for x in users if x["email"] == "lea@example.ch")
-    check(lu["plan"] == "trial" and sorted(lu["paid"]) == ["drei", "lea-neu", "zwei"], "Konten-Seite bekommt Abo und bezahlte Köpfe")
+    check(lu["plan"] == "trial" and sorted(lu["paid"]) == ["drei", "fuenf", "lea-neu", "vier", "zwei"] and lu["credits"] == 0, "Konten-Seite bekommt Abo und bezahlte Köpfe")
     tu = next(x for x in users if x["email"] == "tim@example.ch")
     ben.json("POST", f"/api/accounts/{tu['id']}", {"plan": "friend"})
     check(new_head(tim, "tim")[0] == 200, "Admin stellt ein Konto auf «friend»: keine Test-Grenzen mehr")

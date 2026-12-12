@@ -238,6 +238,8 @@ class Stats:
                 continue
             chf, t = float(o.get("chf") or 0), o.get("paid_at") or o.get("created") or 0
             paid_orders.setdefault(o.get("uid"), []).append(o)
+            if o.get("credit"):  # a portrait unlocked from a team pack: the money came with the pack's order
+                continue
             money["total"] += chf
             money["count"] += 1
             money["month"] += chf if t >= month else 0

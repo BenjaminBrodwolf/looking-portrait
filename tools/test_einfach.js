@@ -253,6 +253,23 @@ const host = new URL(base).hostname;
     check("Test-Konto: Limite steht klar oben (1 von 3 Portraits, 2 von 6 Mal erstellt)", /Gratis-Portraits: 1 von 3 belegt/.test((await page.textContent("#trialBox")).replace(/\s+/g, " ")) && /Erstellen in diesem Monat: 2 von 6 gebraucht/.test((await page.textContent("#trialBox")).replace(/\s+/g, " ")));
     await shot("0c-test-konto-3");
     await page.unroute("**/api/me");
+    // team pack (10 for CHF 50): offered while unlocking; with portraits left in the pack no payment page is needed
+    const meWith = (credits) => page.route("**/api/me", async (r) => { const res = await r.fetch(); const j = await res.json(); j.billing = { trial: true, unpaid: [all[0]], paid: all.slice(1), price: "7", pay: true, free_heads: 3, jobs_used: 2, jobs_limit: 6, credits, pack: { heads: 10, price: "50", each: "5" } }; await r.fulfill({ response: res, json: j }); });
+    await page.route("**/api/heads/*/share", async (r) => { const res = await r.fetch(); const j = await res.json(); j.paid = false; j.code = null; await r.fulfill({ response: res, json: j }); });
+    const vis = (sel) => page.$eval(sel, (e) => !e.classList.contains("hidden") && e.offsetParent !== null);
+    await meWith(0);
+    await page.reload(); await on("home"); await page.waitForSelector("#tiles .grp");
+    check("Team-Paket: steht oben bei den Limiten", (await page.textContent("#trialBox")).includes("Team-Paket: 10 Portraits für CHF 50"));
+    await page.goto(base + "/web/einfach.html#fertig=" + encodeURIComponent(all[0])); await on("done"); await page.waitForSelector("#payBox:not(.hidden)");
+    check("Team-Paket: beim Freischalten gibt es den Knopf «Team-Paket für CHF 50» neben «Freischalten für CHF 7»", (await vis("#packRow")) && (await vis("#payGo")) && !(await vis("#payCredit")) && (await page.textContent("#payPack")) === "Team-Paket für CHF 50" && (await page.textContent("#packText")).includes("CHF 5 pro Portrait"));
+    await shot("0d-team-paket");
+    await page.unroute("**/api/me"); await meWith(9);
+    await page.reload(); await on("done"); await page.waitForSelector("#payCredit:not(.hidden)");
+    check("Team-Paket gekauft: «Freischalten (noch 9 im Paket)», kein Preis, kein zweites Paket", (await page.textContent("#payCredit")) === "Freischalten (noch 9 im Paket)" && !(await vis("#payGo")) && !(await vis("#packRow")));
+    await shot("0e-team-paket-uebrig");
+    await page.goto(base + "/web/einfach.html"); await on("home"); await page.waitForSelector("#tiles .grp");
+    check("Team-Paket gekauft: Kachel und Limiten sagen, wie viele übrig sind", (await page.textContent("#tiles [data-buy]")) === "Freischalten (noch 9 im Paket)" && /Du kannst noch 9 Portraits ohne Bezahlen freischalten/.test((await page.textContent("#trialBox")).replace(/\s+/g, " ")));
+    await page.unroute("**/api/me"); await page.unroute("**/api/heads/*/share");
   }
 
   // ---- home: rename, delete

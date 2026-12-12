@@ -649,7 +649,13 @@ def make_handler(data: Path, auth: Auth):
             if name.endswith("-preview"):
                 return self.send(400, "Ein Schnelltest lässt sich nicht freischalten.")
             try:
-                return self.json({"paid": False, "link": BILLING.buy(u, name, self.base_url(), self.lang())})
+                pack = bool(json.loads(self.body() or b"{}").get("pack"))
+            except (ValueError, AttributeError):
+                pack = False
+            if BILLING.use_credit(u, name):  # a portrait of the team pack is left: no payment page
+                return self.json({"paid": True, "credits": int((ACCOUNTS.user(u["id"]) or {}).get("credits") or 0)})
+            try:
+                return self.json({"paid": False, "link": BILLING.buy(u, name, self.base_url(), self.lang(), pack=pack)})
             except RuntimeError as e:
                 print("Payrexx-Fehler:", e, flush=True)
                 return self.send(502, "Die Bezahl-Seite ist gerade nicht erreichbar. Bitte später nochmals versuchen.")
@@ -1061,7 +1067,7 @@ def make_handler(data: Path, auth: Auth):
                 sp = ACCOUNTS.space(u["id"]) / "dist"
                 heads = sorted(p.parent.name for p in sp.glob("*/manifest.json")) if u["role"] != "admin" else []
                 users.append({**{k: u.get(k) for k in ("id", "email", "name", "role", "active", "gpu", "gpu_limit_usd", "pro", "lang",
-                                                         "plan", "paid", "created", "last_login")},
+                                                         "plan", "paid", "credits", "created", "last_login")},
                               "heads": heads, "month": month.get(u["id"], {}), "total": total.get(u["id"], {})})
             self.json({"users": users, "mail": ACCOUNTS.mail.on, "admin_month": month.get(ADMIN, {}),
                        "admin_total": total.get(ADMIN, {}), "viewing": self.viewing["id"] if self.viewing else None})

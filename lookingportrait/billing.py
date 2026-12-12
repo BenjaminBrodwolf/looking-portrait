@@ -11,6 +11,10 @@ What a trial account gets for free, and what a payment unlocks (per head, one-ti
   video with a watermark                      video without watermark (made at once from the kept clean file)
   TRIAL_RENDERS jobs per month (default 6)    +10 jobs per month and +1 USD GPU per month for each unlocked head
 
+Team pack: PACK_HEADS portraits (default 10) for PRICE_PACK_CHF (default 50) in ONE payment. The portrait the person
+is on is unlocked at once; the others are kept on the account ("credits") and each later «Freischalten» uses one of
+them, without a payment page. PACK_HEADS=0 turns the pack off.
+
 Accounts the admin invited (plan "friend") and the admin have no limits: nothing changes for them.
 The admin can also unlock heads by hand (accounts page) or set the plan of an account to "friend".
 
@@ -19,9 +23,11 @@ send the person there. Payrexx then calls POST /pay/hook (webhook) and sends the
 cases we ask the Payrexx API for the state of the gateway, so a faked call unlocks nothing.
 
 Env: PAYREXX_INSTANCE (the name in <name>.payrexx.com), PAYREXX_API_KEY (API secret), optional PAYREXX_WEBHOOK_KEY
-(signing key of the webhook), PRICE_HEAD_CHF, FREE_HEADS, TRIAL_RENDERS, TRIAL_GPU_USD.
+(signing key of the webhook), PRICE_HEAD_CHF, PACK_HEADS, PRICE_PACK_CHF, FREE_HEADS, TRIAL_RENDERS, TRIAL_GPU_USD.
 
 File under --data:  .orders.json  {id: {"uid", "head", "chf", "gateway", "state": "open"|"paid", "created", "paid_at"}}
+  an order of a team pack also has "pack": <portraits>; a portrait unlocked from a pack is an entry with
+  "credit": true, "chf": 0, "state": "paid" (no gateway), so the statistics know it was paid for.
 """
 import hashlib
 import hmac
@@ -57,6 +63,10 @@ class Billing:
         self.key = (env.get("PAYREXX_API_KEY") or "").strip()
         self.hook_key = (env.get("PAYREXX_WEBHOOK_KEY") or "").strip()
         self.price = round(float(env.get("PRICE_HEAD_CHF") or 7), 2)
+        self.pack_heads = int(env.get("PACK_HEADS") or 10)
+        self.pack_price = round(float(env.get("PRICE_PACK_CHF") or 50), 2)
+        if self.pack_heads < 2 or self.pack_price <= 0:
+            self.pack_heads = 0  # no team pack
         self.free_heads = int(env.get("FREE_HEADS") or 3)
         self.trial_renders = int(env.get("TRIAL_RENDERS") or 6)
         self.lock = threading.RLock()
@@ -151,9 +161,13 @@ class Billing:
         return (f"Du hast diesen Monat schon {used} Mal etwas erstellt. Mehr geht im Gratis-Test nicht. "
                 f"Schalte ein Portrait frei, dann geht es weiter. Oder schreib uns: hello@lookingportrait.com")
 
+    @staticmethod
+    def money(chf: float) -> str:
+        return f"{chf:.2f}".replace(".00", "")
+
     @property
     def price_text(self) -> str:
-        return f"{self.price:.2f}".replace(".00", "")
+        return self.money(self.price)
 
     def info(self, u: dict, dist: Path) -> dict:
         """For /api/me: what the page shows about trial and payment."""
@@ -163,6 +177,9 @@ class Billing:
                     "jobs_limit": self.trial_renders + PAID_RENDERS * len(u.get("paid") or [])}
         return {**jobs, "plan": u.get("plan"), "trial": self.limited(u), "paid": list(u.get("paid") or []),
                 "free_heads": self.free_heads, "price_chf": self.price, "price": self.price_text, "pay": self.on,
+                "credits": int(u.get("credits") or 0) if self.limited(u) else 0,
+                "pack": {"heads": self.pack_heads, "price": self.money(self.pack_price),
+                         "each": self.money(self.pack_price / self.pack_heads)} if self.pack_heads else None,
                 "unpaid": self.unpaid_heads(u, dist) if self.limited(u) else []}
 
     # ---- orders
@@ -191,16 +208,22 @@ class Billing:
         except (urllib.error.URLError, TimeoutError, ValueError) as e:
             raise RuntimeError(f"Payrexx nicht erreichbar: {e}") from e
 
-    def buy(self, u: dict, head: str, base_url: str, lang: str = "de") -> str:
-        """Starts the payment for one head. Returns the address of the payment page."""
+    def buy(self, u: dict, head: str, base_url: str, lang: str = "de", pack: bool = False) -> str:
+        """Starts the payment for one head, or for a team pack (this head and more to unlock later).
+        Returns the address of the payment page."""
         if not self.on:
             raise Refused("Bezahlen ist noch nicht eingerichtet. Schreib uns: hello@lookingportrait.com")
+        if pack and not self.pack_heads:
+            raise Refused("Das Team-Paket gibt es im Moment nicht.")
         oid = "lp-" + secrets.token_hex(8)
-        cents = round(self.price * 100)
+        price = self.pack_price if pack else self.price
+        cents = round(price * 100)
         back = f"{base_url}/pay/back?o={oid}"
         res = self.http("POST", "Gateway/", {
-            "amount": cents, "currency": "CHF", "referenceId": oid, "sku": "head",
-            "purpose": (f"Looking Portrait: unlock portrait «{head}»" if lang == "en"
+            "amount": cents, "currency": "CHF", "referenceId": oid, "sku": "pack" if pack else "head",
+            "purpose": ((f"Looking Portrait: team pack, {self.pack_heads} portraits" if lang == "en"
+                         else f"Looking Portrait: Team-Paket, {self.pack_heads} Portraits") if pack else
+                        f"Looking Portrait: unlock portrait «{head}»" if lang == "en"
                         else f"Looking Portrait: Portrait «{head}» freischalten"),
             "successRedirectUrl": back, "failedRedirectUrl": back + "&r=failed", "cancelRedirectUrl": back + "&r=cancel",
             "validity": 60, "language": "EN" if lang == "en" else "DE", "fields": {"email": {"value": u.get("email") or ""}}})
@@ -211,10 +234,23 @@ class Billing:
             raise RuntimeError(f"Payrexx: unerwartete Antwort {str(res)[:200]}") from e
         with self.lock:
             d = self._orders()
-            d[oid] = {"uid": u["id"], "head": head, "chf": self.price, "cents": cents, "gateway": gid, "state": "open",
-                      "created": round(time.time())}
+            d[oid] = {"uid": u["id"], "head": head, "chf": price, "cents": cents, "gateway": gid, "state": "open",
+                      "created": round(time.time()), **({"pack": self.pack_heads} if pack else {})}
             self._write(d)
         return link
+
+    def use_credit(self, u: dict, head: str) -> bool:
+        """Unlocks a head with one portrait of the team pack (no payment page). False when the pack is used up."""
+        if not self.accounts.take_credit(u["id"]):
+            return False
+        with self.lock:
+            d = self._orders()
+            now = round(time.time())
+            d["lp-" + secrets.token_hex(8)] = {"uid": u["id"], "head": head, "chf": 0, "cents": 0, "credit": True,
+                                               "state": "paid", "created": now, "paid_at": now}
+            self._write(d)
+        self.unlock(u["id"], head)
+        return True
 
     def order(self, oid: str) -> dict | None:
         return self._orders().get(oid) if ORDER.fullmatch(oid or "") else None
@@ -240,16 +276,20 @@ class Billing:
                 return True
             d[oid].update(state="paid", paid_at=round(time.time()))
             self._write(d)
-        self.unlock(o["uid"], o["head"])
+        new = self.unlock(o["uid"], o["head"])
+        if o.get("pack"):  # the rest of the pack waits on the account (all of it when this head was unlocked meanwhile)
+            self.accounts.add_credits(o["uid"], int(o["pack"]) - (1 if new else 0))
         return True
 
-    def unlock(self, uid: str, head: str):
-        self.accounts.add_paid(uid, head, gpu_plus=PAID_GPU_USD)
+    def unlock(self, uid: str, head: str) -> bool:
+        """True when the head was not unlocked before."""
+        new = self.accounts.add_paid(uid, head, gpu_plus=PAID_GPU_USD)
         try:
             space = self.accounts.space(uid)
             clean_videos(space, self.photo_of(space / "dist", head))
         except OSError as e:
             print("Video ohne Wasserzeichen ging nicht:", e, flush=True)
+        return new
 
     def hook(self, raw: bytes, signature: str | None) -> bool | None:
         """A webhook call from Payrexx. None = wrong signature. Else True (something was unlocked) or False."""
