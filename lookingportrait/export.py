@@ -14,6 +14,10 @@ from .paths import WEB
 # gesture that ends by itself after so many ms). The frames are made in render.py (Renderer._express).
 EXPRESSIONS = {"brauen": {"in": 300, "out": 500}, "zwinkern": {"in": 230, "out": 330, "once": 650},
                "skeptisch": {"in": 450, "out": 600}}
+# Stronger, funny faces (web site gallery: shown when the torch shines on a painting). Made only when asked
+# by name: "alle" and the editors do not include them. On some faces they smear (try one frame first).
+MORE_EXPRESSIONS = {"augenauf": {"in": 260, "out": 450}, "schreck": {"in": 220, "out": 500}, "schielen": {"in": 350, "out": 450},
+                    "kuss": {"in": 350, "out": 500}, "schmollen": {"in": 450, "out": 600}, "traurig": {"in": 450, "out": 600}, "boese": {"in": 350, "out": 600}, "grinsen": {"in": 350, "out": 550}}
 
 
 def expressions(text) -> list[str]:
@@ -21,7 +25,7 @@ def expressions(text) -> list[str]:
     names = text if isinstance(text, (list, tuple)) else str(text or "").replace(",", " ").split()
     if "alle" in names or "all" in names:
         return list(EXPRESSIONS)
-    return [k for k in EXPRESSIONS if k in names]
+    return [k for k in (*EXPRESSIONS, *MORE_EXPRESSIONS) if k in names]
 
 
 def frame_size(frames_dir: Path, max_side: int) -> tuple[int, int]:
@@ -304,7 +308,7 @@ def export(frames_dir: Path, out_dir: Path, name: str, grid: int, size: int, qua
         img = sprite(frames_dir, grid, w, h, quality, f"x-{key}_")
         flow, fmax = smile_flow_sprite(frames_dir, grid, w, h, kind=f"x-{key}_")
         faces[key] = {"img": f"{name}-x-{key}.webp", "flow": f"{name}-x-{key}-flow.webp", "flow-max": f"{fmax:g}",
-                      "bytes": len(img) + len(flow), **EXPRESSIONS[key]}
+                      "bytes": len(img) + len(flow), **{**EXPRESSIONS, **MORE_EXPRESSIONS}[key]}
         (out_dir / faces[key]["img"]).write_bytes(img)
         (out_dir / faces[key]["flow"]).write_bytes(flow)
 

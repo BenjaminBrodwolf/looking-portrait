@@ -11,7 +11,7 @@ Without WebGL (rare) the player shows the frames directly: then the face is soft
 the head is turned. Do not use this for portraits that run without sharp="1".
 
 Give it a high-quality export (generate.py --quality 100), so the pictures are compressed only once.
-Works on <name>.webp and <name>-smile.webp, with the eye outlines ("lids") from manifest.json.
+Works on <name>.webp, <name>-smile.webp and the faces <name>-x-<face>.webp, with the eye outlines ("lids") from manifest.json.
 """
 import argparse
 import io
@@ -154,6 +154,11 @@ def main():
     if ex.get("smile"):
         b, s, _ = slim(a.folder / ex["smile"], lids, n, q, a.blur, a.match)  # same quality as the main sprite
         print(f"{ex['smile']}: {b / 1e6:.2f} -> {s / 1e6:.2f} MB")
+    for key, f in (m.get("mimik") or {}).items():  # more faces: sprites like the smile's
+        if f.get("img") and (a.folder / f["img"]).exists():
+            b, s, _ = slim(a.folder / f["img"], lids, n, q, a.blur, a.match)
+            f["bytes"] = s + (a.folder / f["flow"]).stat().st_size
+            print(f"{f['img']}: {b / 1e6:.2f} -> {s / 1e6:.2f} MB")
     if a.flow_smooth > 0 and not m.get("flow_smooth"):
         calm_flow(a.folder / ex["flow"], n, a.flow_smooth)
         m["flow_smooth"] = a.flow_smooth
