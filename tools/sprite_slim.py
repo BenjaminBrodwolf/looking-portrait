@@ -114,12 +114,32 @@ def slim(path: Path, lids, n: int, quality, blur: float, match: int):
     return before, len(data), quality
 
 
+def calm_flow(path: Path, n: int, sigma: float):
+    """
+    Make the motion map (flow sprite) smoother. On paintings the measured motion follows cracks and brush
+    strokes that the model smeared in far-turned frames. The middle frame, moved by that map, then shows
+    fine waves (like wood grain) and streaks at the head edge. A soft blur per frame removes them.
+    sigma = blur radius in flow pixels at 600 px frames (the flow is 1/4 size, so 4 = 16 frame pixels).
+    """
+    import cv2
+    a = np.array(Image.open(path).convert("RGB"))
+    h, w = a.shape[0] // n, a.shape[1] // n
+    sig = sigma * w / 150
+    for r in range(n):
+        for c in range(n):
+            cell = a[r * h:(r + 1) * h, c * w:(c + 1) * w, :2].astype(np.float32)
+            cell = cv2.GaussianBlur(cell, (0, 0), sig, borderType=cv2.BORDER_REPLICATE)
+            a[r * h:(r + 1) * h, c * w:(c + 1) * w, :2] = np.clip(np.round(cell), 1, 255).astype(np.uint8)
+    Image.fromarray(a).save(path, "WEBP", lossless=True, quality=100, method=6)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("folder", type=Path)
     ap.add_argument("--quality", type=int, default=None, help="WebP quality of the result (default: found by --match)")
     ap.add_argument("--match", type=int, default=72, help="be at least as good as a plain WebP at this quality")
     ap.add_argument("--blur", type=float, default=5.0, help="blur radius in pixels at 600 px frames")
+    ap.add_argument("--flow-smooth", type=float, default=0, help="also make the motion map smoother (0 = leave it; 4 is good for paintings with a strong turn)")
     a = ap.parse_args()
     mp = a.folder / "manifest.json"
     m = json.loads(mp.read_text())
@@ -134,6 +154,10 @@ def main():
     if ex.get("smile"):
         b, s, _ = slim(a.folder / ex["smile"], lids, n, q, a.blur, a.match)  # same quality as the main sprite
         print(f"{ex['smile']}: {b / 1e6:.2f} -> {s / 1e6:.2f} MB")
+    if a.flow_smooth > 0 and not m.get("flow_smooth"):
+        calm_flow(a.folder / ex["flow"], n, a.flow_smooth)
+        m["flow_smooth"] = a.flow_smooth
+        print(f"{ex['flow']}: smoother (radius {a.flow_smooth:g})")
     m["slim"] = True
     if "extra_bytes" in m:
         m["extra_bytes"] = sum((a.folder / ex[k]).stat().st_size for k in ("flow", "smile", "smile-flow", "blink") if ex.get(k) and (a.folder / ex[k]).exists())
