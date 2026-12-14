@@ -8,7 +8,8 @@ const url = process.argv[2] || "http://localhost:8011/";
 let fails = 0;
 const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"}  ${name}  ${info}`); if (!ok) fails++; };
 
-async function run(browser, label, ctxOpts, small) {
+async function run(browser, label, ctxOpts, small, lite = small) {
+  if (process.env.ONLY && process.env.ONLY !== label) return;  // ONLY="desktop 2x" node tools/test_site.js: one run only
   const ctx = await browser.newContext(ctxOpts);
   const page = await ctx.newPage();
   const errors = [], missing = [], asked = [];
@@ -16,6 +17,11 @@ async function run(browser, label, ctxOpts, small) {
   page.on("pageerror", (e) => errors.push(String(e)));
   page.on("response", (r) => { asked.push(r.url()); if (r.status() >= 400) missing.push(`${r.status()} ${r.url()}`); });
   await page.goto(url);
+  // performance: at the top of the page only the paintings near the screen are live (it was all of room 1: 0.5 GB of pictures)
+  await page.waitForTimeout(800);
+  const atTop = await page.evaluate(() => document.querySelectorAll(".art-pic looking-portrait").length);
+  check(`${label}: few live portraits at the top of the page`, atTop <= 3, String(atTop));
+  let most = 0;
   for (const R of ["#galerie", "#ruhm"]) {
     await page.evaluate((r) => { window.R = r; }, R);  // the checks below run in the page and read R there
     const want = await page.locator(`${R} .art-pic[data-portrait]`).count();
@@ -26,6 +32,7 @@ async function run(browser, label, ctxOpts, small) {
     for (const top of [...new Set(tops.map((t) => Math.round(t / 200) * 200))]) {
       await page.evaluate((y) => scrollTo(0, y - innerHeight / 2), top);
       await page.waitForTimeout(400);
+      most = Math.max(most, await page.evaluate(() => document.querySelectorAll(".art-pic looking-portrait").length));
     }
     await page.locator(`${R}-cta`).scrollIntoViewIfNeeded();
     await page.waitForFunction(() => { const l = [...document.querySelectorAll(`${R} .art-pic looking-portrait`)]; return l.length && l.every((p) => p.hasAttribute("data-ready") && p.view); }, null, { timeout: 60000 }).catch(() => {});
@@ -51,7 +58,8 @@ async function run(browser, label, ctxOpts, small) {
       });
       check(`${label} ${R}: texture stays sharp between two frames`, pump < 0.04, `${(pump * 100).toFixed(1)} % softer half way`);
     }
-    check(`${label} ${R}: ${small ? "small" : "big"} files are used`, st.every((s) => s.m.includes("/s/") === small), st[0] && st[0].m);
+    // a normal screen (1x) shows the frames with no more pixels than the small files have; a sharp screen (2x) gets the big ones
+    check(`${label} ${R}: ${lite ? "small" : "big"} files are used`, st.every((s) => s.m.includes("/s/") === lite), st[0] && st[0].m);
     if (!small) {
       check(`${label} ${R}: all paintings are live at once`, st.length === want, `${st.length}/${want}`);
       // pointer on the button: everyone looks there and smiles
@@ -61,8 +69,8 @@ async function run(browser, label, ctxOpts, small) {
       const sm = await page.evaluate(() => [...document.querySelectorAll(`${R} .art-pic looking-portrait`)].filter((p) => p.visible).map((p) => p.smileA));
       check(`${label} ${R}: hover on the button -> all on screen smile`, sm.length >= 3 && sm.every((v) => v > 0.9), sm.map((v) => v.toFixed(2)).join(" "));
       const b = await page.locator(`${R}-cta`).boundingBox();
-      const dir = await page.evaluate(([bx, by]) => [...document.querySelectorAll(`${R} .art-pic looking-portrait`)].map((p) => { const r = p.getBoundingClientRect(); return Math.sign(bx - (r.left + r.width / 2)) * p.cur.x >= -0.05 && p.cur.y > 0; }), [b.x + b.width / 2, b.y]);
-      check(`${label} ${R}: all look towards the button`, dir.every(Boolean), dir.join(" "));
+      const dir = await page.evaluate(([bx, by]) => [...document.querySelectorAll(`${R} .art-pic looking-portrait`)].filter((p) => p.visible).map((p) => { const r = p.getBoundingClientRect(); return Math.sign(bx - (r.left + r.width / 2)) * p.cur.x >= -0.05 && p.cur.y > 0; }), [b.x + b.width / 2, b.y]);
+      check(`${label} ${R}: all on screen look towards the button`, dir.length >= 3 && dir.every(Boolean), dir.join(" "));
       // sharp="2" freezes the gaze (eyes come from the middle frame only): the gallery must use 1
       const sh = await page.evaluate(() => [...document.querySelectorAll(`${R} .art-pic looking-portrait`)].map((p) => p.getAttribute("sharp")));
       check(`${label} ${R}: eyes follow the pointer (sharp mode 1)`, sh.length > 0 && sh.every((v) => v === "1"), sh.join(" "));
@@ -115,13 +123,21 @@ async function run(browser, label, ctxOpts, small) {
   const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
   check(`${label}: no sideways scrolling`, wide <= 1, `${wide}px`);
   check(`${label}: no missing files`, missing.length === 0, missing.join(", "));
+  check(`${label}: never all paintings live at once`, most > 0 && most <= 11, String(most));
+  // away and back: the paintings come back live (their pictures wait on the GPU or are unpacked in the background)
+  await page.evaluate(() => scrollTo(0, 0)); await page.waitForTimeout(600);
+  await page.locator("#galerie-cta").scrollIntoViewIfNeeded();
+  const back = await page.waitForFunction(() => { const l = [...document.querySelectorAll("#galerie .art-pic looking-portrait")]; return l.length && l.every((p) => p.hasAttribute("data-ready") && p.view); }, null, { timeout: 30000 }).then(() => true, () => false);
+  check(`${label}: paintings are live again after scrolling away and back`, back);
   check(`${label}: no console errors`, errors.length === 0, errors.join(" | "));
   await ctx.close();
 }
 
 (async () => {
   const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--autoplay-policy=no-user-gesture-required"] });
-  await run(browser, "desktop", { viewport: { width: 1440, height: 900 } }, false);
+  await run(browser, "desktop", { viewport: { width: 1440, height: 900 } }, false, true);
+  // sharp screen: the big files. No motion checks here (4x the pixels: the software GPU of a test machine is too slow for their time limits)
+  await run(browser, "desktop 2x", { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 }, true, false);
   await run(browser, "phone", { ...devices["iPhone 13"] }, true);
   await browser.close();
   console.log(fails ? `\n${fails} FAILED` : "\nall ok");

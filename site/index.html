@@ -584,7 +584,10 @@
   const mount = (box) => {
     if (box.lp) return;
     const lp = document.createElement("looking-portrait");
-    lp.setAttribute("manifest", `${box.dataset.portrait}/${small ? "s/" : ""}manifest.json`);
+    // which size: the small pictures (420 px frames) are enough when the frame on the wall shows no more pixels than that
+    // (a normal screen); a sharp screen (2x) gets the big ones (600 px). Half the memory, same look.
+    const lite = small || box.getBoundingClientRect().width * (devicePixelRatio || 1) * 1.5 <= 450;
+    lp.setAttribute("manifest", `${box.dataset.portrait}/${lite ? "s/" : ""}manifest.json`);
     lp.setAttribute("smile-on", "both");
     lp.setAttribute("ease", "0.13"); lp.setAttribute("smooth", "0.45");  // follows about 2x faster than the default (0.06 / 0.6), still a soft spring with no overshoot
     lp.setAttribute("reach", "0.3"); lp.setAttribute("range", "1");  // the paintings hang close together: the full turn is reached after a short way of the pointer (default 0.6 / 0.85 looked weak)
@@ -598,7 +601,7 @@
   const unmount = (box) => { if (box.lp) { box.lp.remove(); box.lp = null; } };
   if ("IntersectionObserver" in window && window.customElements) {
     const io = new IntersectionObserver((es) => { for (const e of es) (e.isIntersecting ? mount : unmount)(e.target); },
-      { rootMargin: small ? "40% 0px" : "120% 0px" });
+      { rootMargin: small ? "40% 0px" : "50% 0px" });  // half a screen ahead: about one row of paintings is live besides the ones on screen (was 120 %: both rooms at once)
     pics.forEach((b) => io.observe(b));
   }
 
@@ -665,6 +668,6 @@
   frame();
 })();
 </script>
-<script src="assets/looking-portrait.js?v=4" defer></script>
+<script src="assets/looking-portrait.js?v=5" defer></script>
 </body>
 </html>
