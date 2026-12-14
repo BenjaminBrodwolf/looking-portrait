@@ -297,6 +297,7 @@ Diese Werte stellt der Editor ein (alle ruhig als Standard):
 - Der Kopf dreht sich in die echte Richtung zur Maus, auch schräg. Je weiter weg, desto mehr Drehung, mit weichem Ende.
 - Ohne Maus-Bewegung dreht der Kopf nach 4 s langsam zur Mitte zurück (oder zu `look-at`).
 - Ein Element mit `data-look-here` (z. B. ein Button) zieht beim Hover oder Fokus den Blick von allen Porträts an.
+- Ohne Änderung am Knopf: `look-here=".kaufen-knopf"` am Porträt (CSS-Selektor, auch in `manifest.json` unter `player`). Was dazu passt, gilt für dieses Porträt wie `data-look-here`.
   Mit Lächel-Bildern lächelt das Gesicht dabei.
 - Alle 3,5 bis 8 Sekunden blinzelt das Gesicht, weich: Lider zu, kurz halten, langsamer auf (manchmal zweimal kurz hintereinander). Einstellbar mit `blink-every`.
 - Weiche Bewegung ohne Stufen: das Script kennt für jedes der 49 Bilder, wohin sich jeder Punkt bewegt (Flow).

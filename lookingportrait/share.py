@@ -456,6 +456,8 @@ def guide(name: str = "mein-kopf", man: dict | None = None, hosted: str | None =
 </table>
 <p>Der Kopf schaut zu einem Knopf, wenn die Maus darauf ist, und lächelt: schreib <code>data-look-here</code> in den Knopf,
 z.&nbsp;B. <code>&lt;a href="/kontakt" data-look-here&gt;Kontakt&lt;/a&gt;</code>.</p>
+<p>Kannst du an deinem Knopf nichts ändern? Dann schreib im Editor den CSS-Selektor von deinem Knopf ins Feld «Welcher Knopf ist es auf deiner Seite?» (Schritt «Anpassen»). Das ist gespeichert und gilt von selbst. Du kannst den Selektor auch selbst in die Zeile schreiben:</p>
+<p><code>&lt;looking-portrait … look-here=".kaufen-knopf"&gt;</code></p>
 </section>
 
 <section>
@@ -471,7 +473,7 @@ z.&nbsp;B. <code>&lt;a href="/kontakt" data-look-here&gt;Kontakt&lt;/a&gt;</code
 <p><code>&lt;looking-portrait … react="hover:smile tap:zwinkern idle:brauen"&gt;</code></p>
 <table>
 <tr><th>Moment</th><th>Wann</th></tr>
-<tr><td><code>hover</code></td><td>Die Maus ist auf deinem Knopf (<code>data-look-here</code>)</td></tr>
+<tr><td><code>hover</code></td><td>Die Maus ist auf deinem Knopf (<code>data-look-here</code> oder dein Selektor)</td></tr>
 <tr><td><code>near</code></td><td>Die Maus ist nah am Gesicht</td></tr>
 <tr><td><code>click</code></td><td>Ein Klick auf deinen Knopf</td></tr>
 <tr><td><code>tap</code></td><td>Ein Klick auf das Portrait</td></tr>

@@ -105,6 +105,18 @@ const host = new URL(base).hostname;
   await page.waitForTimeout(700); await saved();
   m = await man("mein-foto");
   check("Stärke, Kopf-Drehung, Blick zum Knopf, selten blinzeln: gespeichert", m.player["smile-max"] === 0.5 && m.player.range === 0.5 && m.player["look-at"] === "[data-look-here]" && m.player["blink-every"] === "6 12" && m.player.react === "near:smile", JSON.stringify(m.player));
+  // «Welcher Knopf ist es auf deiner Seite?»: a CSS selector, saved as player "look-here"
+  const typeSel = async (t) => { await page.fill("#hereSel", t); await page.waitForTimeout(700); await saved(); return (await man("mein-foto")).player; };
+  let pl = await typeSel("((kein selektor");
+  check("Selektor falsch: Hinweis da, nichts gespeichert", pl["look-here"] === undefined && await page.$eval("#hereBad", (e) => !e.classList.contains("hidden")), JSON.stringify(pl));
+  pl = await typeSel(".kaufen-knopf,  #kontakt");
+  check("Selektor: gespeichert, im Bild gesetzt, «Zum Knopf» nimmt ihn dazu", pl["look-here"] === ".kaufen-knopf, #kontakt" && pl["look-at"] === "[data-look-here], .kaufen-knopf, #kontakt"
+    && await page.$eval("#hereBad", (e) => e.classList.contains("hidden")) && (await page.$eval("#stage looking-portrait", (e) => e.getAttribute("look-here"))) === ".kaufen-knopf, #kontakt", JSON.stringify(pl));
+  const idx = await page.evaluate(async () => (await fetch(`/dist/mein-foto/index.html?${Date.now()}`)).text());
+  check("Selektor steht im Export (index.html)", idx.includes('look-here=".kaufen-knopf, #kontakt"'));
+  pl = await typeSel("");
+  check("Selektor leer: Wert ist weg, auch im Bild", pl["look-here"] === undefined && pl["look-at"] === "[data-look-here]" && await page.$eval("#stage looking-portrait", (e) => !e.hasAttribute("look-here")), JSON.stringify(pl));
+  pl = await typeSel(".kaufen-knopf");
   await shot("3c-feiner", true);
   await page.click("#fineReset");
   check("Zurück auf Natürlich", (await pressed("move")) === "natural" && (await pressed("idle")) === "front");
@@ -157,6 +169,9 @@ const host = new URL(base).hostname;
   check("Code kopieren", (await page.evaluate(() => navigator.clipboard.readText())) === code);
   const pub = await ctx.request.get(url);
   check("Link geht ohne Login auf", pub.ok() && (await (await browser.newContext()).request.get(url)).ok());
+  check("Schritt 4: «Dein Knopf» zeigt den Selektor", (await page.textContent("#knopfSelCode")) === ".kaufen-knopf" && await page.$eval("#knopfSel", (e) => !e.classList.contains("hidden")) && await page.$eval("#knopfNoHtml", (e) => e.classList.contains("hidden")));
+  const pubMan = await (await ctx.request.get(url + "manifest.json")).json();
+  check("Selektor gilt mit dem Einbau-Code (manifest.json vom Link)", pubMan.player["look-here"] === ".kaufen-knopf", JSON.stringify(pubMan.player));
   await shot("4-einbauen");
 
   // ---- extra: video

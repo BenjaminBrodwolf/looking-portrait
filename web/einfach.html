@@ -167,6 +167,7 @@ details.how p{margin:.4rem 0 .2rem;color:var(--muted)}
 dialog{border:1px solid var(--line);border-radius:16px;background:var(--panel);color:var(--ink);padding:22px;width:min(460px,calc(100vw - 32px))}
 dialog::backdrop{background:rgba(0,0,0,.45)}
 dialog form{display:grid;gap:12px}
+.sl input[type=text]{padding:.5rem .6rem;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:inherit;width:100%;font:inherit;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.88rem}
 dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radius:10px;background:var(--bg);width:100%}
 @media (max-width:900px){
   .two,.edit,.paint,.done,.videoGrid{grid-template-columns:1fr}
@@ -311,7 +312,12 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
               <li>Geht die Maus auf diesen Knopf, schaut das Portrait hin.</li>
               <li>Probier es hier: Geh mit der Maus auf den Beispiel-Knopf <b>«Jetzt kaufen»</b> im Bild.</li></ol>
             <p style="margin:.4rem 0 0"><button class="btn small" id="showCta" type="button">Beispiel-Knopf zeigen</button></p>
-            <p style="margin:.4rem 0 0;color:var(--muted)">Welcher Knopf es auf deiner Seite ist, bestimmst du im Schritt «Einbauen». Dort steht, wie es geht.</p></div>
+            <p style="margin:.4rem 0 0;color:var(--muted)">Welcher Knopf es auf deiner Seite ist, sagst du gleich hier unten. Oder später im Schritt «Einbauen».</p></div>
+          <div class="sl" id="hereRow"><label for="hereSel">Welcher Knopf ist es auf deiner Seite?</label>
+            <input type="text" id="hereSel" maxlength="200" placeholder="Zum Beispiel: .kaufen-knopf" autocomplete="off" autocapitalize="off" spellcheck="false">
+            <p style="margin:.3rem 0 0;color:var(--muted)">Schreib hier den CSS-Selektor von deinem Knopf, zum Beispiel .kaufen-knopf oder #kontakt. Dann musst du an deinem Knopf nichts ändern. Mehrere Knöpfe trennst du mit einem Komma.</p>
+            <p style="margin:.3rem 0 0;color:var(--muted)">Du kannst das Feld leer lassen. Dann markierst du den Knopf im Schritt «Einbauen» selbst.</p>
+            <p class="hidden" id="hereBad" role="alert" style="margin:.3rem 0 0;color:var(--err-ink)">Das ist kein gültiger CSS-Selektor. Er ist nicht gespeichert.</p></div>
           <div class="sl" id="smileMaxRow"><label for="smileMax">Wie stark lächelt es?</label>
             <input type="range" id="smileMax" data-k="smile-max" min="0.3" max="1" step="0.05">
             <div class="ends"><span>Nur leicht</span><span>Stark</span></div></div></div>
@@ -412,9 +418,14 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
         <div class="row"><button class="btn primary" id="copyCode">Code kopieren</button><a class="btn" id="zipBtn" download title="Alle Dateien, wenn du sie auf deinem eigenen Server haben willst">ZIP laden</a></div>
         <div class="how2 knopf" id="knopfHow"><strong>Dein Knopf</strong>
           <p style="margin:.3rem 0" id="knopfText"></p>
+          <div class="hidden" id="knopfSel"><p style="margin:.3rem 0">Dein Knopf ist schon bestimmt. Das Portrait reagiert auf alles, was zu diesem Selektor passt:</p>
+            <pre id="knopfSelCode" style="margin:.3rem 0"></pre>
+            <p style="margin:.3rem 0;color:var(--muted)">Du musst an deinem Knopf nichts ändern. Den Selektor änderst du im Schritt «Anpassen» bei «Was macht das Portrait wann?».</p>
+            <p style="margin:.7rem 0 .3rem"><b>Noch ein Knopf?</b> Das geht auch so:</p></div>
           <p style="margin:.3rem 0">Schreib dazu <code>data-look-here</code> in deinen Knopf oder Link. Zum Beispiel:</p>
           <pre id="knopfCode" style="margin:.3rem 0">&lt;a href="/kaufen" data-look-here&gt;Jetzt kaufen&lt;/a&gt;</pre>
           <p style="margin:.3rem 0;color:var(--muted)">Du kannst das Wort in mehrere Knöpfe schreiben. Ohne das Wort schaut das Portrait nur der Maus nach.</p>
+          <p style="margin:.3rem 0;color:var(--muted)" id="knopfNoHtml">Kannst du an deinem Knopf nichts ändern? Dann schreib im Schritt «Anpassen» den CSS-Selektor von deinem Knopf ins Feld «Welcher Knopf ist es auf deiner Seite?».</p>
           <div class="hidden" id="knopfMimik"><p style="margin:.7rem 0 .3rem"><b>Eigene Mimik für einen Knopf.</b> Schreib <code>data-lp-mimik</code> und den Namen der Mimik dazu: <code>brauen</code>, <code>zwinkern</code> oder <code>skeptisch</code>. Zum Beispiel:</p>
             <pre style="margin:.3rem 0">&lt;a href="/kontakt" data-look-here data-lp-mimik="zwinkern"&gt;Schreib mir&lt;/a&gt;</pre></div>
           <div class="hidden" id="knopfVideo"><p style="margin:.7rem 0 .3rem"><b>Video bei einem Klick.</b> Schreib <code>data-lp-video</code> in einen Knopf. Ein Klick darauf spielt das Video im Portrait ab. Zum Beispiel:</p>
@@ -516,6 +527,9 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
   const BLINK = { rare: "6 12", normal: "3.5 8", often: "2 4.5" };
   const BLINK_ON = BLINK.normal;
   const LOOK_BUTTON = "[data-look-here]";
+  // «Zum Knopf» when the mouse is away: the marked buttons, and the ones the customer's own selector names
+  const lookButton = () => (player["look-here"] ? `${LOOK_BUTTON}, ${player["look-here"]}` : LOOK_BUTTON);
+  const validSelector = (t) => { try { document.createDocumentFragment().querySelector(t); return true; } catch { return false; } };
   const slug = (t) => String(t || "").toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss")
     .normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
   const CALM_EYES = { gaze: 1.4, "gaze-limit": 0.5 };
@@ -946,6 +960,7 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
     show($("#smileHover"), !!(rx.hover || rx.click)); show($("#smileMaxRow"), used.includes("smile"));
     show($("#vidUnused"), !!cur?.manifest.video && !used.includes("video"));
     document.querySelectorAll("#v-edit input[type=range]").forEach((r) => { r.value = player[r.dataset.k] ?? SLIDER_DEFAULT[r.dataset.k]; });
+    if (document.activeElement !== $("#hereSel")) { $("#hereSel").value = player["look-here"] || ""; show($("#hereBad"), false); }
   }
   function flashCta() {
     const c = $("#cta"); if (!c) return;
@@ -958,7 +973,7 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
     if (q === "move") Object.assign(player, MOVE[v], calmEyes() ? CALM_EYES : {});
     if (q === "face") { el.mimik?.(v); return; }   // only to look at it
     if (q === "blink") player["blink-every"] = v === "off" ? "0" : BLINK[v];
-    if (q === "idle") { if (v === "button") player["look-at"] = LOOK_BUTTON; else { delete player["look-at"]; el.removeAttribute("look-at"); } }
+    if (q === "idle") { if (v === "button") player["look-at"] = lookButton(); else { delete player["look-at"]; el.removeAttribute("look-at"); } }
     applyPlayer(); showAnswers(); save();
     if (q === "blink" && v !== "off") el.blinkNow?.();
     if (q === "idle" && v === "button") flashCta();
@@ -973,6 +988,16 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
     if (v !== "none" && (a === "hover" || a === "click")) flashCta();
   }));
   $("#showCta").onclick = flashCta;
+  // «Welcher Knopf ist es auf deiner Seite?»: a CSS selector, saved as player "look-here". Empty = not set.
+  $("#hereSel").addEventListener("input", () => {
+    if (!cur) return;
+    const t = $("#hereSel").value.trim().replace(/\s+/g, " "), ok = !t || validSelector(t);
+    show($("#hereBad"), !ok);
+    if (!ok) return;   // a half-typed selector is not saved
+    if (t) player["look-here"] = t; else { delete player["look-here"]; el?.removeAttribute("look-here"); }
+    if (player["look-at"]) player["look-at"] = lookButton();
+    applyPlayer(); save();
+  });
   $("#mimikMake").onclick = async () => {
     if (!cur) return;
     $("#mimikMake").disabled = true;
@@ -1239,6 +1264,8 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
     const sm = cur.manifest.player?.["smile-on"] ?? "hover", hasSmile = !!cur.manifest.extras?.smile;
     $("#knopfText").textContent = hasSmile && sm === "hover" ? "Du hast gewählt: Das Portrait lächelt bei einem Knopf. Jetzt sagst du ihm, welcher Knopf das auf deiner Seite ist."
       : "Wenn du willst, schaut das Portrait zu einem Knopf auf deiner Seite, sobald die Maus darauf ist.";
+    const hereSel = cur.manifest.player?.["look-here"] || "";
+    show($("#knopfSel"), !!hereSel); show($("#knopfNoHtml"), !hereSel); show($("#knopfText"), !hereSel); $("#knopfSelCode").textContent = hereSel;
     show($("#knopfMimik"), !!Object.keys(cur.manifest.mimik || {}).length); show($("#knopfVideo"), !!cur.manifest.video);
     clearTimeout(payTimer);
     if (payBack) {

@@ -55,7 +55,17 @@ from lookingportrait import share, storage
 
 NAME = re.compile(r"^[a-z0-9][a-z0-9_-]{0,60}$")
 PLAYER_KEYS = {"body", "gaze", "gaze-limit", "breathe", "ease", "damping", "smooth", "reach", "range", "idle", "look-at", "morph", "fade-ms", "blink-every",
-               "blink-ms", "blink-double", "smile-on", "smile-max", "smile-in", "smile-out", "face", "video-on", "video-sound", "react"}
+               "blink-ms", "blink-double", "smile-on", "smile-max", "smile-in", "smile-out", "face", "video-on", "video-sound", "react", "look-here"}
+
+
+def clean_player(data) -> dict:
+    """The player values the editors may save. "look-here" is a CSS selector typed by the customer: a short text, or left out."""
+    player = {k: v for k, v in (data or {}).items() if k in PLAYER_KEYS}
+    sel = player.pop("look-here", None)
+    if isinstance(sel, str) and sel.strip():
+        player["look-here"] = " ".join(sel.split())[:200]
+    return player
+
 SCRIPTS = {"cpu": "generate.py", "gpu": "lookingportrait/gpu_generate.py"}
 RENDER_KEYS = {"yaw", "pitch", "pitch_up", "eye_x", "eye_y", "smile", "smile_open", "eyes", "grid", "size", "quality", "head", "body",
                "expressions"}
@@ -803,7 +813,7 @@ def make_handler(data: Path, auth: Auth):
             man_path = d / "manifest.json"
             man = json.loads(man_path.read_text(encoding="utf-8"))
             if what == "manifest":
-                player = {k: v for k, v in (data.get("player") or {}).items() if k in PLAYER_KEYS}
+                player = clean_player(data.get("player"))
                 nxt = {k: v for k, v in (data.get("next_render") or {}).items() if k in RENDER_KEYS}
                 if player:
                     man["player"] = player
@@ -912,7 +922,7 @@ def make_handler(data: Path, auth: Auth):
             nxt = {k: v for k, v in (data.get("next_render") or {}).items() if k in RENDER_KEYS}
             if nxt:
                 m["next_render"] = nxt
-            player = {k: v for k, v in (data.get("player") or {}).items() if k in PLAYER_KEYS}
+            player = clean_player(data.get("player"))
             if player:
                 m["player"] = player
             write_pages(nd, m)

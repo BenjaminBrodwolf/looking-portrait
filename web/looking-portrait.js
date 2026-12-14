@@ -76,6 +76,9 @@
  *
  * Any element with the attribute data-look-here (e.g. a button) pulls the gaze of
  * every portrait while it is hovered or focused.
+ *   look-here=".buy, #contact"      CSS selector: the elements it matches count for THIS portrait like
+ *                                   data-look-here elements (gaze, hover and click reactions). For pages where
+ *                                   you cannot write into the HTML of the button. Also read from manifest.json.
  *
  * More faces than the smile ("Mimik": eyebrows up, a wink, a sceptical look), if the export has them
  * (manifest.json "mimik", made with generate.py --expressions):
@@ -93,7 +96,7 @@
  *
  * Reactions: what the portrait does for each thing the visitor does. One attribute, pairs "action:reaction":
  *   react="hover:smile click:zwinkern idle:brauen leave:skeptisch tap:video"
- *   actions:   hover (mouse on a data-look-here element)   near (mouse close to the face)
+ *   actions:   hover (mouse on a data-look-here element, or one that look-here matches)   near (mouse close to the face)
  *              click (a click on a data-look-here element) tap (a click on the portrait)
  *              idle (mouse still for "idle" seconds)       leave (mouse leaves the page)
  *              show (the portrait scrolls into view)
@@ -232,25 +235,32 @@
   // an element with data-lp-mimik="name" shows that face while hovered or focused; data-lp-video plays the video
   let mimikHere = null, videoHere = null;
   const closest = (el, sel) => (el && el.closest ? el.closest(sel) : null);
+  // look-here="selector" of a portrait: the element under the mouse / with the focus, to test against that selector
+  let overEl = null, focusEl = null, hereStamp = 0;
+  const closestSafe = (el, sel) => { try { return closest(el, sel); } catch { return null; } };   // a wrong selector: no match
   const playAll = (how) => { for (const p of all) p.playVideo(how); };
   document.addEventListener("pointerover", (e) => {
     lookHere = findHere(e.target); mimikHere = closest(e.target, "[data-lp-mimik]");
+    overEl = e.target; focusEl = null; hereStamp++;   // like data-look-here: the mouse on another element ends the focus pull
     const v = closest(e.target, '[data-lp-video="hover"]');
     if (v && v !== videoHere) playAll("hover");
     videoHere = v; wake();
   }, { passive: true });
   document.addEventListener("focusin", (e) => {
     const h = findHere(e.target); if (h) { lookHere = h; wake(); }
+    focusEl = e.target; hereStamp++; wake();
     const m = closest(e.target, "[data-lp-mimik]"); if (m) { mimikHere = m; wake(); }
   });
   document.addEventListener("focusout", (e) => {
     if (findHere(e.target) === lookHere) { lookHere = null; wake(); }
+    if (focusEl) { focusEl = null; hereStamp++; wake(); }
     if (closest(e.target, "[data-lp-mimik]") === mimikHere) { mimikHere = null; wake(); }
   });
   document.addEventListener("click", (e) => {
     const v = closest(e.target, "[data-lp-video]");
     if (v && v.getAttribute("data-lp-video") !== "hover") playAll("click");
-    if (findHere(e.target)) for (const p of all) p.reactTo("click");
+    const h = findHere(e.target);
+    for (const p of all) if (h || p.ownHere(e.target)) p.reactTo("click");
   });
   const ACTIONS = ["hover", "near", "click", "tap", "idle", "leave", "show"];
 
@@ -708,6 +718,24 @@
       if (this.hasAttribute("manifest")) this.loadManifest(); else this.layout();
       if (this.img && this.extra.flow && !this.view) this.startFlow();  // moved in the page
       if (this.img) this.bodyCheck();
+    }
+
+    /** The element of this portrait's "look-here" selector that holds `el` (or null). */
+    ownHere(el) {
+      const sel = (this.opt("look-here") || "").trim();
+      return sel ? closestSafe(el, sel) : null;
+    }
+
+    /** The element that pulls the gaze now: a hovered or focused data-look-here element, or one that "look-here" matches. */
+    here() {
+      if (lookHere) return lookHere;
+      const sel = (this.opt("look-here") || "").trim();
+      if (!sel) return null;
+      if (this.hereStamp !== hereStamp || this.hereSel !== sel) {
+        this.hereStamp = hereStamp; this.hereSel = sel;
+        this.hereEl = closestSafe(focusEl, sel) || closestSafe(overEl, sel);
+      }
+      return this.hereEl && this.hereEl.isConnected ? this.hereEl : null;
     }
 
     /** An attribute, or else the value from manifest.json, or else null. */
@@ -1189,10 +1217,12 @@
       const f = dt / (1000 / 60); // frames at 60 fps, so the feel is the same on 120 Hz screens
       idleMs = Math.max(idleMs, num(this, "idle") * 1000);
       const idle = !pointer.inside || now - pointer.t > num(this, "idle") * 1000;
-      const sel = this.opt("look-at");
+      const sel = this.opt("look-at"), lookHere = this.here();   // from here on: this portrait's own "look here" element
       if (this.vid) this.videoStep(now);
       const hold = !!this.vid;  // the video starts at the photo's own pose: look straight while it runs
-      const spot = hold ? null : lookHere || (idle && sel ? document.querySelector(sel) : null);
+      let idleSpot = null;
+      if (idle && sel && !lookHere) { try { idleSpot = document.querySelector(sel); } catch { /* a wrong selector: look to the front */ } }
+      const spot = hold ? null : lookHere || idleSpot;
       const reachPx = Math.max(innerWidth, innerHeight) * num(this, "reach");
       const range = Math.min(1, Math.max(0.05, num(this, "range")));
       let goal = null;

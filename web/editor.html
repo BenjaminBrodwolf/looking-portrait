@@ -74,6 +74,7 @@ details.card[open]>summary::after{content:"–"}
 .row input[type=range]{grid-column:1/-1;width:100%;accent-color:var(--accent)}
 .row small{grid-column:1/-1;color:var(--muted);font-size:.8rem;line-height:1.3}
 .row select{grid-column:1/-1;padding:.35rem;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+.row input[type=text]{padding:.35rem .45rem;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:inherit;font-size:.85rem}
 .row.check{grid-template-columns:auto 1fr}
 .warn{background:var(--warn-bg);color:var(--warn-ink);border-radius:10px;padding:.7rem .9rem;font-size:.9rem;margin:0 0 .8rem}
 .warn strong{display:block;margin-bottom:.15rem}
@@ -546,6 +547,8 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
         options: [["none", "nichts", ""], ["smile", "Lächeln", ""], ["brauen", "Augenbrauen hoch", "Nur wenn das Portrait mit «Mehr Mimik» erstellt ist."],
                   ["zwinkern", "Zwinkern", "Nur wenn das Portrait mit «Mehr Mimik» erstellt ist."], ["skeptisch", "Skeptisch", "Nur wenn das Portrait mit «Mehr Mimik» erstellt ist."],
                   ["video", "Video abspielen", "Nur wenn am Portrait ein Video hängt (einfacher Editor, Seite «Video»)."]] })),
+    { g: "react", k: "look-here", label: "Knopf auf der Webseite (CSS-Selektor)", type: "text", def: "", placeholder: "Zum Beispiel: .kaufen-knopf",
+      hint: "Was zu diesem Selektor passt, gilt wie ein Element mit data-look-here: Der Kopf schaut hin, und «Maus auf einem Knopf» und «Klick auf einen Knopf» gelten dafür. So muss der Kunde sein HTML nicht ändern. Mehrere Selektoren trennst du mit einem Komma. Leer = nur Elemente mit data-look-here. Hier im Editor gilt immer der «Test-Knopf»." },
     { g: "frames", k: "morph", label: "Wie wechseln die Bilder?", type: "select", def: "fade",
       options: [["flow", "fliessend (empfohlen)", "Der Browser macht jedes Zwischenbild live aus den Bewegungs-Daten. Ganz weich, scharf, ohne Stufen. Braucht WebGL, sonst automatisch «überblenden»."],
                 ["fade", "überblenden", "Zeigt immer das nächste der fertigen Bilder. Beim Wechsel wird kurz überblendet. Man sieht kleine Stufen."],
@@ -638,6 +641,8 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
       row.innerHTML = `<label for="${id}">${c.label}</label><span></span><select id="${id}">${c.options.filter((o) => !o[3]).map(opt).join("")}${groups.map((g) => `<optgroup label="${g}">${c.options.filter((o) => o[3] === g).map(opt).join("")}</optgroup>`).join("")}</select><small class="desc"></small>`;
     } else if (c.type === "check") {
       row.innerHTML = `<input type="checkbox" id="${id}"><label for="${id}">${c.label}</label>`;
+    } else if (c.type === "text") {
+      row.innerHTML = `<label for="${id}">${c.label}</label><span></span><input type="text" id="${id}" maxlength="200" placeholder="${c.placeholder || ""}" autocomplete="off" autocapitalize="off" spellcheck="false" style="grid-column:1/-1;width:100%;font-family:ui-monospace,Menlo,monospace"><small class="desc" role="alert"></small>`;
     } else {
       row.innerHTML = `<label for="${id}">${c.label}</label><output for="${id}"></output><input type="range" id="${id}" min="${c.min}" max="${c.max}" step="${c.step}">`;
     }
@@ -655,6 +660,13 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
       if (c.type === "select") row.querySelector(".desc").textContent = (c.options.find((x) => x[0] === String(v)) || [])[2] || "";
     };
     input.addEventListener("input", () => {
+      if (c.type === "text") {   // a CSS selector: a wrong (half-typed) one is not used and not saved
+        const t = input.value.trim().replace(/\s+/g, " ");
+        let ok = true; try { if (t) document.createDocumentFragment().querySelector(t); } catch { ok = false; }
+        row.querySelector(".desc").textContent = ok ? "" : "Das ist kein gültiger CSS-Selektor. Er ist nicht gespeichert.";
+        if (!ok) return;
+        store[c.k] = t; onChange(c); return;
+      }
       const v = c.type === "check" ? input.checked : c.type === "select" ? input.value : parseFloat(input.value);
       c.set(v); onChange(c);
     });
@@ -689,6 +701,7 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
     for (const c of FEEL) {
       if (c.k.startsWith("blink-") && ["blink-min", "blink-max", "blink-off"].includes(c.k)) continue;
       if (c.k.startsWith("rx-")) continue;
+      if (c.type === "text") { if (values[c.k]) a[c.k] = values[c.k]; continue; }   // empty = not written
       a[c.k] = values[c.k];
     }
     // reactions: one value "react" ("hover:smile tap:video"). Nothing chosen: not written, the smile settings count
@@ -705,6 +718,7 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
     if ($("#testSmile").checked) a["smile-on"] = "always"; // test only, never saved
     for (const [k, v] of Object.entries(a)) if (el.getAttribute(k) !== String(v)) el.setAttribute(k, v);
     if (a.react === undefined) el.removeAttribute("react");
+    if (a["look-here"] === undefined) el.removeAttribute("look-here");
     updateCode();
   }
   // test: blink again and again (not saved)
@@ -748,7 +762,7 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
     const p = player || {};
     FEEL.find((c) => c.k === "morph").def = head?.manifest?.extras?.flow ? "flow" : "fade";
     for (const c of FEEL) c.set(c.def);
-    for (const c of FEEL) if (p[c.k] !== undefined) c.set(c.type === "select" ? String(p[c.k]) : parseFloat(p[c.k]));
+    for (const c of FEEL) if (p[c.k] !== undefined) c.set(c.type === "select" || c.type === "text" ? String(p[c.k]) : parseFloat(p[c.k]));
     reactWas = p.react !== undefined;
     for (const pair of String(p.react || "").split(/\s+/)) {
       const [a, r] = pair.split(":"), c = FEEL.find((x) => x.k === "rx-" + a);
