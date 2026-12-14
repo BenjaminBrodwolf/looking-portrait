@@ -122,6 +122,21 @@ async function run(browser, label, ctxOpts, small, lite = small) {
   // the hero uses body mode: the body model sits in the portrait and is shown
   await page.waitForFunction(() => { const p = document.querySelector("#demo looking-portrait"), d = p.shadowRoot && p.shadowRoot.querySelector("looking-portrait-3d"); return d && +getComputedStyle(d).opacity > 0.9; }, null, { timeout: 30000 }).catch(() => {});
   check(`${label}: hero body mode on`, await page.evaluate(() => { const p = document.querySelector("#demo looking-portrait"), d = p.shadowRoot && p.shadowRoot.querySelector("looking-portrait-3d"); return !!d && +getComputedStyle(d).opacity > 0.9 && +p.opt("body") > 0; }));
+  // the hero has two sets of pictures: 720 px (v4) and 1080 px (v5, for wide or sharp desktop screens with a GPU that takes
+  // 9720 px; the test GPU takes 8192 px, so here every run gets v4). Both sets must be complete.
+  const hero = await page.evaluate(async () => {
+    const used = document.querySelector("#demo looking-portrait").getAttribute("manifest"), bad = [];
+    const at = used.replace(/v[45]\/manifest\.json.*$/, "");  // where the page looks for them (the German page: /demo/)
+    for (const dir of [at + "v4/", at + "v5/"]) {
+      const m = await (await fetch(dir + "manifest.json")).json(), x = m.extras || {};
+      const files = [m.sprite, m.poster, x.flow, x.smile, x["smile-flow"], m.video && m.video.file, ...(m.body ? m.body.files : []), ...Object.values(m.mimik || {}).flatMap((f) => [f.img, f.flow])];
+      for (const f of files) if (!f || !(await fetch(dir + f, { method: "HEAD" })).ok) bad.push(dir + f);
+    }
+    const big = await (await fetch(at + "v5/manifest.json")).json(), small = await (await fetch(at + "v4/manifest.json")).json();
+    return { used, bad, big: big.frame_size[0], same: JSON.stringify(big.player) === JSON.stringify(small.player) && JSON.stringify(big.patch) === JSON.stringify(small.patch) };
+  });
+  check(`${label}: hero picture sets complete (720 px and 1080 px)`, hero.bad.length === 0 && hero.big === 1080 && hero.same, JSON.stringify(hero));
+  check(`${label}: hero takes the 720 px set here`, /demo\/v4\//.test(hero.used), hero.used);
   const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
   check(`${label}: no sideways scrolling`, wide <= 1, `${wide}px`);
   check(`${label}: no missing files`, missing.length === 0, missing.join(", "));

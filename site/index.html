@@ -580,6 +580,19 @@
   /* room 1: real portraits. A still picture first; the live portrait is added when it comes near the screen
      and taken away again when it is far (keeps memory low on phones). */
   const small = matchMedia("(max-width: 760px)").matches || (navigator.deviceMemory || 8) <= 4;
+  /* the big portrait at the top: its head pictures are 720 px wide. When the head part gets 700 screen pixels or more
+     (a wide window, or a sharp 2x screen) the page takes the 1080 px pictures instead (demo/v5/, the same render,
+     exported bigger). Measured fine detail in the face, photo = 100 %: normal screen 37 % -> 72 %, 2x screen 8 % -> 19 %.
+     They need 2.3x the memory, so only desktop computers whose GPU takes the picture whole get them.
+     Tablets, phones and small windows keep the 720 px pictures. */
+  const heroLp = document.querySelector("#demo looking-portrait");
+  const bigTex = (px) => { try { const gl = document.createElement("canvas").getContext("webgl"), ok = gl.getParameter(gl.MAX_TEXTURE_SIZE) >= px;
+    const x = gl.getExtension("WEBGL_lose_context"); if (x) x.loseContext(); return ok; } catch (e) { return false; } };
+  // how many screen pixels the head part gets: shown width x its share of the photo (0.736) x the sharpness of the screen
+  const heroPx = heroLp ? heroLp.getBoundingClientRect().width * 0.736 * (devicePixelRatio || 1) : 0;
+  const tablet = navigator.maxTouchPoints > 0 && (!matchMedia("(hover: hover)").matches || /Mac|iPad/.test(navigator.platform));  // tablets and phones (an iPad says "Mac"; a real Mac has no touch screen): little memory
+  if (heroPx >= 700 && !small && !tablet && (navigator.deviceMemory || 8) >= 8 && !(navigator.connection && navigator.connection.saveData) && bigTex(9720))
+    heroLp.setAttribute("manifest", heroLp.getAttribute("manifest").replace(/v4\/manifest\.json.*$/, "v5/manifest.json"));  // the folder next to v4/, also on the German page
   const pics = [...document.querySelectorAll(".art-pic[data-portrait]")];
   const mount = (box) => {
     if (box.lp) return;
