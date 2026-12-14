@@ -126,28 +126,72 @@
    * If that server refuses CORS, it loads the image again without.
    */
   const images = new Map();  // src -> { img, wait }: the same file is loaded and decoded once per page
+
+  /**
+   * A sprite is big (a 7×7 grid of 600 px frames = 4200 × 4200 px = 70 MB of pixels). When the page first draws
+   * such an <img> or gives it to WebGL, the browser unpacks it right there, on the main thread: the page stands
+   * still for 0.1 … 0.5 s per file. So every picture is unpacked in the background first (createImageBitmap of the
+   * file's data, img.lpBlob; createImageBitmap of an <img> would again unpack on the main thread);
+   * the ready pixels (img.lpBmp) are then used for the first drawing and the upload, and freed after the upload.
+   */
+  let prepLine = Promise.resolve();  // one after the other: keeps the memory peak low
+  function prep(img) {
+    if (!img || img.lpBmp || img.lpPrep === false || !img.lpBlob || GL.texs.has(img)) return Promise.resolve();
+    if (!img.lpWait) {
+      const made = prepLine.then(() => (img.lpBmp || GL.texs.has(img) ? null : createImageBitmap(img.lpBlob, { premultiplyAlpha: "none" })))
+        .then((b) => { if (b) img.lpBmp = b; }, () => { img.lpPrep = false; });  // not possible here: the old, direct way is used
+      prepLine = made;
+      img.lpWait = made.then(() => { img.lpWait = null; });
+    }
+    return img.lpWait;
+  }
+  /** The ready pixels of a picture if there are some, else the picture itself (for drawImage). */
+  const pic = (img) => img.lpBmp || img;
+  // Pictures are handed over one per screen frame: many portraits that become ready together
+  // (a wall of paintings scrolls in) do not put all their uploads into the same frame.
+  const handQ = [];
+  let handOn = false;
+  function hand() {
+    const fn = handQ.shift();
+    if (fn) { try { fn(); } catch (e) { console.warn("<looking-portrait>", e); } }
+    if (!handQ.length) { handOn = false; return; }
+    if (document.hidden) setTimeout(hand, 0); else requestAnimationFrame(hand);
+  }
+  const give = (ok, img) => prep(img).then(() => { handQ.push(() => ok(img)); if (!handOn) { handOn = true; hand(); } });
   function loadImage(src, low, ok, fail) {
     let e = images.get(src);
-    if (e && e.img) { queueMicrotask(() => ok(e.img)); return; }
+    if (e && e.img) { give(ok, e.img); return; }
     if (e) { e.wait.push([ok, fail]); return; }
     e = { img: null, wait: [[ok, fail]] };
     images.set(src, e);
     const img = new Image();
     img.decoding = "async";
     if (low && "fetchPriority" in img) img.fetchPriority = "low";
-    let cors = false;
+    let cors = false, web = false;
     try {
       const u = new URL(src, document.baseURI);
-      cors = /^https?:$/.test(u.protocol) && u.origin !== location.origin;
+      web = /^https?:$/.test(u.protocol);
+      cors = web && u.origin !== location.origin;
     } catch (e) { /* keep plain */ }
-    img.onload = () => { e.img = img; const w = e.wait; e.wait = []; for (const [o] of w) o(img); };
-    img.onerror = () => {
-      if (cors) { cors = false; img.removeAttribute("crossorigin"); img.src = src; return; }
-      images.delete(src);
-      for (const [, f] of e.wait) f();
+    img.onload = () => { e.img = img; const w = e.wait; e.wait = []; for (const [o] of w) give(o, img); };
+    const plain = () => {  // the direct way: the <img> loads the file itself
+      img.onerror = () => {
+        if (cors) { cors = false; img.removeAttribute("crossorigin"); img.src = src; return; }
+        images.delete(src);
+        for (const [, f] of e.wait) f();
+      };
+      if (cors) img.crossOrigin = "anonymous";
+      img.src = src;
     };
-    if (cors) img.crossOrigin = "anonymous";
-    img.src = src;
+    // The file is fetched as data first (one download). Only data can be unpacked in the background (see prep);
+    // an <img> is unpacked on the main thread. The <img> then shows the same data.
+    // Not possible (page opened from disk, a server that does not allow it): the direct way.
+    if (!web || !window.fetch || !window.createImageBitmap || !window.URL || !URL.createObjectURL) return plain();
+    fetch(src, low ? { priority: "low" } : {}).then((r) => { if (!r.ok) throw new Error(r.status); return r.blob(); }).then((blob) => {
+      img.lpBlob = blob;
+      img.onerror = () => { img.lpBlob = null; plain(); };
+      img.src = URL.createObjectURL(blob);
+    }, plain);
   }
 
   /**
@@ -259,7 +303,57 @@
    * (Chrome) WebGL contexts per page; with more, the oldest one is lost and its portrait freezes.
    * So every portrait renders here, one after the other, and copies the result into its own 2D canvas.
    */
-  const GL = { gl: null, canvas: null, prog: null, u: null, max: 0, views: new Set(), texs: new Map() };
+  const GL = { gl: null, canvas: null, prog: null, u: null, max: 0, views: new Set(), texs: new Map(), idle: 0, clock: 0 };
+  /**
+   * Textures that no portrait shows at the moment stay on the GPU for a while (the oldest go first when they
+   * are more than this many bytes together). A face that comes back (smile -> raised brows -> smile) or a painting
+   * that scrolls back in is there at once, with no new upload. Phones get a small store. A computer that says
+   * it has 8 GB or more gets a big one: the 3 extra faces of a wide hero (9×9 frames) are 370 MB alone, and they must
+   * still be there when the visitor comes back from the gallery (a new upload of one is a stop of about 0.1 s).
+   */
+  const KEEP = (navigator.deviceMemory || 8) <= 4 || matchMedia("(max-width: 760px)").matches ? 100e6 : navigator.deviceMemory >= 8 ? 900e6 : 450e6;
+  function trimTexs() {
+    while (GL.idle > KEEP) {
+      let old = null, n = 0;
+      for (const [img, e] of GL.texs) if (!e.refs) { n++; if (!old || e.used < old[1].used) old = [img, e]; }
+      if (!old || n < 2) return;  // the newest one always stays: it was put there to be used next
+      GL.texs.delete(old[0]); GL.idle -= old[1].bytes;
+      if (GL.gl && !GL.gl.isContextLost()) GL.gl.deleteTexture(old[1].t);
+    }
+  }
+  /** Upload a picture as a texture (too big for this GPU: scaled down first) and put it into the store. */
+  function texOf(img) {
+    let e = GL.texs.get(img);
+    if (e) return e;
+    const gl = GL.gl, bmp = img.lpBmp;
+    let src = bmp || img;
+    if (img.naturalWidth > GL.max || img.naturalHeight > GL.max) {
+      const f = GL.max / Math.max(img.naturalWidth, img.naturalHeight);
+      const c = document.createElement("canvas");
+      c.width = Math.floor(img.naturalWidth * f); c.height = Math.floor(img.naturalHeight * f);
+      c.getContext("2d").drawImage(src, 0, 0, c.width, c.height);
+      src = c;
+    }
+    const t = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src); }
+    catch (err) { gl.deleteTexture(t); throw err; }
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    if (bmp) { bmp.close(); img.lpBmp = null; }  // the pixels are on the GPU now
+    e = { t, refs: 0, bytes: (src.width || img.naturalWidth) * (src.height || img.naturalHeight) * 4, used: ++GL.clock };
+    GL.texs.set(img, e); GL.idle += e.bytes;
+    return e;
+  }
+  /** Put a picture on the GPU before it is shown, so that showing it later costs nothing. */
+  function warm(img) {
+    try { if (img && img.lpBmp && GL.gl && !GL.gl.isContextLost() && !GL.texs.has(img)) { texOf(img); trimTexs(); } }
+    catch (e) { /* e.g. a picture WebGL may not read: it fails again, with a message, when it is shown */ }
+  }
   function sharedGL() {
     if (GL.gl && !GL.gl.isContextLost()) return GL;
     const canvas = document.createElement("canvas");
@@ -414,7 +508,7 @@
         u[k] = gl.getUniformLocation(pr, k);
       ["uImg", "uFlow", "uSmile", "uBlink", "uSFlow", "uLids"].forEach((k, i) => gl.uniform1i(u[k], i));
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-      Object.assign(GL, { gl, canvas, prog: pr, u, max: gl.getParameter(gl.MAX_TEXTURE_SIZE), texs: new Map() });
+      Object.assign(GL, { gl, canvas, prog: pr, u, max: gl.getParameter(gl.MAX_TEXTURE_SIZE), texs: new Map(), idle: 0 });
     }
     return GL;
   }
@@ -447,7 +541,10 @@
       const sh = this.shared[kind];
       delete this.shared[kind];
       if (gl.isContextLost()) return;
-      if (sh) { const e = GL.texs.get(sh); if (e && --e.refs > 0) return; GL.texs.delete(sh); }
+      if (sh) {  // a picture's texture goes back to the store (see KEEP)
+        const e = GL.texs.get(sh);
+        if (e && e.t === t) { if (--e.refs <= 0) { e.refs = 0; e.used = ++GL.clock; GL.idle += e.bytes; trimTexs(); } return; }
+      }
       gl.deleteTexture(t);
     }
 
@@ -456,24 +553,19 @@
       if (gl.isContextLost()) return;
       const unit = SLOTS.indexOf(kind);
       this.shared = this.shared || {};
-      this.release(kind);
-      if (img && !img.data && GL.texs.has(img)) {  // this file is already on the GPU
-        const e = GL.texs.get(img); e.refs++;
+      if (img && !img.data) {  // a picture file: one texture for all portraits that show it
+        const e = texOf(img);  // taken before the old one is let go, so the store cannot throw it out in between
+        if (!e.refs) GL.idle -= e.bytes;
+        e.refs++; e.used = ++GL.clock;
+        this.release(kind);
         this.tex[kind] = e.t; this.shared[kind] = img;
         this.flags(kind, img);
+        trimTexs();
         return;
       }
-      let src = img || new ImageData(1, 1);
-      if (img && img.data) src = img;  // raw pixels (eye outlines)
-      else if (img && (img.naturalWidth > this.max || img.naturalHeight > this.max)) {
-        const f = this.max / Math.max(img.naturalWidth, img.naturalHeight);
-        const c = document.createElement("canvas");
-        c.width = Math.floor(img.naturalWidth * f); c.height = Math.floor(img.naturalHeight * f);
-        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-        src = c;
-      }
+      this.release(kind);
+      const src = img || new ImageData(1, 1);  // nothing, or raw pixels (eye outlines)
       const t = this.tex[kind] = gl.createTexture();
-      if (img && !img.data) { GL.texs.set(img, { t, refs: 1 }); this.shared[kind] = img; }
       gl.activeTexture(gl.TEXTURE0 + unit);
       gl.bindTexture(gl.TEXTURE_2D, t);
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
@@ -674,7 +766,7 @@
       else if (name === "blink" || name === "smile" || name === "flow" || name === "smile-flow") { if (this.img) this.loadExtra(name); }
       else if (name === "lids") { if (this.view) this.shapeView(); this.planBlink(); }
       else if (name === "breathe" || name === "face") wake();
-      else if (name === "mimik") { this.faceImgs = {}; if (this.face !== "smile") this.setFace("smile"); wake(); }
+      else if (name === "mimik") { this.faceImgs = {}; if (this.face !== "smile") this.setFace("smile", true); wake(); }
       else if (name === "video" || name === "video-box") this.videoEl(false);
       else if (name === "body" || name === "body-src") this.bodyCheck();
       else if (name === "sharp") { this.drawn.x = NaN; wake(); }
@@ -801,7 +893,11 @@
       const got = { n: 0 }; this.faceImgs[key] = "loading";
       const done = (part) => (img) => {
         got[part] = img;
-        if (++got.n === (f.flow ? 2 : 1) && this.faceImgs[key] === "loading") { this.faceImgs[key] = got; wake(); }
+        if (++got.n === (f.flow ? 2 : 1) && this.faceImgs[key] === "loading") {
+          this.faceImgs[key] = got;
+          if (this.view) { warm(got.img); warm(got.flow); }  // on the GPU now: the change to this face will not stop the page
+          wake();
+        }
       };
       const fail = () => { console.warn("<looking-portrait> could not load the face", key); this.faceImgs[key] = "failed"; };  // not asked for again
       loadImage(f.img, true, done("img"), fail);
@@ -809,15 +905,22 @@
     }
 
     /** Puts a face into the smile layer (only while no face shows). False: its pictures are not there yet. */
-    setFace(key) {
+    setFace(key, now) {
       if (key === this.face) return true;
       let imgs;
       if (key === "smile") imgs = this.smileImgs || {};
       else {
         imgs = this.faceImgs[key];
         if (!imgs || typeof imgs === "string") { this.loadFace(key); return false; }
-        if (this.face === "smile") this.smileImgs = { img: this.extra.smile, flow: this.extra["smile-flow"] };
       }
+      // its pixels are not on the GPU any more and not unpacked: unpack them in the background first, then come back
+      // (step() asks again on every frame). "now" = the caller cannot wait.
+      if (this.view && !now) {
+        let wait = false;
+        for (const img of [imgs.img, imgs.flow]) if (img && img.lpBlob && !img.lpBmp && img.lpPrep !== false && !GL.texs.has(img)) { wait = true; prep(img).then(wake); }
+        if (wait) return false;
+      }
+      if (key !== "smile" && this.face === "smile") this.smileImgs = { img: this.extra.smile, flow: this.extra["smile-flow"] };
       this.face = key;
       for (const [kind, img] of [["smile", imgs.img], ["smile-flow", imgs.flow]]) {
         if (img) this.extra[kind] = img; else delete this.extra[kind];
@@ -908,7 +1011,7 @@
     /** Extra sprites (blink strip, smile frames) load after the main sprite, with low priority. */
     loadExtra(kind) {
       const src = this.opt(kind);
-      if (this.face !== "smile" && (kind === "smile" || kind === "smile-flow")) this.setFace("smile");  // the layer is the smile's again
+      if (this.face !== "smile" && (kind === "smile" || kind === "smile-flow")) this.setFace("smile", true);  // the layer is the smile's again
       delete this.extra[kind];
       if (kind === "blink") clearTimeout(this.blinkTimer);
       if (kind === "flow") this.stopFlow();
@@ -944,7 +1047,7 @@
 
     frame(ctx, r, c) {
       const { cw, ch } = this;
-      ctx.drawImage(this.img, c * cw, r * ch, cw, ch, 0, 0, cw, ch);
+      ctx.drawImage(pic(this.img), c * cw, r * ch, cw, ch, 0, 0, cw, ch);
     }
 
     /** One frame with its extras: smile laid over the face, blink strip over the eyes. */
@@ -955,7 +1058,7 @@
       if (smile && this.smileA > 0.01) {
         const { cw, ch } = this;
         ctx.globalAlpha = this.smileA;
-        ctx.drawImage(smile, c * cw, r * ch, cw, ch, 0, 0, cw, ch);
+        ctx.drawImage(pic(smile), c * cw, r * ch, cw, ch, 0, 0, cw, ch);
         ctx.globalAlpha = 1;
       }
       const blink = this.extra.blink;
@@ -965,7 +1068,7 @@
         const sw = blink.naturalWidth / this.n, sh = blink.naturalHeight / this.n;
         if ([x, y, w, h].every(Number.isFinite)) {
           ctx.globalAlpha = shut;
-          ctx.drawImage(blink, c * sw, r * sh, sw, sh, x, y, w, h);
+          ctx.drawImage(pic(blink), c * sw, r * sh, sw, sh, x, y, w, h);
           ctx.globalAlpha = 1;
         }
       }
@@ -990,6 +1093,10 @@
       this.shapeView();
       if (this.view.hasLids) this.planBlink();
       this.sized = false; this.drawn.x = NaN; wake();
+      // Without a poster the sprite itself is the CSS background while it loads. Now the canvas covers it:
+      // take it away, or the browser keeps a second unpacked copy of the whole sprite for it.
+      const src = this.loaded;
+      if (!this.opt("poster")) setTimeout(() => { if (this.view && this.loaded === src && !this.opt("poster")) this.style.backgroundImage = "none"; }, 800);
     }
 
     /**
