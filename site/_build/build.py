@@ -10,6 +10,8 @@ Search engines need one address per language, so this makes:
 The legal pages and the gallery sources are written by hand, German in site/, English in site/en/. They are moved
 to their public addresses (MOVE): English at /terms.html …, German under /de/. Links between pages are rewritten.
 nginx.conf sends the old addresses (German at /, English under /en/) to the new ones.
+The guide page (portraet-folgt-der-maus.html, written by hand in both languages like the legal pages) is for people
+who search for "eyes follow cursor" / «Porträt folgt der Maus». It is in the sitemap too (GUIDES).
 with title, description, canonical, hreflang, Open Graph and structured data for each,
 plus sitemap.xml and robots.txt. All other files are copied as they are.
 """
@@ -48,14 +50,18 @@ SEO = {
 }
 SKIP = {"_build", "Dockerfile", "nginx.conf", "README.md"}
 # pages that exist in both languages. In the source: German at /x, English at /en/x.
-BOTH = ["", "agb.html", "datenschutz.html", "impressum.html", "galerie/QUELLEN.html"]
+BOTH = ["", "agb.html", "datenschutz.html", "impressum.html", "galerie/QUELLEN.html", "portraet-folgt-der-maus.html"]
 # source address -> public address. Keep nginx.conf in step (old addresses are redirected).
 MOVE = {
     "/": "/de/", "/agb.html": "/de/agb.html", "/datenschutz.html": "/de/datenschutz.html",
     "/impressum.html": "/de/impressum.html", "/galerie/QUELLEN.html": "/de/galerie/QUELLEN.html",
     "/en/": "/", "/en/agb.html": "/terms.html", "/en/datenschutz.html": "/privacy.html",
     "/en/impressum.html": "/legal.html", "/en/galerie/QUELLEN.html": "/gallery/sources.html",
+    "/portraet-folgt-der-maus.html": "/de/portraet-folgt-der-maus.html",
+    "/en/portraet-folgt-der-maus.html": "/eyes-follow-cursor.html",
 }
+# more pages for the sitemap, as {language: public address}. Each page carries its own title, canonical and hreflang.
+GUIDES = [{"en": "/eyes-follow-cursor.html", "de": "/de/portraet-folgt-der-maus.html"}]
 LINK = re.compile(r'\b(href|src|poster|data-portrait|manifest)="([^"]*)"')
 EDITOR = "https://editor.lookingportrait.com/start"
 
@@ -238,6 +244,10 @@ def main(src_dir, out_dir):
             if "</head>" not in h:
                 raise SystemExit(f"{t}: no </head>")
             h = h.replace("</head>", LANG_JS.replace("ALT_URL", MOVE[other + f]) + "\n</head>", 1)
+            if "<!--faq-ld-->" in h:  # a page that asks for it gets its questions as structured data
+                ld = json.dumps({"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": faq(h)},
+                                ensure_ascii=False).replace("</", "<\\/")
+                h = h.replace("<!--faq-ld-->", f'<script type="application/ld+json">{ld}</script>', 1)
             pages[MOVE[pre + f]] = moved(h, pre + f)
             t.unlink()
     shutil.rmtree(out_dir / "en")
@@ -246,9 +256,11 @@ def main(src_dir, out_dir):
         t.parent.mkdir(parents=True, exist_ok=True)
         t.write_text(h, encoding="utf-8")
     today = datetime.date.today().isoformat()
-    alts = "".join(f'    <xhtml:link rel="alternate" hreflang="{h}" href="{ORIGIN}{PATHS[l]}"/>\n'
-                   for h, l in (("en", "en"), ("de", "de"), ("x-default", "en")))
-    urls = "".join(f"  <url>\n    <loc>{ORIGIN}{p}</loc>\n    <lastmod>{today}</lastmod>\n{alts}  </url>\n" for p in PATHS.values())
+    urls = ""
+    for group in [PATHS] + GUIDES:
+        alts = "".join(f'    <xhtml:link rel="alternate" hreflang="{h}" href="{ORIGIN}{group[l]}"/>\n'
+                       for h, l in (("en", "en"), ("de", "de"), ("x-default", "en")))
+        urls += "".join(f"  <url>\n    <loc>{ORIGIN}{p}</loc>\n    <lastmod>{today}</lastmod>\n{alts}  </url>\n" for p in group.values())
     (out_dir / "sitemap.xml").write_text(
         '<?xml version="1.0" encoding="UTF-8"?>\n'
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n'

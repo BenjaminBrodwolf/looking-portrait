@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Guide page for people who search for "eyes follow cursor" / «Porträt folgt der Maus».
+     German: site/portraet-folgt-der-maus.html, English: site/en/portraet-folgt-der-maus.html. Keep both in step.
+     Public addresses: see MOVE in _build/build.py. -->
+<title>Make a face follow the cursor on your website | Looking Portrait</title>
+<meta name="description" content="How to make eyes or a whole face follow the mouse cursor: drawn eyes in a few lines of CSS and JavaScript, or a real photo that turns its head. With code and a live demo.">
+<meta name="robots" content="index,follow,max-image-preview:large">
+<link rel="canonical" href="https://lookingportrait.com/eyes-follow-cursor.html">
+<link rel="alternate" hreflang="de" href="https://lookingportrait.com/de/portraet-folgt-der-maus.html">
+<link rel="alternate" hreflang="en" href="https://lookingportrait.com/eyes-follow-cursor.html">
+<link rel="alternate" hreflang="x-default" href="https://lookingportrait.com/eyes-follow-cursor.html">
+<meta property="og:title" content="Make a face follow the cursor on your website">
+<meta property="og:description" content="How to make eyes or a whole face follow the mouse cursor: drawn eyes in a few lines of CSS and JavaScript, or a real photo that turns its head. With code and a live demo.">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Looking Portrait">
+<meta property="og:url" content="https://lookingportrait.com/eyes-follow-cursor.html">
+<meta property="og:locale" content="en_GB">
+<meta property="og:locale:alternate" content="de_CH">
+<meta property="og:image" content="https://lookingportrait.com/assets/og-en.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A portrait in a gold frame that looks at the visitor">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#f5efe3">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+<link rel="preload" href="/assets/fonts/fraunces.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/guide.css?v=1">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "TechArticle", "headline": "Make a face follow the cursor on your website", "description": "How to make eyes or a whole face follow the mouse cursor: drawn eyes in a few lines of CSS and JavaScript, or a real photo that turns its head. With code and a live demo.", "inLanguage": "en", "image": "https://lookingportrait.com/assets/og-en.jpg", "url": "https://lookingportrait.com/eyes-follow-cursor.html", "mainEntityOfPage": "https://lookingportrait.com/eyes-follow-cursor.html", "datePublished": "2026-12-14", "dateModified": "2026-12-14", "author": {"@type": "Organization", "name": "Looking Portrait", "url": "https://lookingportrait.com/"}, "publisher": {"@type": "Organization", "name": "Looking Portrait", "url": "https://lookingportrait.com/", "logo": "https://lookingportrait.com/assets/icon-512.png"}}</script>
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="/en/" aria-label="Looking Portrait"><span class="eyes" aria-hidden="true"><span class="eye"><i></i></span><span class="eye"><i></i></span></span>Looking Portrait</a>
+  <a class="lang" hreflang="de" lang="de" href="/portraet-folgt-der-maus.html">Deutsch</a>
+</header>
+<main>
+<section class="hero">
+  <div>
+    <div class="kicker">Guide</div>
+    <h1>How to make a face <em>follow the cursor</em></h1>
+    <p class="lead">Eyes that follow the mouse make a page feel alive. Here are three ways to build it: drawn eyes in a few lines of code, a real photo with many gaze directions, and the short way with one photo.</p>
+    <a class="btn" href="https://editor.lookingportrait.com/start?lang=en">Try it free with your photo</a>
+  </div>
+  <div>
+    <div class="frame"><div class="canvas">
+      <looking-portrait manifest="/demo/v4/manifest.json?v=3" ratio="1920/1280" poster="/demo/v4/hero-poster.webp" alt="Woman with a purple beanie, her head and eyes follow the cursor"></looking-portrait>
+    </div></div>
+    <p class="hint">Move the mouse over the page. On a phone, drag a finger.</p>
+  </div>
+</section>
+<article>
+  <h2>Three ways to do it</h2>
+  <ul class="ways">
+    <li><b>1. Drawn eyes</b>Two circles and a little JavaScript. Free, done in ten minutes. Works for cartoon faces and logos.</li>
+    <li><b>2. Many photos</b>One picture per gaze direction. The page swaps them as the cursor moves. Looks real, but you need all the pictures.</li>
+    <li><b>3. One photo</b>Looking Portrait makes all gaze directions from a single photo and gives you one line of HTML.</li>
+  </ul>
+
+  <h2>1. Drawn eyes that follow the mouse</h2>
+  <p>This is the classic effect. Each eye is a white circle with a dark pupil inside. On every pointer move, the script measures the angle from the centre of the eye to the cursor and pushes the pupil a few pixels in that direction.</p>
+  <div class="try" aria-hidden="true"><span class="eyes"><span class="eye"><i></i></span><span class="eye"><i></i></span></span></div>
+  <p>The complete code. Paste it into any HTML page:</p>
+  <pre><code>&lt;div class=&quot;eye&quot;&gt;&lt;i&gt;&lt;/i&gt;&lt;/div&gt;
+&lt;div class=&quot;eye&quot;&gt;&lt;i&gt;&lt;/i&gt;&lt;/div&gt;
+
+&lt;style&gt;
+  .eye { display: inline-block; position: relative; width: 60px; height: 60px;
+         border-radius: 50%; background: #fff; border: 3px solid #111; }
+  .eye i { position: absolute; left: 50%; top: 50%; width: 24px; height: 24px;
+           margin: -12px; border-radius: 50%; background: #111; }
+&lt;/style&gt;
+
+&lt;script&gt;
+  addEventListener(&quot;pointermove&quot;, (e) =&gt; {
+    for (const eye of document.querySelectorAll(&quot;.eye&quot;)) {
+      const r = eye.getBoundingClientRect();
+      const angle = Math.atan2(e.clientY - (r.top + r.height / 2),
+                               e.clientX - (r.left + r.width / 2));
+      eye.firstElementChild.style.transform =
+        `translate(${Math.cos(angle) * 14}px, ${Math.sin(angle) * 14}px)`;
+    }
+  });
+&lt;/script&gt;</code></pre>
+  <p>Two tips. Use <code>pointermove</code> in place of <code>mousemove</code>, then it also works with a finger on a phone. Keep the travel distance (here 14 pixels) smaller than the gap between pupil and eye border, so the pupil stays inside.</p>
+  <p><strong>The limit:</strong> this only works for drawn eyes. On a real photo you cannot slide the pupils around. The eyelids, the white of the eye and the head would stay frozen, and the result looks wrong.</p>
+
+  <h2>2. A real photo: one picture per gaze direction</h2>
+  <p>For a real face, the trick is a set of pictures of the same person: looking left, right, up, down and everything in between. The page shows the picture that fits the cursor position. A grid of 5 × 5 pictures already works. More pictures make the motion smoother.</p>
+  <p>The hard part is not the code. It is the pictures:</p>
+  <ul>
+    <li><strong>A photo shoot</strong> with 25 or more poses is slow, and the head never sits in exactly the same place twice. The face jumps.</li>
+    <li><strong>Hard picture swaps</strong> look jerky. For calm motion you need many directions or a soft blend between neighbours.</li>
+    <li><strong>File size:</strong> 25 or 81 single photos are heavy. They should be packed into one image file and loaded only when needed.</li>
+  </ul>
+
+  <h2>3. The short way: one photo in, a looking portrait out</h2>
+  <p>Looking Portrait does the hard part for you. You upload <strong>one</strong> normal portrait photo. The service computes <strong>81 gaze directions</strong> from it, with the head and the eyes turning together. In the browser, a small script blends softly between the directions, so the face moves calmly and does not jump. The portrait in the gold frame above is made this way.</p>
+  <ol class="steps">
+    <li><strong>Upload a photo.</strong> Face straight to the camera, eyes open and clearly visible.</li>
+    <li><strong>Wait a few minutes.</strong> You get an email when the portrait is ready. You can test it free first.</li>
+    <li><strong>Paste one line of HTML.</strong> Put the files on your own web space and add the tag where the portrait should appear:</li>
+  </ol>
+  <pre><code>&lt;looking-portrait manifest=&quot;/portraits/anna/manifest.json&quot;
+                  style=&quot;width:100%;max-width:400px&quot;&gt;&lt;/looking-portrait&gt;
+&lt;script src=&quot;/portraits/looking-portrait.js&quot; defer&gt;&lt;/script&gt;</code></pre>
+  <p>No plugin and no server code. It works in WordPress, Webflow, Wix, Framer and plain HTML, anywhere you can add custom code. On a phone the portrait follows the finger. It is not a video, so nothing plays or buffers.</p>
+  <p>Typical places: the <a href="/en/#team">team page</a>, the “about me” photo, a contact section, or the hero of a landing page, where the portrait can look at your call-to-action button. See more examples in the <a href="/en/#galerie">gallery</a>.</p>
+
+  <h2>Questions</h2>
+  <details><summary>Does it work on phones without a mouse?</summary>
+    <p>Yes. The drawn eyes follow a touch when you use pointer events. A Looking Portrait follows the finger while it is on the screen.</p></details>
+  <details><summary>Does it slow down my page?</summary>
+    <p>The drawn eyes cost almost nothing. A Looking Portrait first shows one light poster picture. The gaze pictures load after that, packed into a single image file.</p></details>
+  <details><summary>Can I use any photo?</summary>
+    <p>Use a photo where the person looks straight into the camera, with both eyes clearly visible. Only upload photos of people who agreed to it.</p></details>
+  <details><summary>What does it cost?</summary>
+    <p>The drawn eyes are free: copy the code above. A Looking Portrait costs from CHF 7 per portrait, and you can try it free before you pay. See the <a href="/en/#preise">prices</a>.</p></details>
+  <!--faq-ld-->
+
+  <div class="cta">
+    <h2>Make your own photo <em>look back</em></h2>
+    <p>Upload one photo and watch it follow your cursor. Free to try.</p>
+    <a class="btn" href="https://editor.lookingportrait.com/start?lang=en">Try it free</a>
+  </div>
+</article>
+</main>
+<footer>© 2026 <a href="/en/">Looking Portrait</a> · <a href="/en/impressum.html">Legal notice</a> · <a href="/en/agb.html">Terms</a> · <a href="/en/datenschutz.html">Privacy</a></footer>
+<script>
+/* the drawn eyes on this page: the same idea as the code shown in the article */
+addEventListener("pointermove", (e) => {
+  for (const eye of document.querySelectorAll(".eye")) {
+    const r = eye.getBoundingClientRect(), pupil = eye.firstElementChild;
+    const angle = Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2));
+    const reach = r.width * 0.2;
+    pupil.style.transform = `translate(${Math.cos(angle) * reach}px, ${Math.sin(angle) * reach}px)`;
+  }
+}, { passive: true });
+</script>
+<script src="/assets/looking-portrait.js?v=4" defer></script>
+</body>
+</html>

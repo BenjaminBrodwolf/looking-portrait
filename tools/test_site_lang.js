@@ -10,7 +10,8 @@ let fails = 0, n = 0;
 const check = (name, ok, info = "") => { console.log(`${ok ? "ok  " : "FAIL"}  ${name}  ${ok ? "" : info}`); n++; if (!ok) fails++; };
 const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 // English address -> German address (English is the standard and lives at the top)
-const PAGES = [["/", "/de/"], ["/terms.html", "/de/agb.html"], ["/privacy.html", "/de/datenschutz.html"], ["/legal.html", "/de/impressum.html"], ["/gallery/sources.html", "/de/galerie/QUELLEN.html"]];
+const PAGES = [["/", "/de/"], ["/terms.html", "/de/agb.html"], ["/privacy.html", "/de/datenschutz.html"], ["/legal.html", "/de/impressum.html"], ["/gallery/sources.html", "/de/galerie/QUELLEN.html"],
+  ["/eyes-follow-cursor.html", "/de/portraet-folgt-der-maus.html"]];
 
 const leftGerman = () => {
   const GERMAN = /[äöüÄÖÜ]|\b(der|die|das|und|nicht|ist|eine?|für|mit|oder|wird|auf|noch|keine?|zum|zur|deine?|wie|von|sich|im|bei|den|dem|Sie|Ihre?)\b/;
