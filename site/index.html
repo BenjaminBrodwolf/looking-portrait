@@ -599,7 +599,23 @@
     box.appendChild(lp); box.lp = lp;
   };
   const unmount = (box) => { if (box.lp) { box.lp.remove(); box.lp = null; } };
+  // Further ahead (1.5 screens) only the files are downloaded, with low priority: no unpacking, no memory on the GPU.
+  // When the painting goes live, its files come from the browser cache at once (matters on a slow line).
+  const fetched = new Set();
+  const ahead = (box) => {
+    const base = `${box.dataset.portrait}/${small || box.getBoundingClientRect().width * (devicePixelRatio || 1) * 1.5 <= 450 ? "s/" : ""}`;
+    if (fetched.has(base) || (navigator.connection && navigator.connection.saveData)) return;
+    fetched.add(base);
+    const get = (f) => fetch(base + f, { priority: "low" }).catch(() => {});
+    fetch(base + "manifest.json").then((r) => r.json()).then((m) => {
+      const x = m.extras || {};
+      for (const f of [m.sprite, x.flow, x.smile, x["smile-flow"]]) if (f) get(f);
+    }).catch(() => {});
+  };
   if ("IntersectionObserver" in window && window.customElements) {
+    const pre = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { ahead(e.target); pre.unobserve(e.target); } },
+      { rootMargin: "150% 0px" });
+    pics.forEach((b) => pre.observe(b));
     const io = new IntersectionObserver((es) => { for (const e of es) (e.isIntersecting ? mount : unmount)(e.target); },
       { rootMargin: small ? "40% 0px" : "50% 0px" });  // half a screen ahead: about one row of paintings is live besides the ones on screen (was 120 %: both rooms at once)
     pics.forEach((b) => io.observe(b));

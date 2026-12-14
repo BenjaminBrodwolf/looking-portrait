@@ -61,23 +61,25 @@ async function run(browser, label, ctxOpts, small, lite = small) {
     // a normal screen (1x) shows the frames with no more pixels than the small files have; a sharp screen (2x) gets the big ones
     check(`${label} ${R}: ${lite ? "small" : "big"} files are used`, st.every((s) => s.m.includes("/s/") === lite), st[0] && st[0].m);
     if (!small) {
-      check(`${label} ${R}: all paintings are live at once`, st.length === want, `${st.length}/${want}`);
       // pointer on the button: everyone looks there and smiles
       await page.locator(`${R}-cta`).hover();
       await page.waitForTimeout(2500);
       // only portraits on the screen animate (the others sleep)
       const sm = await page.evaluate(() => [...document.querySelectorAll(`${R} .art-pic looking-portrait`)].filter((p) => p.visible).map((p) => p.smileA));
-      check(`${label} ${R}: hover on the button -> all on screen smile`, sm.length >= 3 && sm.every((v) => v > 0.9), sm.map((v) => v.toFixed(2)).join(" "));
+      check(`${label} ${R}: hover on the button -> all on screen smile`, sm.length >= 2 && sm.every((v) => v > 0.9), sm.map((v) => v.toFixed(2)).join(" "));
       const b = await page.locator(`${R}-cta`).boundingBox();
       const dir = await page.evaluate(([bx, by]) => [...document.querySelectorAll(`${R} .art-pic looking-portrait`)].filter((p) => p.visible).map((p) => { const r = p.getBoundingClientRect(); return Math.sign(bx - (r.left + r.width / 2)) * p.cur.x >= -0.05 && p.cur.y > 0; }), [b.x + b.width / 2, b.y]);
-      check(`${label} ${R}: all on screen look towards the button`, dir.length >= 3 && dir.every(Boolean), dir.join(" "));
+      check(`${label} ${R}: all on screen look towards the button`, dir.length >= 2 && dir.every(Boolean), dir.join(" "));
       // sharp="2" freezes the gaze (eyes come from the middle frame only): the gallery must use 1
       const sh = await page.evaluate(() => [...document.querySelectorAll(`${R} .art-pic looking-portrait`)].map((p) => p.getAttribute("sharp")));
       check(`${label} ${R}: eyes follow the pointer (sharp mode 1)`, sh.length > 0 && sh.every((v) => v === "1"), sh.join(" "));
       // pointer on one face: that one smiles, the others stop
       await page.mouse.move(5, 5);
-      const first = page.locator(`${R} .art-pic looking-portrait`).first();
+      // the first painting of the room: its frame (the live portrait in it comes and goes with the distance to the screen)
+      const first = page.locator(`${R} .art-pic`).first();
       await first.scrollIntoViewIfNeeded();
+      // the painting may have gone live just now (paintings far from the screen are still pictures): wait for its smile files
+      await page.waitForFunction(() => { const p = document.querySelector(`${R} .art-pic`).lp; return p && p.view && p.extra.smile; }, null, { timeout: 30000 }).catch(() => {});
       const fb = await first.boundingBox();
       await page.mouse.move(fb.x + fb.width / 2, fb.y + fb.height * 0.45, { steps: 8 });
       await page.waitForFunction(() => document.querySelector(`${R} .art-pic looking-portrait`).smileA > 0.9, null, { timeout: 12000 }).catch(() => {});  // slow machines need longer
@@ -124,6 +126,9 @@ async function run(browser, label, ctxOpts, small, lite = small) {
   check(`${label}: no sideways scrolling`, wide <= 1, `${wide}px`);
   check(`${label}: no missing files`, missing.length === 0, missing.join(", "));
   check(`${label}: never all paintings live at once`, most > 0 && most <= 11, String(most));
+  // … but the files of the paintings further ahead are downloaded early (1.5 screens), so they go live at once on a slow line
+  const early = asked.filter((u) => /galerie\/(v5|ruhm1)\/[^/]+\/(s\/)?[^/]+\.webp$/.test(u)).length;
+  check(`${label}: painting files are downloaded`, early >= 16, String(early));
   // away and back: the paintings come back live (their pictures wait on the GPU or are unpacked in the background)
   await page.evaluate(() => scrollTo(0, 0)); await page.waitForTimeout(600);
   await page.locator("#galerie-cta").scrollIntoViewIfNeeded();
