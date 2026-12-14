@@ -642,10 +642,12 @@ class Renderer:
         """look_x/look_y in -1..1 from the viewer's side: +x = right, +y = down."""
         out = self._raw(look_x, look_y, yaw, pitch, eye_x, eye_y, smile, express=express)
         self._smile_now = smile or (1.0 if express else 0.0)  # the mouth of every expression is cleaned like the smile's
+        lids, self.lid_motion = self.lid_motion, self.lid_motion or bool(express)  # a wink closes one eye: no photo iris on its lid
         try:
             return self._limit(self._add_detail(out) if self.detail else out)
         finally:
             self._smile_now = 0.0
+            self.lid_motion = lids
 
     def _eye_area(self, img):
         """1 around both eyes and brows of this frame, 0 elsewhere (soft edge)."""

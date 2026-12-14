@@ -156,9 +156,11 @@
         const ms = parseFloat(r.opt("blink-ms")) || 280;
         const shut = blinkAt(now - r.blinkT0, ms), lidsLive = !!(r.view && r.view.hasLids);
         // old exports blink with an eye strip, not with live lids: there the photo eye shows while the lids are shut
-        const on = Math.min(1, Math.hypot(sx, sy * asp) / (ir * 0.04)) * (lidsLive ? 1 : 1 - shut);
+        // a wink closes one eye in the raster frames: the sliding iris would lie on that lid, so it fades out with the wink
+        const wink = r.face === "zwinkern" ? Math.max(0, Math.min(1, r.smileA || 0)) : 0;
+        const on = Math.min(1, Math.hypot(sx, sy * asp) / (ir * 0.04)) * (lidsLive ? 1 : 1 - shut) * (1 - eased(Math.min(1, wink * 2.5)));
         Object.assign(hy, { gx: sx, gy: sy, on, dx: d0[0], dy: d0[1], shut: lidsLive ? shut : 0 });
-        const sg = [sx.toFixed(6), sy.toFixed(6), d0[0].toFixed(6), d0[1].toFixed(6), shut.toFixed(3)].join();
+        const sg = [sx.toFixed(6), sy.toFixed(6), d0[0].toFixed(6), d0[1].toFixed(6), shut.toFixed(3), wink.toFixed(3)].join();
         if (sg !== old) { old = sg; return true; }
         return false;
       };

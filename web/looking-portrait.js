@@ -836,7 +836,7 @@
       const go = () => window.LookingPortraitBody && window.LookingPortraitBody.attach(this);
       if (window.LookingPortraitBody) return go();
       if (!SCRIPT) return;   // inline pages bring the body code along
-      const url = new URL("looking-portrait-body.js", SCRIPT).href;
+      const url = new URL("looking-portrait-body.js?v=2", SCRIPT).href;
       let s = document.querySelector(`script[data-lp-body]`);
       if (!s) { s = document.createElement("script"); s.src = url; s.dataset.lpBody = ""; document.head.append(s); }
       s.addEventListener("load", go);
