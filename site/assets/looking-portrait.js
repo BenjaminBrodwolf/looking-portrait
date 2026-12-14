@@ -307,9 +307,11 @@
   /**
    * Textures that no portrait shows at the moment stay on the GPU for a while (the oldest go first when they
    * are more than this many bytes together). A face that comes back (smile -> raised brows -> smile) or a painting
-   * that scrolls back in is there at once, with no new upload. Phones get a small store.
+   * that scrolls back in is there at once, with no new upload. Phones get a small store. A computer that says
+   * it has 8 GB or more gets a big one: the 3 extra faces of a wide hero (9×9 frames) are 370 MB alone, and they must
+   * still be there when the visitor comes back from the gallery (a new upload of one is a stop of about 0.1 s).
    */
-  const KEEP = (navigator.deviceMemory || 8) <= 4 || matchMedia("(max-width: 760px)").matches ? 100e6 : 450e6;
+  const KEEP = (navigator.deviceMemory || 8) <= 4 || matchMedia("(max-width: 760px)").matches ? 100e6 : navigator.deviceMemory >= 8 ? 900e6 : 450e6;
   function trimTexs() {
     while (GL.idle > KEEP) {
       let old = null, n = 0;
