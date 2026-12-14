@@ -17,3 +17,10 @@ closes over the pupil in a wink, and head and lips no longer tremble from pictur
 lookingportrait/render.py (expressions use `lid_motion`), the 81 wink pictures rendered again with the hero's settings
 (`--full --grid 9 --yaw 11 --pitch 7 --pitch-up 6 --smile-open 0.3 --eyes browser --size 720 --expressions zwinkern`; the main
 sprite came out byte-equal). New names `hero-x-zwinkern-2*.webp` + `manifest.json?v=4`.
+
+2026-12-14 (sharper): `v5/` = the same render exported with 1080 px frames (`--size 1080`, all 5 faces, 4.3 MB each instead of
+2 MB, 275 MB of pixels each instead of 122 MB). The raw frames are 1413 px wide, so this is real detail, not an upscale.
+`site/index.html` picks the folder when the page starts: `v5/` when the head part gets 700 screen pixels or more (shown width
+x 0.736 x devicePixelRatio) on a desktop computer with 8 GB or more and a GPU that takes a 9720 px picture; else `v4/`
+(tablets, phones, small windows). Measured fine detail in the face against the photo: 1x screen 37 % -> 72 %, 2x screen
+8 % -> 19 %. `v5/manifest.json` has the player values, the faces' timing and the click video of `v4/`.
