@@ -88,9 +88,9 @@ Ein Wert im Player, `react`, mit Paaren `aktion:reaktion`:
 
 | Aktion | Wann | Art |
 |---|---|---|
-| `hover` | Maus auf einem `data-look-here`-Element | Mimik bleibt, solange die Maus dort ist |
+| `hover` | Maus auf einem `data-look-here`-Element (oder einem Element vom Selektor `look-here`) | Mimik bleibt, solange die Maus dort ist |
 | `near` | Maus nah am Gesicht (ein Viertel der Bildbreite) | Mimik bleibt, solange die Maus dort ist |
-| `click` | Klick auf ein `data-look-here`-Element | einmal |
+| `click` | Klick auf ein `data-look-here`-Element (oder ein Element vom Selektor `look-here`) | einmal |
 | `tap` | Klick auf das Portrait | einmal |
 | `idle` | Maus steht so lange still wie `idle` (Sekunden) | einmal pro Stillstand |
 | `leave` | Maus verlässt das Fenster | einmal |
@@ -138,3 +138,28 @@ Die Mimik «zwinkern» hatte zwei Fehler, beide zeigten eine Pupille auf dem ges
 - Im Browser bei «Blick im Browser» (Körper-Modus): `looking-portrait-body.js` schiebt die Iris im Auge. Das lag über dem Lid. Jetzt blendet die Iris mit dem Zwinkern aus.
 
 Portraits mit alten Zwinker-Bildern: «Mimik dazu erstellen» neu laufen lassen. Der Browser-Teil wirkt sofort.
+
+## Teil 4: Der Knopf ohne Änderung am HTML (Selektor `look-here`)
+
+Bis jetzt musste der Kunde `data-look-here` in seinen Knopf schreiben. Bei vielen Baukästen (Shopify, Wix, Squarespace) geht das nicht.
+Darum gibt es den Wert `look-here`. Das ist ein CSS-Selektor. Jedes Element, das dazu passt, gilt für dieses Portrait wie ein Element mit `data-look-here`:
+
+- Der Kopf schaut hin, wenn die Maus darauf ist (oder der Fokus).
+- Die Reaktionen `hover` und `click` gelten dafür (und die alten Werte `smile-on="hover"` und `video-on="hover"`).
+
+| Wo | Wie |
+|---|---|
+| Einfacher Editor | Karte «Was macht das Portrait wann?», Feld «Welcher Knopf ist es auf deiner Seite?» |
+| Grosser Editor | Karte «Reaktionen», Feld «Knopf auf der Webseite (CSS-Selektor)» |
+| Von Hand | `<looking-portrait … look-here=".kaufen-knopf, #kontakt">` |
+
+So ist es gebaut:
+
+- Der Wert liegt in `manifest.json` unter `player` (`"look-here": ".kaufen-knopf"`). Der Einbau-Code liest `manifest.json`. Darum gilt der Selektor von selbst: mit den 2 Zeilen, im ZIP und auf der Teilen-Seite. `index.html` im Export hat ihn als Attribut.
+- `edit.py` (`clean_player`): nur Text, höchstens 200 Zeichen. Leer = der Wert ist weg.
+- `web/looking-portrait.js`: `here()` und `ownHere()`. Ein falscher Selektor macht keinen Fehler, er passt nur auf nichts.
+- Der Selektor gilt pro Portrait. `data-look-here` gilt weiter für alle Portraits der Seite.
+- Die Editoren speichern einen falschen (halb getippten) Selektor nicht.
+- «Zum Knopf» (Blick ohne Maus, `look-at`) im einfachen Editor nimmt den Selektor dazu.
+- `look-at` ist etwas anderes: Dorthin schaut der Kopf, wenn die Maus still ist. Darum ist `look-here` ein eigener Wert.
+- Tests: `tools/test_web.js` (Blick, Lächeln, Klick, falscher Selektor), `tools/test_einfach.js` (Feld, Speichern, Schritt «Einbauen»).

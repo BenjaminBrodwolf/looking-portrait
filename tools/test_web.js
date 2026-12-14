@@ -124,6 +124,31 @@ const check = (name, ok, info) => { console.log(`${ok ? "ok  " : "FAIL"}  ${name
   f = decode(await read());
   check("mouse leaves the window -> back to the middle", near(f.row, 3) && near(f.col, 3), JSON.stringify(f));
 
+  // look-here: a CSS selector on the portrait; what it matches counts like a data-look-here element (the button has no mark now)
+  const errors = []; page.on("pageerror", (e) => errors.push(String(e)));
+  const blueOn = async () => { await page.mouse.move(eye.x, eye.y); await page.hover("button"); await page.waitForTimeout(900); return (await read())[2]; };
+  let blue = await blueOn();
+  check("plain button, no look-here -> no smile", Math.abs(blue - 200) < 12, `blue=${blue}`);
+  await page.evaluate(() => { document.querySelector("button").className = "buy"; document.querySelector("looking-portrait").setAttribute("look-here", "#nothing, .buy"); });
+  blue = await blueOn();
+  check("look-here=\".buy\" + hover on the button -> smile, like data-look-here", Math.abs(blue - 100) < 12, `blue=${blue}`);
+  let here = await page.evaluate(() => { const el = document.querySelector("looking-portrait"); return [el.here() === document.querySelector("button"), el.ownHere(document.body)]; });
+  check("look-here: the button pulls the gaze, the page body does not", here[0] === true && here[1] === null, JSON.stringify(here));
+  const clicks = await page.evaluate(() => {
+    const el = document.querySelector("looking-portrait"); let n = 0; const old = el.reactTo; el.reactTo = (a) => { if (a === "click") n++; };
+    document.querySelector("button").click(); document.body.click(); el.reactTo = old; return n;
+  });
+  check("look-here: a click on the button is the action \"click\" (a click beside it is not)", clicks === 1, `clicks=${clicks}`);
+  await page.mouse.move(eye.x + 1, eye.y + 1);
+  await page.waitForTimeout(2500);
+  blue = (await read())[2];
+  check("look-here: mouse away from the button -> smile goes away", Math.abs(blue - 200) < 12, `blue=${blue}`);
+  await page.evaluate(() => document.querySelector("looking-portrait").setAttribute("look-here", "((no selector"));
+  blue = await blueOn();
+  check("look-here with a wrong selector -> no error, no smile", Math.abs(blue - 200) < 12 && !errors.length, `blue=${blue} ${errors.join(" | ")}`);
+  await page.evaluate(() => document.querySelector("looking-portrait").removeAttribute("look-here"));
+  await page.mouse.move(eye.x, eye.y);
+
   // range: only part of the rendered turn is used
   await page.evaluate(() => document.querySelector("looking-portrait").setAttribute("range", "0.5"));
   f = await at(2000, 0);
