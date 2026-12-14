@@ -58,8 +58,8 @@
    "out": 500
   },
   "zwinkern": {
-   "img": "hero-x-zwinkern.webp",
-   "flow": "hero-x-zwinkern-flow.webp",
+   "img": "hero-x-zwinkern-2.webp",
+   "flow": "hero-x-zwinkern-2-flow.webp",
    "flow-max": "20",
    "in": 230,
    "out": 330,

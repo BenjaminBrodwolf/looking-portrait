@@ -129,3 +129,12 @@ Zwei Fehler im Video-Rendern (`driver7x7/animate.py`) sind behoben:
 - Das Gesicht hat leicht geflackert. Die KI liest Kopf und Mimik aus jedem Videobild einzeln, das zittert ein wenig. Kopf und Lippen werden jetzt stärker über die Zeit geglättet, die Lider nur wenig (sie sind schnell). Auch die Bewegung für die scharfen Foto-Details wird über die Zeit geglättet (`--flow-smooth`).
 
 Alte Videos haben die Fehler noch. Ein Video neu erstellen behebt sie.
+
+### Zwinkern als Mimik: Auge ganz zu (2026-12-14)
+
+Die Mimik «zwinkern» hatte zwei Fehler, beide zeigten eine Pupille auf dem geschlossenen Lid:
+
+- In den Bildern: Der Renderer hat die Iris vom Foto in das Auge gesetzt. Jetzt gilt für alle Mimik-Bilder wie im Video: Schliesst ein Auge, kommt das Lid von der KI (`Renderer.render` schaltet `lid_motion` ein).
+- Im Browser bei «Blick im Browser» (Körper-Modus): `looking-portrait-body.js` schiebt die Iris im Auge. Das lag über dem Lid. Jetzt blendet die Iris mit dem Zwinkern aus.
+
+Portraits mit alten Zwinker-Bildern: «Mimik dazu erstellen» neu laufen lassen. Der Browser-Teil wirkt sofort.

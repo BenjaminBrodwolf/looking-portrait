@@ -12,3 +12,8 @@ trigger video. manifest.json is the public part only (no settings/history) with 
 
 2026-12-12 (later): `hero-video-3.mp4` = the same clip rendered again after two fixes in driver7x7/animate.py: the lid now
 closes over the pupil in a wink, and head and lips no longer tremble from picture to picture. `manifest.json?v=3`.
+
+2026-12-14: the wink face (shown when the page loads) had the pupil on the closed lid, like the click video before. Fixed in
+lookingportrait/render.py (expressions use `lid_motion`), the 81 wink pictures rendered again with the hero's settings
+(`--full --grid 9 --yaw 11 --pitch 7 --pitch-up 6 --smile-open 0.3 --eyes browser --size 720 --expressions zwinkern`; the main
+sprite came out byte-equal). New names `hero-x-zwinkern-2*.webp` + `manifest.json?v=4`.
