@@ -591,7 +591,9 @@
   // how many screen pixels the head part gets: shown width x its share of the photo (0.736) x the sharpness of the screen
   const heroPx = heroLp ? heroLp.getBoundingClientRect().width * 0.736 * (devicePixelRatio || 1) : 0;
   const tablet = navigator.maxTouchPoints > 0 && (!matchMedia("(hover: hover)").matches || /Mac|iPad/.test(navigator.platform));  // tablets and phones (an iPad says "Mac"; a real Mac has no touch screen): little memory
-  if (heroPx >= 700 && !small && !tablet && (navigator.deviceMemory || 8) >= 8 && !(navigator.connection && navigator.connection.saveData) && bigTex(9720))
+  // SWITCHED OFF for now (only with ?scharf=1 in the address): on a real Mac every 9720 px picture stopped the page for
+  // 0.35-0.5 s when it went to the GPU (5 pictures). It comes back on when the player uploads big pictures in pieces.
+  if (/[?&]scharf=1/.test(location.search) && heroPx >= 700 && !small && !tablet && (navigator.deviceMemory || 8) >= 8 && !(navigator.connection && navigator.connection.saveData) && bigTex(9720))
     heroLp.setAttribute("manifest", heroLp.getAttribute("manifest").replace(/v4\/manifest\.json.*$/, "v5/manifest.json"));  // the folder next to v4/, also on the German page
   const pics = [...document.querySelectorAll(".art-pic[data-portrait]")];
   const mount = (box) => {

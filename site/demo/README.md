@@ -24,3 +24,6 @@ sprite came out byte-equal). New names `hero-x-zwinkern-2*.webp` + `manifest.jso
 x 0.736 x devicePixelRatio) on a desktop computer with 8 GB or more and a GPU that takes a 9720 px picture; else `v4/`
 (tablets, phones, small windows). Measured fine detail in the face against the photo: 1x screen 37 % -> 72 %, 2x screen
 8 % -> 19 %. `v5/manifest.json` has the player values, the faces' timing and the click video of `v4/`.
+
+2026-12-15: the switch to `v5/` is OFF by default (only with `?scharf=1` in the address). Measured on Ben's Chrome (Mac, 2x):
+each 9720 px picture stopped the page for 0.35-0.5 s at the GPU upload, 5 times after loading. `v4/` uploads took about 0.03 s.
