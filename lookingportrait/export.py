@@ -292,6 +292,11 @@ def export(frames_dir: Path, out_dir: Path, name: str, grid: int, size: int, qua
         data_f, fmax = flow_sprite(frames_dir, grid, w, h)
         extra["flow"] = (f"{name}-flow.webp", data_f)
         extra["flow-max"] = f"{fmax:g}"
+        # The frames in the sprite are small (--size). The middle frame is kept once more in the size it was rendered in:
+        # the browser adds its fine detail to every pose (player attribute detail), so the face is as sharp as the photo.
+        mid = Image.open(frames_dir / f"{grid // 2}_{grid // 2}.png").convert("RGB")
+        if mid.width >= w * 1.15:
+            extra["detail"] = (f"{name}-detail.webp", webp(mid, max(quality, 90)))
     if (frames_dir / "smile_0_0.png").exists():
         extra["smile"] = (f"{name}-smile.webp", sprite(frames_dir, grid, w, h, quality, "smile_"))
         data_s, smax = smile_flow_sprite(frames_dir, grid, w, h)
@@ -383,7 +388,7 @@ def write_pages(out_dir: Path, manifest: dict) -> None:
     layout = {k: m[k] for k in ("eye", "ratio", "patch")}
     sprite_name, poster_name = m["sprite"], m.get("poster")
     ex = m.get("extras") or {}
-    extra_files = [ex[k] for k in ("blink", "smile", "flow", "smile-flow") if ex.get(k)]
+    extra_files = [ex[k] for k in ("blink", "smile", "flow", "smile-flow", "detail") if ex.get(k)]
     faces = {k: {a: b for a, b in f.items() if a != "bytes"} for k, f in (m.get("mimik") or {}).items()
              if (out_dir / f["img"]).is_file() and (out_dir / f["flow"]).is_file()}
     video = (m.get("video") or {}).get("file")
@@ -395,7 +400,7 @@ def write_pages(out_dir: Path, manifest: dict) -> None:
         return "data:image/webp;base64," + base64.b64encode((out_dir / f).read_bytes()).decode()
 
     def extras(fn=lambda f: f):
-        return {k: (fn(v) if k in ("blink", "smile", "flow", "smile-flow") else v) for k, v in ex.items()}
+        return {k: (fn(v) if k in ("blink", "smile", "flow", "smile-flow", "detail") else v) for k, v in ex.items()}
 
     # 1) demo page next to the files
     (out_dir / "index.html").write_text(

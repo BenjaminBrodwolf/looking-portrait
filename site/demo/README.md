@@ -27,3 +27,15 @@ x 0.736 x devicePixelRatio) on a desktop computer with 8 GB or more and a GPU th
 
 2026-12-15: the switch to `v5/` is OFF by default (only with `?scharf=1` in the address). Measured on Ben's Chrome (Mac, 2x):
 each 9720 px picture stopped the page for 0.35-0.5 s at the GPU upload, 5 times after loading. `v4/` uploads took about 0.03 s.
+
+2026-12-15 (sharp, the way that works): `v6/` is the hero now. `v5/` (1080 px frames) is gone: on a real 2x screen it
+brought fine detail from 6 % to only 12 % of the photo, for 2.3x the memory. The picture was soft for other reasons:
+the body model kept the photo at 1600 px, and the head picture was scaled two more times on its way to the screen.
+`v6/` = the 720 px sprites of `v4/` (same render) plus
+- `hero-detail.webp`: the middle frame in the size it was rendered in (1413 px, 150 KB). The player adds its fine detail
+  to every pose (attribute `detail`, `extras.detail` in manifest.json; `generate.py` writes it for every new export);
+- a body model in the size of the photo (1920 px, was 1600).
+The player draws the head in the size it has in the body model's photo, so it goes in pixel for pixel.
+Measured in the test browser (fine detail in the face, the photo shown by the browser = 100 %): 2x screen 40 % -> 76 %,
+1x screen 53 % -> 95 %. Phones, computers with 4 GB or less and browsers without a graphics card do not load the detail
+picture (their canvas stays 720 px).
