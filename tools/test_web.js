@@ -126,6 +126,9 @@ const check = (name, ok, info) => { console.log(`${ok ? "ok  " : "FAIL"}  ${name
 
   // look-here: a CSS selector on the portrait; what it matches counts like a data-look-here element (the button has no mark now)
   const errors = []; page.on("pageerror", (e) => errors.push(String(e)));
+  // no blinking in this part: a blink at the moment of a read gives blue = 0 … 200, and the check fails by chance
+  const blinkWas = await page.evaluate(() => { const el = document.querySelector("looking-portrait"), was = el.getAttribute("blink-every"); el.setAttribute("blink-every", "0"); return was; });
+  await page.waitForTimeout(500);   // a blink that runs now ends
   const blueOn = async () => { await page.mouse.move(eye.x, eye.y); await page.hover("button"); await page.waitForTimeout(900); return (await read())[2]; };
   let blue = await blueOn();
   check("plain button, no look-here -> no smile", Math.abs(blue - 200) < 12, `blue=${blue}`);
@@ -146,7 +149,7 @@ const check = (name, ok, info) => { console.log(`${ok ? "ok  " : "FAIL"}  ${name
   await page.evaluate(() => document.querySelector("looking-portrait").setAttribute("look-here", "((no selector"));
   blue = await blueOn();
   check("look-here with a wrong selector -> no error, no smile", Math.abs(blue - 200) < 12 && !errors.length, `blue=${blue} ${errors.join(" | ")}`);
-  await page.evaluate(() => document.querySelector("looking-portrait").removeAttribute("look-here"));
+  await page.evaluate((was) => { const el = document.querySelector("looking-portrait"); el.removeAttribute("look-here"); if (was === null) el.removeAttribute("blink-every"); else el.setAttribute("blink-every", was); }, blinkWas);
   await page.mouse.move(eye.x, eye.y);
 
   // range: only part of the rendered turn is used
