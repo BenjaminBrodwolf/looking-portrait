@@ -240,7 +240,7 @@ video.out { width: 100%; max-width: 760px; border-radius: 10px; background: #000
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const slug = (s) => s.replace(/\.[^.]+$/, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
   let data = { photos: [], videos: [], series: [], gpu: { available: false } };
-  let nameTouched = false;
+  let nameTouched = false, devSet = false;
 
   // ---------- API ----------
   async function errText(r) {
@@ -270,6 +270,8 @@ video.out { width: 100%; max-width: 760px; border-radius: 10px; background: #000
     $("#gpuOpt").classList.toggle("off", !g.available);
     $("#gpuNote").textContent = g.available ? (g.note || "") : "GPU ist nicht eingerichtet.";
     if (!g.available && $("#gpuOpt input").checked) document.querySelector('input[name=dev][value=cpu]').checked = true;
+    if (g.available && !devSet) $("#gpuOpt input").checked = true;   // the GPU is the standard; a click on «Server» in this visit stays
+    devSet = true;
     onPhoto(); onVideo(); showSeries(false);
   }
   function fillSel(sel, items, want, empty) {
@@ -603,7 +605,6 @@ video.out { width: 100%; max-width: 760px; border-radius: 10px; background: #000
     if (s.max_yaw != null) $("#yaw").value = s.max_yaw;
     if (s.max_pitch != null) $("#pitch").value = s.max_pitch;
     if (s.head != null) $("#head").value = s.head;
-    if (s.device) setRadio("dev", s.device);
     if (s.use_mask != null) { $("#useMask").checked = !!s.use_mask; $("#useMask").onchange(); }
     syncOut();
   }

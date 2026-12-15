@@ -1027,7 +1027,7 @@ def make_handler(data: Path, auth: Auth):
             # making them later costs one more job. A quick test makes none, but the full render after it does.
             args += ["--expressions", q.get("expressions", ["alle"])[0][:80]]
             job = name + ("-preview" if "--preview" in args else "")
-            device = self.device(q.get("device", ["cpu"])[0])
+            device = self.device(q.get("device", ["auto"])[0])
             if device is False:
                 return
             if device is None:
@@ -1203,7 +1203,7 @@ def make_handler(data: Path, auth: Auth):
 
         def device(self, want):
             """cpu or gpu; None = gpu asked but not set up (answered already when the account may not use it)."""
-            if want == "auto":  # light editor: the fast way when this account may use it, else the server
+            if want in (None, "", "auto"):  # the standard: the GPU when this account may use it, else the server
                 return "gpu" if gpu.available() and not self.jobs.gpu_refused() else "cpu"
             if want != "gpu":
                 return "cpu"
@@ -1316,7 +1316,7 @@ def main():
 
     def job_end(t, secs, usd):
         store.kick()  # new files: copy them to the bucket soon
-        ACCOUNTS.record(t.owner, t.label, t.device, secs, usd, page=t.page, head=t.head, state=t.state)
+        ACCOUNTS.record(t.owner, t.label, t.device, secs, usd, page=t.page, head=t.head, state=t.state, retry=t.retry)
         if t.owner != ADMIN and t.page == "editor" and t.state == "done" and t.head:
             try:
                 ACCOUNTS.send_ready(t.owner, t.head, PUBLIC_URL)

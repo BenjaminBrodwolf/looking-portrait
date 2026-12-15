@@ -5,6 +5,8 @@
   and the start is paid only once. With «GPUs gleichzeitig» > 1, more GPUs are rented and jobs run side by side.
 - Waiting and running jobs are noted in a file: after a server restart (e.g. an update) they start again.
   A running CPU job then goes on from its finished frames. A GPU job that was running starts again on a new GPU.
+- A GPU job that fails (no GPU to rent, the pod breaks, …) is queued once more on the server CPU by itself:
+  slower, but the person gets the result. Its record says "retry", so it does not count as one more job.
 """
 import itertools
 import json
@@ -39,6 +41,7 @@ class Task:
         self.created, self.started, self.finished = time.time(), None, None
         self.proc = None
         self.pod = None
+        self.retry = False  # a failed GPU job whose work was queued again on the server
 
     def add_log(self, line):
         self.log.append(line)
@@ -48,7 +51,7 @@ class Task:
         o = {"id": self.id, "name": self.name, "label": self.label, "page": self.page, "head": self.head,
              "device": self.device, "state": self.state, "progress": self.progress, "eta": self.eta, "phase": self.phase,
              "exit": self.exit, "created": self.created, "started": self.started, "finished": self.finished,
-             "gpu": self.pod["gpu"] if self.pod else None, "owner": self.owner}
+             "gpu": self.pod["gpu"] if self.pod else None, "owner": self.owner, "retry": self.retry}
         if log:
             o["log"] = "\n".join(self.log[-60:])
         return o
@@ -68,6 +71,7 @@ class Jobs:
         self.lock = threading.RLock()
         self.tasks: list[Task] = []
         self.done_at = None  # time the last job ended (pages reload their result)
+        self.gpu_fallback = True  # a failed GPU job is queued again on the server CPU
 
     # ---- adding and starting
     def add(self, name, args, work, script="generate.py", device="cpu", page="editor", head=None, label=None,
@@ -83,6 +87,18 @@ class Jobs:
             self._save()
         self.pump()
         return t
+
+    def on_server(self, t: Task) -> Task | None:
+        """The same work as GPU job t, as a job for the server CPU (None: there is no such way)."""
+        script = "generate.py" if t.script.endswith("gpu_generate.py") else t.script
+        args = list(t.args)
+        if "--device" in args[:-1]:
+            args[args.index("--device") + 1] = "cpu"
+        elif script == t.script:
+            return None
+        n = Task(t.name, args, t.work, script, "cpu", t.page, t.head, t.label, owner=t.owner)
+        n.add_log("(Die GPU ging nicht. Es wird jetzt auf dem Server erstellt. Das dauert länger.)")
+        return n
 
     def busy_with(self, name) -> Task | None:
         with self.lock:
@@ -152,10 +168,15 @@ class Jobs:
 
     def _end(self, t: Task, code):
         with self.lock:
+            failed = t.state == "running" and code != 0  # not when a person stopped it
             if t.state == "running":
                 t.state = "done" if code == 0 else "error"
             t.exit = code
             t.finished = time.time()
+            if failed and t.device == "gpu" and self.gpu_fallback and (again := self.on_server(t)):
+                t.retry = True
+                t.add_log("(Fehler auf der GPU: Der Auftrag läuft jetzt auf dem Server weiter.)")
+                self.tasks.append(again)  # in the same step: pages never see this head without a job
             if t.state == "done":
                 t.progress, t.eta, t.phase = 1.0, "", "fertig"
             else:

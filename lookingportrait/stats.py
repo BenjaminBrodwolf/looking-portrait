@@ -192,7 +192,8 @@ class Stats:
         made: dict[tuple, float] = {}  # (uid, head) -> time of its first «new portrait» job
         per: dict[str, dict] = {}  # uid -> jobs, gpu
         jobs_tot = {"new": 0, "probe": 0, "render": 0, "video": 0, "raster": 0, "3d": 0, "failed": 0}
-        gpu = {"total": 0.0, "month": 0.0, "period": 0.0, "admin_total": 0.0, "admin_month": 0.0, "gpu_s": 0, "cpu_s": 0}
+        gpu = {"total": 0.0, "month": 0.0, "period": 0.0, "admin_total": 0.0, "admin_month": 0.0, "gpu_s": 0, "cpu_s": 0,
+               "jobs": 0, "cpu_jobs": 0, "retry": 0}  # where the customers' jobs ran; retry = GPU failed, ran again on the server
         for r in usage:
             uid, kind, usd = r.get("uid") or "", job_kind(r), float(r.get("usd") or 0)
             is_gpu = r.get("device") == "gpu"
@@ -203,7 +204,8 @@ class Stats:
                 continue
             failed = r.get("state") not in (None, "done")
             p = per.setdefault(uid, {"jobs": 0, "gpu_usd": 0.0})
-            p["jobs"] += 1
+            p["jobs"] += 0 if r.get("retry") else 1
+            gpu["jobs" if is_gpu else "cpu_jobs"] += 1
             if is_gpu:
                 p["gpu_usd"] += usd
                 gpu["total"] += usd
@@ -213,6 +215,9 @@ class Stats:
                     gpu["period"] += usd
             else:
                 gpu["cpu_s"] += r.get("seconds") or 0
+            if r.get("retry"):  # the GPU failed and the server made it: not a failed job for the customer
+                gpu["retry"] += 1
+                continue
             if failed:
                 jobs_tot["failed"] += 1
                 add("jobs_failed", r["t"])
@@ -320,6 +325,8 @@ class Stats:
                 "gpu_usd_total": round(gpu["total"], 2), "gpu_usd_month": round(gpu["month"], 2),
                 "gpu_usd_admin_total": round(gpu["admin_total"], 2), "gpu_usd_admin_month": round(gpu["admin_month"], 2),
                 "gpu_min": round(gpu["gpu_s"] / 60), "cpu_min": round(gpu["cpu_s"] / 60),
+                "gpu_jobs": gpu["jobs"], "cpu_jobs": gpu["cpu_jobs"], "gpu_retry": gpu["retry"],
+                "gpu_usd_per_job": round(gpu["total"] / gpu["jobs"], 3) if gpu["jobs"] else None,
                 "jobs": jobs_tot, "support": chat, "funnel": funnel,
                 "conversion": round(100 * funnel[3] / funnel[0], 1) if funnel[0] else None,
             },

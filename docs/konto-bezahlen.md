@@ -20,7 +20,7 @@ Code: `lookingportrait/billing.py`, `lookingportrait/accounts.py`, Routen in `ed
 | Code für die Webseite, ZIP | nein (fremde Seiten können die Dateien nicht laden) | ja |
 | Video | mit kleinem Wasserzeichen | ohne (sofort, ohne neu zu rechnen) |
 | Rechnungen pro Monat | 6 (`TRIAL_RENDERS`) | +10 pro freigeschaltetes Portrait |
-| GPU pro Monat | 0.50 USD (`TRIAL_GPU_USD`), danach rechnet der Server | +1 USD pro freigeschaltetes Portrait |
+| GPU pro Monat | 1 USD (`TRIAL_GPU_USD`; bis 2026-12-15: 0.50), danach rechnet der Server | +1 USD pro freigeschaltetes Portrait |
 
 Der grosse Editor, das 7×7-Raster aus einem Video und das 3D-Modell gehören nicht zum Test.
 
@@ -47,3 +47,13 @@ Einrichten (Coolify, App lookingportrait-editor, danach neu starten):
 Ohne diese Werte läuft alles ausser dem Bezahlen: der Knopf ist weg, die Seite sagt «kommt in ein paar Tagen».
 
 Von Hand freischalten oder ein Konto auf «Eingeladen» stellen: Seite «Konten».
+
+## Wo wird gerechnet: GPU zuerst (seit 2026-12-15)
+
+Alles wird auf der gemieteten GPU erstellt (RunPod): neue Portraits, Mimik, Videos, 7×7. Das gilt für beide Editoren.
+
+- Der Server wählt selbst: GPU, wenn sie eingerichtet ist (`RUNPOD_API_KEY`) und das Konto noch GPU-Guthaben hat. Sonst der Server (gratis, langsam). Ein Auftrag ohne `device` oder mit `device: "auto"` geht so. `device: "cpu"` erzwingt den Server.
+- Grosser Editor und Seite «Referenzvideo»: «GPU» ist vorgewählt. «Server» kann man weiter wählen. Der grosse Editor merkt sich die Wahl im Browser (`lp-where`).
+- Ersatz: Geht ein GPU-Auftrag nicht (keine GPU zu mieten, die GPU bricht ab), stellt die Warteschlange ihn von selbst nochmals an, auf dem Server (`Jobs.on_server` in `lookingportrait/jobs.py`). Die Person sieht nur, dass es länger dauert. Der kaputte GPU-Auftrag zählt nicht als Auftrag im Gratis-Test (`"retry"` in `.usage.jsonl`). Ein gestoppter Auftrag wird nicht wiederholt.
+- Kosten: Ein GPU-Auftrag kostet etwa 0.02 bis 0.10 USD (gemessen im Dezember 2026: 4 Aufträge, 0.27 USD). Ein Test-Konto hat höchstens 6 Aufträge pro Monat, das sind höchstens etwa 0.60 USD. Darum ist die GPU-Grenze für neue Test-Konten 1 USD: Die 6 Aufträge haben immer Platz.
+- Beobachten: Seite «Statistik», Kachel «GPU-Kosten» (total, dieser Monat, pro Tag) und bei «Aufträge»: Aufträge auf der GPU, auf dem Server, «GPU ging nicht, Server hat es gemacht», GPU-Kosten pro Auftrag.
