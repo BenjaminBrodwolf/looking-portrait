@@ -42,12 +42,6 @@ if "--from" in a:
     m.setdefault("settings", {}).update(m.pop("next_render", None) or {})
     m["settings"]["mask"] = bool(m.get("mask"))
     m["rerendered"] = m.get("rerendered", 0) + 1
-    if m["settings"].get("expressions"):  # more faces: here copies of the smile
-        ex = m["extras"]
-        m["mimik"] = {}
-        for k in ("brauen", "zwinkern", "skeptisch"):
-            shutil.copy(d / ex["smile"], d / f"{d.name}-x-{k}.webp"); shutil.copy(d / ex["smile-flow"], d / f"{d.name}-x-{k}-flow.webp")
-            m["mimik"][k] = {"img": f"{d.name}-x-{k}.webp", "flow": f"{d.name}-x-{k}-flow.webp", "flow-max": ex["smile-flow-max"], "in": 300, "out": 500}
 else:
     photo, name, out = Path(a[0]), a[a.index("--name") + 1], Path(a[a.index("--out") + 1])
     if b"FAIL" in photo.read_bytes()[-16:]:
@@ -57,6 +51,16 @@ else:
     m = json.loads((d / "manifest.json").read_text())
     m.pop("player", None)
     m.update(name=name, settings={**(m.get("settings") or {}), "photo": str(photo), "full": "--full" in a})
+    # a new portrait is asked with its faces (edit.py new_head). «mein-foto» (the browser test) stands for a
+    # portrait from before that: it gets them later, with the button «Mimik dazu erstellen»
+    if "--expressions" in a and a[a.index("--expressions") + 1] not in ("", "none") and name != "mein-foto":
+        m["settings"]["expressions"] = a[a.index("--expressions") + 1]
+if m["settings"].get("expressions"):  # more faces: here copies of the smile
+    ex = m["extras"]
+    m["mimik"] = {}
+    for k in ("brauen", "zwinkern", "skeptisch"):
+        shutil.copy(d / ex["smile"], d / f"{d.name}-x-{k}.webp"); shutil.copy(d / ex["smile-flow"], d / f"{d.name}-x-{k}-flow.webp")
+        m["mimik"][k] = {"img": f"{d.name}-x-{k}.webp", "flow": f"{d.name}-x-{k}-flow.webp", "flow-max": ex["smile-flow-max"], "in": 300, "out": 500}
 for i in range(4):
     print(f"[{i + 1}/4] bild", flush=True); time.sleep(0.5)
 m["render"] = {"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "where": "server", "seconds": 2}
@@ -226,6 +230,15 @@ def main():
           "nach dem Erstellen: 3 Mimiken da, das Video ist noch dran")
     code, m = anna.json("POST", "/api/heads/anna-muller/video", {"series": ""})
     check(code == 200 and "video" not in m and anna.req("GET", "/dist/anna-muller/anna-muller-video.mp4")[0] == 404, "Video wieder weg")
+
+    # ---- a new portrait has the faces from the start; one made without them (as before) gets only them later
+    check(list(json.loads(anna.req("GET", "/dist/anna-muller-2/manifest.json")[1]).get("mimik") or {}) == ["brauen", "zwinkern", "skeptisch"],
+          "neues Portrait: die 3 Mimiken sind gleich dabei")
+    code, r = ben.json("POST", "/api/heads?name=ohne-mimik&full=1&device=cpu&expressions=none", photo)
+    wait_jobs(ben)
+    m = json.loads(ben.req("GET", "/dist/ohne-mimik/manifest.json")[1])
+    check(code == 200 and not m.get("mimik") and not m["settings"].get("expressions"), "neues Portrait mit expressions=none: keine Mimik")
+    check(ben.req("DELETE", "/api/heads/ohne-mimik")[0] == 200, "und wieder weg (der grosse Editor im Browser-Test hat nur «chef»)")
 
     # ---- a failed render
     code, r = anna.json("POST", "/api/heads?name=kaputt&auto=1&device=auto", jpeg(tmp / "k.jpg", b"FAIL").read_bytes())

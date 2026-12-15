@@ -216,6 +216,7 @@ const host = new URL(base).hostname;
 
   // ---- more faces than the smile
   check("«Mehr Mimik»: noch keine da, Knopf zum Erstellen", await page.isVisible("#mimikMake") && !(await page.isVisible("#mimikOn")));
+  check("«Mehr Mimik» sagt klar: nur die Mimik wird erstellt, das Portrait bleibt", /nur die drei neuen Gesichter/.test(await page.textContent("#mimikOff")) && /wird nicht neu gemacht/.test(await page.textContent("#mimikOff")) && /Dauert etwa .+ Minuten\./.test(await page.textContent("#mimikTime")), await page.textContent("#mimikOff"));
   await shot("3d-mimik-und-video", true);
   await page.click("#mimikMake");
   await on("wait");

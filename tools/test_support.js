@@ -84,7 +84,8 @@ const host = new URL(base).hostname;
   await a.waitForFunction(() => document.querySelector("#headSel")?.value === "anna-kopf", null, { timeout: 15000 });
   check("Admin: der Editor hat das Portrait der Kundin geladen", true);
   await shot(a, "5-admin-im-editor");
-  await a.click(".lpview button");
+  // «Zurück zu meinen» saves the choice and then loads the page again: wait for that, a goto in between is lost
+  await Promise.all([a.waitForNavigation({ timeout: 15000 }).catch(() => {}), a.click(".lpview button")]);
   await a.goto(base + "/web/accounts.html");
   await a.waitForSelector(`.user[data-id="${uid}"] a[href="support.html?u=${uid}"]`);
   check("Admin: Seite «Konten» hat «Nachricht schreiben»", true);

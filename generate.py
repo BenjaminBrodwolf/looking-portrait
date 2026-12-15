@@ -199,6 +199,13 @@ def main():
     p.add_argument("--part", default="", metavar="K/N",
                    help="render only every N-th missing pose, starting at K (0..N-1), no export; for several processes "
                         "at once (the GPU worker). Part 0 prepares the folder, the others wait for it.")
+    p.add_argument("--only-expressions", action="store_true",
+                   help="render only the frames of --expressions (x-<name>_i_j.png) into the work folder, no other frame "
+                        "and no export. For a GPU that adds expressions to a portrait whose other frames are already done "
+                        "on the server (lookingportrait/gpu_generate.py)")
+    p.add_argument("--plan", action="store_true",
+                   help="render nothing: print one line 'PLAN {json}' that says which kinds of frames are missing in the "
+                        "work folder (\"fresh\": true = the settings changed, every frame is made again)")
     a = p.parse_args()
     if a.from_:
         a = from_manifest(p, a)
@@ -247,6 +254,17 @@ def main():
     frames.mkdir(parents=True, exist_ok=True)
     stamp = frames / "settings.json"
     part_k, part_n = (int(x) for x in a.part.split("/")) if a.part else (0, 1)
+    n = a.grid
+    from lookingportrait.export import EXPRESSIONS, expressions
+    asked = expressions(a.expressions)
+    mimik = [] if a.preview or n % 2 == 0 else asked  # they need the smooth mode (odd grid)
+    kinds = ["open"] + ([] if a.no_blink else ["blink"]) + (["smile"] if a.smile else []) + ["x-" + k for k in mimik]
+    path = lambda kind, i, j: frames / (f"{i}_{j}.png" if kind == "open" else f"{kind}_{i}_{j}.png")
+    if a.plan:  # what a render would have to make (nothing is changed)
+        fresh = a.fresh or not stamp.exists() or json.loads(stamp.read_text()) != settings
+        missing = [k for k in kinds if fresh or not all(path(k, i, j).exists() for i in range(n) for j in range(n))]
+        print("PLAN " + json.dumps({"name": name, "fresh": fresh, "kinds": kinds, "missing": missing}), flush=True)
+        return
     if part_k > 0:  # part 0 cleans the folder and writes the stamp: wait for it
         while not (frames / "source.png").exists():
             time.sleep(0.5)
@@ -277,11 +295,8 @@ def main():
         "patch": [round(bx / W, 5), round(by / H, 5), round(bw / W, 5), round(bh / H, 5)],
         "patch_px": [bx, by, bw, bh],
     }
-    n = a.grid
-    from lookingportrait.export import expressions
-    mimik = [] if a.preview or n % 2 == 0 else expressions(a.expressions)  # they need the smooth mode (odd grid)
-    kinds = ["open"] + ([] if a.no_blink else ["blink"]) + (["smile"] if a.smile else []) + ["x-" + k for k in mimik]
-    path = lambda kind, i, j: frames / (f"{i}_{j}.png" if kind == "open" else f"{kind}_{i}_{j}.png")
+    if a.only_expressions:  # the other frames are somewhere else (on the server): make only the faces here
+        kinds = ["x-" + k for k in mimik]
     poses = [(i, j) for i in range(n) for j in range(n)][part_k::part_n]  # split before the check: parts never overlap
     todo = [(i, j) for i, j in poses if not all(path(k, i, j).exists() for k in kinds)]
     print(f"{name}: {n}x{n} poses x {len(kinds)} ({', '.join(kinds)}) on {r.device}, {len(todo)} to render", flush=True)
@@ -290,7 +305,7 @@ def main():
         look_x, look_y = j / (n - 1) * 2 - 1, i / (n - 1) * 2 - 1
         pitch = a.pitch_up if look_y < 0 else a.pitch
         need = [kd for kd in kinds if not path(kd, i, j).exists()]
-        if all(kd.startswith("x-") for kd in need):  # only expressions are missing (added later): the rest stays
+        if need and all(kd.startswith("x-") for kd in need):  # only expressions are missing (added later): the rest stays
             imgs = {kd: r.render(look_x, look_y, a.yaw, pitch, eye_x, eye_y, express=kd[2:]) for kd in need}
         else:
             need, imgs = kinds, r.pose(look_x, look_y, a.yaw, pitch, eye_x, eye_y, blink="blink" in kinds, smile=a.smile, express=mimik)
@@ -302,7 +317,7 @@ def main():
             tmp.replace(path(kind, i, j))  # atomic: a stopped run never leaves a broken frame
         left = (time.time() - t0) / k * (len(todo) - k)
         print(f"  [{k}/{len(todo)}] {i}_{j}  ~{left:.0f}s left", flush=True)
-    if a.part:
+    if a.part or a.only_expressions:
         return  # the caller exports when all parts are done
 
     if region is not None:  # keep the mask next to the export, so the editor shows it and --from finds it again
@@ -312,9 +327,9 @@ def main():
             (a.out / name / mask_name).write_bytes(a.mask.read_bytes())
         layout["mask"] = mask_name
     settings["size"], settings["quality"], settings["body"] = a.size, a.quality, bool(a.body)
-    if mimik:  # not part of the stamp above: adding an expression later keeps the frames that are done
-        from lookingportrait.export import EXPRESSIONS
-        settings["expressions"] = "alle" if set(mimik) == set(EXPRESSIONS) else ",".join(mimik)
+    if asked:  # not part of the stamp above: adding an expression later keeps the frames that are done.
+        # A quick test (--preview) makes no faces but keeps the wish: the full render after it makes them.
+        settings["expressions"] = "alle" if set(asked) == set(EXPRESSIONS) else ",".join(asked)
     if not a.full:  # where the square sits in the photo (a video made from the photo is laid exactly over it)
         layout["crop"] = crop_box(img, photo_lmk, a.zoom, a.shift_y)
     m = export(frames, a.out / name, name, n, a.size, a.quality, a.alt, layout,
