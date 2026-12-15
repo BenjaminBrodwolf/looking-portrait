@@ -27,7 +27,7 @@ from .export import write_pages
 TOKEN = re.compile(r"^[A-Za-z0-9_-]{12,40}$")
 PUBLIC_KEYS = ("name", "alt", "sprite", "poster", "grid", "frame_size", "eye", "ratio", "patch", "extras", "player", "body",
                "mimik", "video", "crop")
-IMAGE_EXTRAS = ("blink", "smile", "flow", "smile-flow")
+IMAGE_EXTRAS = ("blink", "smile", "flow", "smile-flow", "detail")
 
 
 class Shares:

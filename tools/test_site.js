@@ -122,21 +122,26 @@ async function run(browser, label, ctxOpts, small, lite = small) {
   // the hero uses body mode: the body model sits in the portrait and is shown
   await page.waitForFunction(() => { const p = document.querySelector("#demo looking-portrait"), d = p.shadowRoot && p.shadowRoot.querySelector("looking-portrait-3d"); return d && +getComputedStyle(d).opacity > 0.9; }, null, { timeout: 30000 }).catch(() => {});
   check(`${label}: hero body mode on`, await page.evaluate(() => { const p = document.querySelector("#demo looking-portrait"), d = p.shadowRoot && p.shadowRoot.querySelector("looking-portrait-3d"); return !!d && +getComputedStyle(d).opacity > 0.9 && +p.opt("body") > 0; }));
-  // the hero has two sets of pictures: 720 px (v4) and 1080 px (v5, for wide or sharp desktop screens with a GPU that takes
-  // 9720 px; the test GPU takes 8192 px, so here every run gets v4). Both sets must be complete.
-  const hero = await page.evaluate(async () => {
-    const used = document.querySelector("#demo looking-portrait").getAttribute("manifest"), bad = [];
-    const at = used.replace(/v[45]\/manifest\.json.*$/, "");  // where the page looks for them (the German page: /demo/)
-    for (const dir of [at + "v4/", at + "v5/"]) {
-      const m = await (await fetch(dir + "manifest.json")).json(), x = m.extras || {};
-      const files = [m.sprite, m.poster, x.flow, x.smile, x["smile-flow"], m.video && m.video.file, ...(m.body ? m.body.files : []), ...Object.values(m.mimik || {}).flatMap((f) => [f.img, f.flow])];
-      for (const f of files) if (!f || !(await fetch(dir + f, { method: "HEAD" })).ok) bad.push(dir + f);
-    }
-    const big = await (await fetch(at + "v5/manifest.json")).json(), small = await (await fetch(at + "v4/manifest.json")).json();
-    return { used, bad, big: big.frame_size[0], same: JSON.stringify(big.player) === JSON.stringify(small.player) && JSON.stringify(big.patch) === JSON.stringify(small.patch) };
+  // the hero's files are complete, with the detail picture (the middle frame in photo size). The player uses it on a
+  // desktop computer with a graphics card: the canvas is then as wide as the head part in the body model's photo.
+  // The test browser has no graphics card, so the picture is switched on by hand (detail-on="always").
+  const heroInfo = () => page.evaluate(async () => {
+    const p = document.querySelector("#demo looking-portrait"), used = p.getAttribute("manifest"), dir = used.replace(/manifest\.json.*$/, ""), bad = [];
+    const m = await (await fetch(used)).json(), x = m.extras || {};
+    const files = [m.sprite, m.poster, x.flow, x.smile, x["smile-flow"], x.detail, m.video && m.video.file, ...(m.body ? m.body.files : []), ...Object.values(m.mimik || {}).flatMap((f) => [f.img, f.flow])];
+    for (const f of files) if (!f || !(await fetch(dir + f, { method: "HEAD" })).ok) bad.push(dir + f);
+    return { used, bad, frame: m.frame_size[0], canvas: p.canvas.width, det: !!(p.view && p.view.hasDet) };
   });
-  check(`${label}: hero picture sets complete (720 px and 1080 px)`, hero.bad.length === 0 && hero.big === 1080 && hero.same, JSON.stringify(hero));
-  check(`${label}: hero takes the 720 px set here`, /demo\/v4\//.test(hero.used), hero.used);
+  let hero = await heroInfo();
+  check(`${label}: hero files complete, with the detail picture`, hero.bad.length === 0, JSON.stringify(hero));
+  check(`${label}: no graphics card -> hero stays at frame size`, !hero.det && hero.canvas <= hero.frame, JSON.stringify(hero));
+  if (!small) {
+  await page.evaluate(() => document.querySelector("#demo looking-portrait").setAttribute("detail-on", "always"));
+  await page.waitForFunction(() => { const p = document.querySelector("#demo looking-portrait"); return p.view && p.view.hasDet && p.canvas.width > p.cw * 1.5; }, null, { timeout: 30000 }).catch(() => {});
+  hero = await heroInfo();
+  check(`${label}: detail picture on -> hero draws bigger than a frame`, hero.det && hero.canvas > hero.frame * 1.5, JSON.stringify(hero));
+  await page.evaluate(() => document.querySelector("#demo looking-portrait").removeAttribute("detail-on"));
+  }
   const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
   check(`${label}: no sideways scrolling`, wide <= 1, `${wide}px`);
   check(`${label}: no missing files`, missing.length === 0, missing.join(", "));

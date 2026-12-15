@@ -41,6 +41,10 @@
  *            the middle frame is shown, moved to the pose, so the texture never goes soft.
  *            Only the eyes are mixed from the frames. Needs flow + lids and an odd grid      default 0
  *            2 = the eyes too come only from the middle frame (they turn less, but never go soft)
+ *   detail   URL of the middle frame in the size of the photo. Its fine detail is added to every
+ *            pose, so a big portrait is as sharp as the photo (the frames in the sprite are small).
+ *            Needs flow. Not loaded on phones and without a graphics card; detail-on="always"
+ *            loads it there too                                                         optional
  *   look-at  CSS selector: where to look when the mouse is idle or away              optional
  *   flow     motion sprite (made by the generator): with it, every in-between pose  optional
  *            is computed live in WebGL by moving the 4 nearest frames along their
@@ -432,8 +436,8 @@
         void main(){ p = vec2(a.x * .5 + .5, .5 - a.y * .5); gl_Position = vec4(a, 0., 1.); }`;
       const fs = `precision highp float;
         varying vec2 p;
-        uniform sampler2D uImg, uFlow, uSmile, uBlink, uSFlow;
-        uniform float n, fx, fy, smileA, shut, lidShut, hasSF, sharp;
+        uniform sampler2D uImg, uFlow, uSmile, uBlink, uSFlow, uDet;
+        uniform float n, fx, fy, smileA, shut, lidShut, hasSF, sharp, hasDet, detEyes;
         uniform vec2 c0, fScale, uHalf, sScale;
         uniform sampler2D uLids;
         uniform vec4 box, kx, ky, wx, wy;
@@ -542,6 +546,17 @@
             vec2 q = p - m;
             col = mix(look(vec2(floor(n * .5)), q), col, sharp > 1.5 ? 0. : eyeMask(q));
           }
+          if (hasDet > .5) {
+            // "detail": the frames of the sprite are small (720 px). The fine detail they lost is in one big picture of the
+            // middle frame. Its difference to the sprite's middle frame is moved to the pose and added: at rest the
+            // result is that big picture exactly, in a turned head the frame keeps its shape and gets the fine detail.
+            vec2 cell = vec2(floor(n * .5)), q = p - m;
+            float keep = detEyes > .5 ? 1. : 1. - eyeMask(q);  // frames with a painted gaze: the iris moves, no detail there
+            if (lidShut > 0.004) q = lid(cell, q);
+            if (smileA > 0.004 && hasSF > .5) q += smileA * S(cell, q);
+            vec2 in01 = step(vec2(0.), q) * step(q, vec2(1.));
+            col.rgb += (texture2D(uDet, q).rgb - cr(uImg, cell, q)) * keep * in01.x * in01.y;
+          }
           gl_FragColor = col;
         }`;
       const sh = (type, src) => {
@@ -560,16 +575,27 @@
       const loc = gl.getAttribLocation(pr, "a");
       gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
       const u = {};
-      for (const k of ["uImg", "uFlow", "uSmile", "uBlink", "uSFlow", "n", "fx", "fy", "smileA", "shut", "lidShut", "hasSF", "sharp", "c0", "fScale", "sScale", "uHalf", "box", "kx", "ky", "wx", "wy", "uLids"])
+      for (const k of ["uImg", "uFlow", "uSmile", "uBlink", "uSFlow", "n", "fx", "fy", "smileA", "shut", "lidShut", "hasSF", "sharp", "c0", "fScale", "sScale", "uHalf", "box", "kx", "ky", "wx", "wy", "uLids", "uDet", "hasDet", "detEyes"])
         u[k] = gl.getUniformLocation(pr, k);
-      ["uImg", "uFlow", "uSmile", "uBlink", "uSFlow", "uLids"].forEach((k, i) => gl.uniform1i(u[k], i));
+      ["uImg", "uFlow", "uSmile", "uBlink", "uSFlow", "uLids", "uDet"].forEach((k, i) => gl.uniform1i(u[k], i));
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
       Object.assign(GL, { gl, canvas, prog: pr, u, max: gl.getParameter(gl.MAX_TEXTURE_SIZE), texs: new Map(), idle: 0 });
     }
     return GL;
   }
 
-  const SLOTS = ["img", "flow", "smile", "blink", "smile-flow", "lids"];  // texture unit = index
+  const SLOTS = ["img", "flow", "smile", "blink", "smile-flow", "lids", "detail"];  // texture unit = index
+  /** WebGL without a graphics card (the browser computes every pixel on the CPU): big canvases are slow there. */
+  let soft = null;
+  function softGL() {
+    if (soft === null) {
+      try {
+        const gl = sharedGL().gl, x = gl.getExtension("WEBGL_debug_renderer_info");
+        soft = /swiftshader|llvmpipe|software|basic render/i.test(String(x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : ""));
+      } catch (e) { soft = true; }
+    }
+    return soft;
+  }
 
   class FlowView {
     constructor(owner, img, flowImg, n, flowMax, cw, ch) {
@@ -638,6 +664,7 @@
       if (kind === "smile") this.hasSmile = !!img;
       if (kind === "blink") this.hasBlink = !!img;
       if (kind === "smile-flow") this.hasSF = img ? 1 : 0;
+      if (kind === "detail") this.hasDet = img ? 1 : 0;
     }
 
     /** Smile motion strength (smile-flow-max) and eye outlines (lids: 40 numbers per frame, frame pixels). */
@@ -681,6 +708,10 @@
       gl.uniform1f(this.u.lidShut, this.hasLids ? shut : 0);
       gl.uniform1f(this.u.sharp, this.hasLids && this.n % 2 === 1 && this.owner && num(this.owner, "sharp", 0) > 0 ? Math.min(2, Math.round(num(this.owner, "sharp", 0))) : 0);
       gl.uniform1f(this.u.shut, !this.hasLids && this.hasBlink && box && smileA < 0.01 ? shut : 0);
+      gl.uniform1f(this.u.hasDet, this.hasDet && this.n % 2 === 1 ? 1 : 0);
+      // frames made without a gaze (the browser slides the iris, body-gaze) take the detail in the eyes too; without
+      // eye outlines the eyes cannot be left out, so the detail goes everywhere
+      gl.uniform1f(this.u.detEyes, !this.hasLids || (this.owner && this.owner.opt("body-gaze") === "1") ? 1 : 0);
       if (box) gl.uniform4f(this.u.box, box[0] / this.cw, box[1] / this.ch, box[2] / this.cw, box[3] / this.ch);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       ctx.globalAlpha = 1;
@@ -694,7 +725,7 @@
   }
 
   class LookingPortrait extends HTMLElement {
-    static observedAttributes = ["manifest", "src", "grid", "alt", "poster", "ratio", "patch", "blink", "smile", "flow", "smile-flow", "lids", "morph", "blink-every", "breathe", "sharp", "body", "body-src", "mimik", "face", "video", "video-box"];
+    static observedAttributes = ["manifest", "src", "grid", "alt", "poster", "ratio", "patch", "blink", "smile", "flow", "smile-flow", "lids", "morph", "blink-every", "breathe", "sharp", "body", "body-src", "mimik", "face", "video", "video-box", "detail", "detail-on"];
 
     constructor() {
       super();
@@ -810,6 +841,7 @@
         if (ex.flow) { c.flow = file(ex.flow); c["flow-max"] = ex["flow-max"]; }
         if (ex["smile-flow"]) { c["smile-flow"] = file(ex["smile-flow"]); c["smile-flow-max"] = ex["smile-flow-max"]; }
         if (ex.lids) c.lids = ex.lids;
+        if (ex.detail) c.detail = file(ex.detail);
         if (m.mimik) {
           const f = {};
           for (const k in m.mimik) f[k] = { ...m.mimik[k], img: file(m.mimik[k].img), flow: file(m.mimik[k].flow) };
@@ -837,7 +869,8 @@
       else if (name === "manifest") { if (this.isConnected) this.loadManifest(); }
       else if (name === "blink-every") { if (this.extra.blink || this.view?.hasLids) this.planBlink(); }
       else if (name === "ratio" || name === "patch" || name === "poster") this.layout();
-      else if (name === "blink" || name === "smile" || name === "flow" || name === "smile-flow") { if (this.img) this.loadExtra(name); }
+      else if (name === "blink" || name === "smile" || name === "flow" || name === "smile-flow" || name === "detail") { if (this.img) this.loadExtra(name); }
+      else if (name === "detail-on") { if (this.img) this.loadExtra("detail"); }
       else if (name === "lids") { if (this.view) this.shapeView(); this.planBlink(); }
       else if (name === "breathe" || name === "face") wake();
       else if (name === "mimik") { this.faceImgs = {}; if (this.face !== "smile") this.setFace("smile", true); wake(); }
@@ -895,7 +928,7 @@
         this.draw(this.cur.x, this.cur.y, performance.now());
         this.setAttribute("data-ready", "");
         this.bodyCheck();
-        this.loadExtra("flow"); this.loadExtra("blink"); this.loadExtra("smile"); this.loadExtra("smile-flow");
+        this.loadExtra("flow"); this.loadExtra("blink"); this.loadExtra("smile"); this.loadExtra("smile-flow"); this.loadExtra("detail");
         this.preload();
         wake();
       }, () => console.warn("<looking-portrait> could not load", src));
@@ -910,7 +943,7 @@
       const go = () => window.LookingPortraitBody && window.LookingPortraitBody.attach(this);
       if (window.LookingPortraitBody) return go();
       if (!SCRIPT) return;   // inline pages bring the body code along
-      const url = new URL("looking-portrait-body.js?v=2", SCRIPT).href;
+      const url = new URL("looking-portrait-body.js?v=3", SCRIPT).href;
       let s = document.querySelector(`script[data-lp-body]`);
       if (!s) { s = document.createElement("script"); s.src = url; s.dataset.lpBody = ""; document.head.append(s); }
       s.addEventListener("load", go);
@@ -1084,7 +1117,11 @@
 
     /** Extra sprites (blink strip, smile frames) load after the main sprite, with low priority. */
     loadExtra(kind) {
-      const src = this.opt(kind);
+      let src = this.opt(kind);
+      // the detail picture makes the canvas up to 4x as big: not for phones, computers with little memory and browsers
+      // that draw WebGL without a graphics card (detail-on="always" switches it on there too)
+      if (kind === "detail" && this.getAttribute("detail-on") !== "always" && ((navigator.deviceMemory || 8) <= 4 || matchMedia("(max-width: 760px)").matches || softGL())) src = null;
+      if (kind === "detail") this.detailSrc = null;
       if (this.face !== "smile" && (kind === "smile" || kind === "smile-flow")) this.setFace("smile", true);  // the layer is the smile's again
       delete this.extra[kind];
       if (kind === "blink") clearTimeout(this.blinkTimer);
@@ -1092,7 +1129,9 @@
       if (!src) return;
       loadImage(src, true, (img) => {
         if (this.opt(kind) !== src) return;
+        if (kind === "detail") img = this.fitDetail(img);
         this.extra[kind] = img;
+        if (kind === "detail") this.sized = false;
         if (kind === "flow") this.startFlow();
         else if (this.view) {
           try { this.view.setLayer(kind, img); } catch (e) { console.warn("<looking-portrait> WebGL may not read", src, e); this.stopFlow(); }
@@ -1163,7 +1202,7 @@
         this.view = null;
         return;
       }
-      for (const k of ["smile", "blink", "smile-flow"]) if (this.extra[k]) this.view.setLayer(k, this.extra[k]);
+      for (const k of ["smile", "blink", "smile-flow", "detail"]) if (this.extra[k]) this.view.setLayer(k, this.extra[k]);
       this.shapeView();
       if (this.view.hasLids) this.planBlink();
       this.sized = false; this.drawn.x = NaN; wake();
@@ -1177,10 +1216,41 @@
      * Flow mode renders only as many pixels as the screen shows (×1.5 so it stays crisp when shrunk):
      * a 120 px card does not compute a 720 px frame. Never bigger than one frame of the sprite.
      */
+    /**
+     * The detail picture (attribute detail: the middle frame in the size of the photo) is made as small as the screen
+     * needs it: a picture read at half its size flickers when it moves, and a small one costs less memory.
+     * Never smaller than a frame, never bigger than the file.
+     */
+    fitDetail(img) {
+      this.detailSrc = img;
+      const w = this.detailPx || this.canvas.getBoundingClientRect().width * (devicePixelRatio || 1), W = img.naturalWidth, H = img.naturalHeight;
+      const tw = Math.round(Math.max(this.cw, Math.min(W, w || W)));
+      const c = document.createElement("canvas");
+      c.width = tw; c.height = Math.round(tw * H / W);
+      const x = c.getContext("2d");
+      x.imageSmoothingQuality = "high";
+      x.drawImage(pic(img), 0, 0, c.width, c.height);
+      return c;
+    }
+
+    /**
+     * The body model puts the picture of this canvas into its own photo, in a part that is `px` wide there. With a
+     * detail picture the canvas gets exactly that width, so the picture goes in pixel for pixel (not scaled again).
+     */
+    setDetailWidth(px) {
+      if (!(px > 0) || this.detailPx === px) return;
+      this.detailPx = px;
+      if (!this.detailSrc || !this.extra.detail || this.extra.detail.width === Math.round(Math.max(this.cw, Math.min(this.detailSrc.naturalWidth, px)))) return;
+      const c = this.extra.detail = this.fitDetail(this.detailSrc);
+      if (this.view) { try { this.view.setLayer("detail", c); } catch (e) { this.stopFlow(); } }
+      this.sized = false; this.drawn.x = NaN; wake();
+    }
+
     fitCanvas() {
       this.sized = true;
-      const { cw, ch } = this, w = this.canvas.getBoundingClientRect().width;
-      const f = w > 0 ? Math.min(1, (w * (devicePixelRatio || 1) * 1.5) / cw) : 1;
+      const { cw, ch } = this, w = this.canvas.getBoundingClientRect().width, det = this.view && this.view.hasDet && this.extra.detail;
+      // with a detail picture the canvas is as big as that picture: at rest every pixel of it is shown as it is
+      const f = det ? det.width / cw : w > 0 ? Math.min(1, (w * (devicePixelRatio || 1) * 1.5) / cw) : 1;
       const ow = Math.max(1, Math.round(cw * f)), oh = Math.max(1, Math.round(ch * f));
       if (this.canvas.width !== ow || this.canvas.height !== oh) { this.canvas.width = ow; this.canvas.height = oh; }
     }

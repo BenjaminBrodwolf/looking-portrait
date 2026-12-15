@@ -76,6 +76,7 @@
     const X = Math.max(0, Math.round(FX)), Y = Math.max(0, Math.round(FY));
     const pw = Math.min(W, Math.round(FX + FW)) - X, ph = Math.min(H, Math.round(FY + FH)) - Y;
     const from = () => { const cw = r.canvas.width, ch = r.canvas.height; return [(X - FX) / FW * cw, (Y - FY) / FH * ch, pw / FW * cw, ph / FH * ch]; };
+    if (r.setDetailWidth) r.setDetailWidth(Math.round(FW));  // a detail picture: the raster draws in the size it has in this photo
     const mk = () => { const c = document.createElement("canvas"); c.width = pw; c.height = ph; return c; };
     // the person picture of that area: its colour shows in the soft border, its alpha says who is "person"
     // (the generator made that alpha wide enough for every head position)

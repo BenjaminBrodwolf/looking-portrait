@@ -25,7 +25,7 @@ from PIL import Image
 from . import head3d
 
 VERSION = 1
-MAX_SIDE = 1600
+MAX_SIDE = 2400  # the size of the photo the render works on (generate.py --max-side): the body layer shows the photo as sharp as it is
 FILES = ("body.json", "body-person.webp", "body-bg.webp", "body-maps.png", "body-eyes.png")
 
 
