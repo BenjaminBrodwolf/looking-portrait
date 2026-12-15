@@ -142,12 +142,58 @@
     if (!img || img.lpBmp || img.lpPrep === false || !img.lpBlob || GL.texs.has(img)) return Promise.resolve();
     if (!img.lpWait) {
       const made = prepLine.then(() => (img.lpBmp || GL.texs.has(img) ? null : createImageBitmap(img.lpBlob, { premultiplyAlpha: "none" })))
-        .then((b) => { if (b) img.lpBmp = b; }, () => { img.lpPrep = false; });  // not possible here: the old, direct way is used
+        .then((b) => { if (b) img.lpBmp = b; }, () => { img.lpPrep = false; })  // not possible here: the old, direct way is used
+        .then(() => pieces(img)).catch(() => {});
       prepLine = made;
       img.lpWait = made.then(() => { img.lpWait = null; });
     }
     return img.lpWait;
   }
+  /**
+   * A very big picture (the 9×9 sprite of a wide hero with 1080 px frames: 9720 × 7074 px = 275 MB of pixels) stops
+   * the page for 0.3 … 0.5 s when it goes to the GPU in one call. So it goes there in pieces of about 4 MB, one per
+   * screen frame (about 1 s for the whole picture), and is put into the texture store ready to use.
+   * Smaller pictures go the direct way (texOf), as before.
+   */
+  const BIG = 150e6, PIECE = 1024;
+  const nextFrame = () => new Promise((ok) => (document.hidden ? setTimeout(ok, 0) : requestAnimationFrame(ok)));
+  async function pieces(img) {
+    const bmp = img.lpBmp;
+    if (!bmp || bmp.width * bmp.height * 4 < BIG || GL.texs.has(img)) return;
+    let gl;
+    try { gl = sharedGL().gl; } catch (e) { return; }
+    const W = bmp.width, H = bmp.height;
+    if (W > GL.max || H > GL.max) return;  // too big for this GPU: texOf scales it down
+    const t = gl.createTexture();
+    const bind = () => { gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, t); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); };
+    const alive = () => GL.gl === gl && !gl.isContextLost() && img.lpBmp === bmp && !GL.texs.has(img);
+    try {
+      bind();
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, W, H, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      for (let y = 0; y < H; y += PIECE) for (let x = 0; x < W; x += PIECE) {
+        const part = await createImageBitmap(bmp, x, y, Math.min(PIECE, W - x), Math.min(PIECE, H - y), { premultiplyAlpha: "none" });
+        await nextFrame();
+        if (!alive()) { part.close(); throw new Error("stopped"); }
+        bind();
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, gl.RGBA, gl.UNSIGNED_BYTE, part);
+        part.close();
+      }
+    } catch (e) {  // the direct way is used when the picture is shown
+      if (!gl.isContextLost()) gl.deleteTexture(t);
+      return;
+    }
+    // The unpacked pixels stay until a portrait takes the texture (texOf) or warms it up: a portrait whose motion
+    // map is not there yet draws its first picture from them.
+    const e = { t, refs: 0, bytes: W * H * 4, used: ++GL.clock };
+    GL.texs.set(img, e); GL.idle += e.bytes;
+    trimTexs();
+  }
+  /** The unpacked pixels of a picture are not needed any more (it is on the GPU). */
+  const drop = (img) => { if (img.lpBmp) { img.lpBmp.close(); img.lpBmp = null; } };
   /** The ready pixels of a picture if there are some, else the picture itself (for drawImage). */
   const pic = (img) => img.lpBmp || img;
   // Pictures are handed over one per screen frame: many portraits that become ready together
@@ -334,7 +380,7 @@
   /** Upload a picture as a texture (too big for this GPU: scaled down first) and put it into the store. */
   function texOf(img) {
     let e = GL.texs.get(img);
-    if (e) return e;
+    if (e) { drop(img); return e; }
     const gl = GL.gl, bmp = img.lpBmp;
     let src = bmp || img;
     if (img.naturalWidth > GL.max || img.naturalHeight > GL.max) {
@@ -361,7 +407,7 @@
   }
   /** Put a picture on the GPU before it is shown, so that showing it later costs nothing. */
   function warm(img) {
-    try { if (img && img.lpBmp && GL.gl && !GL.gl.isContextLost() && !GL.texs.has(img)) { texOf(img); trimTexs(); } }
+    try { if (img && img.lpBmp && GL.gl && !GL.gl.isContextLost()) { if (GL.texs.has(img)) drop(img); else { texOf(img); trimTexs(); } } }
     catch (e) { /* e.g. a picture WebGL may not read: it fails again, with a message, when it is shown */ }
   }
   function sharedGL() {
