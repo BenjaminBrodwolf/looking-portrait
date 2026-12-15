@@ -326,7 +326,8 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
         <div class="q" id="qMimik"><h3>Mehr Mimik</h3>
           <div id="mimikOff"><p>Dein Portrait kann mehr als lächeln: die Augenbrauen hochziehen, zwinkern oder skeptisch schauen.</p>
             <p style="margin:.5rem 0 .3rem"><button class="btn small" id="mimikMake" type="button">Mimik dazu erstellen</button></p>
-            <p style="color:var(--muted)">Dafür erstellen wir das Portrait neu. Das dauert ein paar Minuten. Deine Einstellungen bleiben.</p></div>
+            <p style="color:var(--muted)">Wir erstellen nur die drei neuen Gesichter. Dein Portrait wird nicht neu gemacht. Es bleibt, wie es ist, mit allen Einstellungen. <span id="mimikTime"></span></p>
+            <p style="color:var(--muted)">Neue Portraits haben die Mimik von Anfang an.</p></div>
           <div id="mimikOn" class="hidden"><p>Dein Portrait hat mehr Mimik. Ein Klick zeigt sie dir im Bild.</p>
             <div class="seg two" data-q="face" role="group" aria-label="Mimik ansehen"><button data-v="smile">Lächeln</button><button data-v="brauen">Brauen hoch</button><button data-v="zwinkern">Zwinkern</button><button data-v="skeptisch">Skeptisch</button></div>
             <p style="margin-top:6px;color:var(--muted)">Wann das Portrait welche Mimik zeigt, wählst du oben bei «Was macht das Portrait wann?». Jeder Knopf auf deiner Seite kann auch eine eigene Mimik haben. Das steht im Schritt «Einbauen».</p></div></div>
@@ -767,7 +768,7 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
     checkOk = true; $("#go").disabled = false;
     $("#checkState").textContent = !c.checked ? "Foto gewählt." : c.tips.length ? "Das Foto geht. Es gibt aber einen Tipp." : "✓ Das Foto passt gut.";
     $("#checkOut").innerHTML = c.tips.length ? `<div class="msg warn"><strong>Tipp für ein besseres Ergebnis</strong>${list(c.tips)}Du kannst trotzdem weitermachen.</div>` : "";
-    $("#goHint").textContent = "Dauert etwa " + (gpuOk ? "5" : full ? "20" : "10") + " Minuten.";
+    $("#goHint").textContent = "Dauert etwa " + (gpuOk ? "5" : full ? "40" : "20") + " Minuten.";
   }
   $("#headName").oninput = () => { $("#headName").dataset.typed = $("#headName").value ? "1" : ""; if (!$("#headName").value) delete $("#headName").dataset.typed; };
   $("#file").onchange = () => { const f = $("#file").files[0]; if (f) setPhoto(f); };
@@ -784,7 +785,7 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
   document.querySelectorAll(".opt").forEach((b) => (b.onclick = () => {
     full = b.dataset.full === "1";
     document.querySelectorAll(".opt").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
-    if (checkOk) $("#goHint").textContent = "Dauert etwa " + (gpuOk ? "5" : full ? "20" : "10") + " Minuten.";
+    if (checkOk) $("#goHint").textContent = "Dauert etwa " + (gpuOk ? "5" : full ? "40" : "20") + " Minuten.";
   }));
   $("#go").onclick = async () => {
     if (!photo || !checkOk) return;
@@ -829,7 +830,7 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
       waitSeen = true;
       const pct = Math.round((j.progress || 0) * 100);
       $("#waitBar").style.width = Math.max(3, pct) + "%";
-      $("#waitLead").textContent = j.device === "gpu" ? "Das dauert etwa 5 Minuten." : "Das dauert etwa 10 bis 25 Minuten.";
+      $("#waitLead").textContent = j.device === "gpu" ? "Das dauert etwa 5 Minuten." : /neues Portrait/.test(j.label || "") ? "Das dauert etwa 20 bis 50 Minuten." : "Das dauert etwa 10 bis 25 Minuten.";
       $("#waitState").textContent = j.state === "queued"
         ? (j.ahead ? `Wartet in der Reihe: ${j.ahead} ${j.ahead === 1 ? "anderes Portrait ist" : "andere Portraits sind"} vor dir.` : "Startet gleich …")
         : `${pct} % ${j.eta || ""}`.trim();
@@ -900,6 +901,7 @@ dialog input[type=text]{padding:.55rem;border:1px solid var(--line);border-radiu
     document.querySelectorAll("#qReact select").forEach((sel) => { sel.innerHTML = can.map(([k, t]) => `<option value="${k}">${t}</option>`).join(""); });
     show($("#qReact"), can.length > 1); show($("#rxFew"), !faces.length && !m.video);
     show($("#qMimik"), m.grid % 2 === 1); show($("#mimikOff"), !faces.length); show($("#mimikOn"), !!faces.length);
+    $("#mimikTime").textContent = `Dauert etwa ${gpuOk ? "5" : "10 bis 25"} Minuten.`;
     document.querySelectorAll('#v-edit .seg[data-q="face"] button').forEach((b) => show(b, b.dataset.v === "smile" ? !!ex.smile : faces.includes(b.dataset.v)));
     show($("#vidNone"), !m.video); show($("#vidHave"), !!m.video);
     $("#editName").textContent = name;

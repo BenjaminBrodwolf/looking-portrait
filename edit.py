@@ -1023,6 +1023,9 @@ def make_handler(data: Path, auth: Auth):
                 args.append("--full")
             if q.get("preview", ["0"])[0] == "1":
                 args.append("--preview")
+            # a new portrait gets the three more faces at once (expressions=none in the query: without them; or other names):
+            # making them later costs one more job. A quick test makes none, but the full render after it does.
+            args += ["--expressions", q.get("expressions", ["alle"])[0][:80]]
             job = name + ("-preview" if "--preview" in args else "")
             device = self.device(q.get("device", ["cpu"])[0])
             if device is False:

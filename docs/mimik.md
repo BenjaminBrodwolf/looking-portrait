@@ -16,13 +16,20 @@ Die Qualität ist wie beim Lächeln. Das Portrait schaut dabei weiter der Maus n
 
 ### Erstellen
 
-- Einfacher Editor: Schritt «Anpassen», Karte «Mehr Mimik», Knopf «Mimik dazu erstellen».
+- Neue Portraits aus dem Editor haben alle drei von Anfang an (seit 2026-12-15). Der Editor hängt beim ersten Erstellen `--expressions alle` an (`edit.py`, `new_head`). Ohne: `expressions=none` in der Adresse von `POST /api/heads`.
+- Ältere Portraits im einfachen Editor: Schritt «Anpassen», Karte «Mehr Mimik», Knopf «Mimik dazu erstellen».
 - Grosser Editor: Tab «Neu erstellen», «Mehr Mimik: alle drei».
-- Befehl: `python generate.py foto.jpg --full --expressions alle` (oder `--expressions brauen,zwinkern`).
+- Befehl: `python generate.py foto.jpg --full --expressions alle` (oder `--expressions brauen,zwinkern`). Der Befehl allein macht keine Mimik.
+- Eine schnelle Probe (`--preview`) macht keine Mimik. Sie merkt sich aber den Wunsch: Das ganze Erstellen danach macht sie.
 
-Kosten: Jede Mimik braucht etwa ein Drittel mehr Rechenzeit und etwa 1,4 MB mehr Daten.
+Kosten: Jede Mimik braucht pro Kopfhaltung einen Durchlauf der KI mehr. Ohne Mimik sind es 3 Durchläufe (offen, Blinzeln, Lächeln), mit allen drei sind es 6. Das erste Erstellen dauert also etwa doppelt so lange. Dazu kommen etwa 1,4 MB Daten pro Mimik.
 Der Browser lädt eine Mimik nur, wenn die Seite sie braucht. Ohne Auslöser kostet sie beim Laden nichts.
-Fertige Bilder bleiben im Cache (`work/<name>/`): Wer die Mimik später dazu bestellt, rechnet auf dem Server nur die neuen Bilder.
+
+Mimik später dazu: Es wird nur die Mimik erstellt. Das Portrait selbst wird nicht neu gemacht.
+- Die fertigen Bilder bleiben im Cache (`work/<name>/`). Auf dem Server rechnet `generate.py` nur die Bilder, die fehlen.
+- Auf der GPU ist es gleich: `lookingportrait/gpu_generate.py` fragt zuerst `generate.py --plan`, was fehlt. Fehlt nur Mimik, bekommt die GPU `--only-expressions`. Sie macht dann nur die Bilder `x-<mimik>_i_j.png`. Der Server legt sie zu den anderen und packt alles neu.
+- Ausnahme: Der Cache ist weg, oder andere Werte sind auch geändert (zum Beispiel die Drehung oder der Bereich). Dann wird alles neu erstellt.
+- Test mit dem echten KI-Modell, ohne gemietete GPU: `python tools/test_gpu_mimik.py` (etwa 10 Minuten).
 
 ### Auslösen
 

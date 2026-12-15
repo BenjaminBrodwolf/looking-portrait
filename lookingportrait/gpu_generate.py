@@ -6,6 +6,8 @@
 
 Same arguments as generate.py. Steps: send photo (+ manifest, mask) to the GPU, run generate.py there, fetch the
 frames into work/<name>/, then run generate.py here: it finds all frames ready and only makes the export.
+When work/<name>/ already holds every frame but the expressions (--expressions, added later), the GPU makes only
+those (generate.py --only-expressions): the portrait itself is not rendered again.
 The editor hands a warm GPU in env LP_GPU_POD (see driver7x7/gpu.py); without it a GPU is rented and deleted.
 """
 import argparse
@@ -38,6 +40,20 @@ def tick(frac, label, a=0, b=900):
     say(f"[{k}/1000] {label} ~{left}s left")
 
 
+def only_faces(argv, work) -> bool:
+    """True when the frames in work/<name>/ are all there but the expressions: the GPU then makes only those."""
+    cmd = [sys.executable, "-u", str(ROOT / "generate.py"), *argv, "--plan", "--device", "cpu"]
+    if "--work" not in argv:
+        cmd += ["--work", work]
+    try:
+        out = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, timeout=300).stdout
+        plan = json.loads(re.search(r"^PLAN (\{.*\})$", out, re.M)[1])
+    except (TypeError, ValueError, OSError, subprocess.SubprocessError):
+        return False  # no answer: render everything, as before
+    missing = plan.get("missing") or []
+    return not plan.get("fresh") and bool(missing) and all(k.startswith("x-") for k in missing)
+
+
 def main():
     argv = sys.argv[1:]
     ap = argparse.ArgumentParser(add_help=False)
@@ -47,6 +63,8 @@ def main():
     ap.add_argument("--out")
     ap.add_argument("--work", default="work")
     ap.add_argument("--device")
+    for flag in ("--name", "--alt", "--expressions"):  # options with a value: the value is not the photo
+        ap.add_argument(flag)
     a, _ = ap.parse_known_args(argv)
 
     files, pod_args = {}, list(argv)
@@ -79,6 +97,10 @@ def main():
         swap("--mask", "/job/mask.png")
     for flag in ("--out", "--work", "--device"):
         swap(flag, None)
+    faces = "--preview" not in argv and only_faces(argv, a.work)
+    if faces:
+        pod_args.append("--only-expressions")
+        say("Das Portrait ist schon da: Die GPU macht nur die neue Mimik.")
 
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w") as t:
@@ -100,17 +122,28 @@ def main():
     # move the frames into work/<name>/; the settings stamp names the photo by path: use the path here
     frames = Path(a.work) / name
     frames.mkdir(parents=True, exist_ok=True)
-    for f in [*frames.glob("*.png"), *frames.glob("*.npy")]:
-        f.unlink()
-    st = json.loads((tmp / "settings.json").read_text())
-    st["photo"] = str(photo.resolve())
-    for f in tmp.iterdir():
-        if f.name != "settings.json":
-            os.replace(f, frames / f.name)
-    (tmp / "settings.json").unlink()
-    (frames / "settings.json").write_text(json.dumps(st, indent=2))
-    tmp.rmdir()
-    say(f"{len(list(frames.glob('*.png')))} Bilder von der GPU geholt.")
+    if faces:  # the frames here stay (and their settings stamp): add only the new faces
+        got = 0
+        for f in tmp.iterdir():
+            if f.name.startswith("x-") and f.name.endswith(".png"):
+                os.replace(f, frames / f.name)
+                got += 1
+            else:
+                f.unlink()
+        tmp.rmdir()
+        say(f"{got} Mimik-Bilder von der GPU geholt.")
+    else:
+        for f in [*frames.glob("*.png"), *frames.glob("*.npy")]:
+            f.unlink()
+        st = json.loads((tmp / "settings.json").read_text())
+        st["photo"] = str(photo.resolve())
+        for f in tmp.iterdir():
+            if f.name != "settings.json":
+                os.replace(f, frames / f.name)
+        (tmp / "settings.json").unlink()
+        (frames / "settings.json").write_text(json.dumps(st, indent=2))
+        tmp.rmdir()
+        say(f"{len(list(frames.glob('*.png')))} Bilder von der GPU geholt.")
 
     # export here (generate.py sees every frame is done and only packs them)
     tick(0, "Bilder speichern", 900, 1000)

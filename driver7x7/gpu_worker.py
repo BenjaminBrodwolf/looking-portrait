@@ -121,7 +121,11 @@ def run_parts(cmd, n=None):
         try:
             d = next(x for x in (JOB / "work").iterdir() if x.is_dir())
             total = json.loads((d / "settings.json").read_text())["grid"] ** 2
-            done = sum(1 for f in d.iterdir() if re.match(r"^\d+_\d+\.png$", f.name))
+            per = {}  # finished frames per kind ("" = the open frame; x-<name> = an expression)
+            for f in d.iterdir():
+                if m := re.match(r"^(?:(.+)_)?\d+_\d+\.png$", f.name):
+                    per[m[1] or ""] = per.get(m[1] or "", 0) + 1
+            done = per[""] if "" in per else min(per.values(), default=0)  # only expressions: no open frames
             if (done, total) != last:
                 last = (done, total)
                 log(f"progress {done}/{total}")
