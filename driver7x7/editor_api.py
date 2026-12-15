@@ -267,7 +267,7 @@ class DriverAPI:
                 return h.send(404, "Foto oder Video nicht gefunden.") or True
             storage.ensure(ph), storage.ensure(vi)
             refused = getattr(jobs, "gpu_refused", lambda: None)
-            if b.get("device") == "auto":  # light editor: the fast way when this account may use it
+            if b.get("device") in (None, "", "auto"):  # the standard: the GPU when this account may use it
                 b["device"] = "gpu" if gpu.available() and not refused() else "cpu"
             device = "gpu" if b.get("device") == "gpu" else "cpu"
             if device == "gpu" and not gpu.available():

@@ -1257,9 +1257,9 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
   // ---------- rendering (only with edit.py) ----------
   let polling = 0;
   // where to render: server CPU (free, one job at a time) or the RunPod GPU (fast, a few cents); remembered in this browser
-  let device = localStorage.getItem("lp-device") === "gpu" ? "gpu" : "cpu", gpuOk = false;
+  let device = localStorage.getItem("lp-where") === "cpu" ? "cpu" : "gpu", gpuOk = false;   // the GPU is the standard; "lp-where" keeps a choice made since then
   function showDevice() {
-    if (device === "gpu" && !gpuOk) device = "cpu";
+    if (!gpuOk) device = "cpu";
     document.querySelectorAll(".where .choice").forEach((b) => {
       b.setAttribute("aria-pressed", b.dataset.dev === device);
       if (b.dataset.dev === "gpu") b.disabled = !gpuOk;
@@ -1271,10 +1271,10 @@ dialog input[type=text],dialog input:not([type]),dialog input[type=file]{padding
     $("#renderFull").textContent = "Neu erstellen" + (device === "gpu" ? " (~5 Min.)" : " (~15–20 Min.)");
     $("#newGpu").disabled = !gpuOk;
   }
-  document.querySelectorAll(".where .choice").forEach((b) => (b.onclick = () => { device = b.dataset.dev; localStorage.setItem("lp-device", device); showDevice(); }));
+  document.querySelectorAll(".where .choice").forEach((b) => (b.onclick = () => { device = b.dataset.dev; localStorage.setItem("lp-where", device); showDevice(); }));
   addEventListener("lp-jobs", (e) => {
     const ok = !!e.detail.gpu?.available;
-    if (ok !== gpuOk) { gpuOk = ok; if (ok && localStorage.getItem("lp-device") === "gpu") device = "gpu"; showDevice(); }
+    if (ok !== gpuOk) { gpuOk = ok; if (ok && localStorage.getItem("lp-where") !== "cpu") device = "gpu"; showDevice(); }
     // a render that ended (any page, any tab): show the new result of the head that is open
     const d = e.detail;
     if (poll.seenAll === undefined) { poll.seenAll = d.done_at; return; }

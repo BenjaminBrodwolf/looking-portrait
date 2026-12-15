@@ -35,7 +35,7 @@ ADMIN = "admin"  # the id of the password login
 INVITE_DAYS = 7
 LINK_MIN = 30
 DEFAULT_GPU_LIMIT = 3.0  # USD per month for a new account
-TRIAL_GPU_LIMIT = float(os.environ.get("TRIAL_GPU_USD") or 0.5)  # USD per month for an account that signed up itself
+TRIAL_GPU_LIMIT = float(os.environ.get("TRIAL_GPU_USD") or 1.0)  # USD per month for an account that signed up itself
 HEAD = re.compile(r"^[a-z0-9][a-z0-9_-]{0,60}$")
 
 
@@ -487,7 +487,7 @@ class Accounts:
             if r.get("t", 0) < since:
                 continue
             o = out.setdefault(r["uid"], {"gpu_usd": 0.0, "gpu_s": 0, "cpu_s": 0, "jobs": 0})
-            o["jobs"] += 1
+            o["jobs"] += 0 if r.get("retry") else 1  # a failed GPU job that ran again on the server: one job, not two
             if r.get("device") == "gpu":
                 o["gpu_usd"] += r.get("usd", 0)
                 o["gpu_s"] += r.get("seconds", 0)

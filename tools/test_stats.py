@@ -115,7 +115,8 @@ def main():
         (1, a_id, "anna-2: neu erstellen", "gpu", 60, 0.04, {"page": "editor", "head": "anna-2", "state": "done"}),
         (1, a_id, "anna-1: Video 10 s", "gpu", 120, 0.11, {"page": "driver", "state": "done"}),
         (1, a_id, "anna-1: alle 49", "gpu", 100, 0.09, {"page": "driver", "state": "error"}),
-        (0, m_id, "marc-1: neues Portrait", "cpu", 180, 0, {"page": "editor", "head": "marc-1", "state": "done"}),
+        (0, m_id, "marc-1: neues Portrait", "gpu", 20, 0, {"page": "editor", "head": "marc-1", "state": "error", "retry": True}),  # GPU failed …
+        (0, m_id, "marc-1: neues Portrait", "cpu", 180, 0, {"page": "editor", "head": "marc-1", "state": "done"}),  # … the server made it
         (0, f_id, "freund-1: neues Portrait", "gpu", 50, 0.03, {"page": "editor", "head": "freund-1", "state": "done"}),
         (0, "admin", "ben-kopf: neues Portrait", "gpu", 50, 0.5, {"page": "editor", "head": "ben-kopf", "state": "done"}),
         (40, a_id, "uralt: neues Portrait", "gpu", 50, 0.2, {}),  # before the 7 days; the portrait is deleted since
@@ -152,6 +153,10 @@ def main():
     check(n["jobs"] == {"new": 4, "probe": 1, "render": 1, "video": 1, "raster": 0, "3d": 0, "failed": 1}, f"Aufträge total: {n['jobs']}")
     check(se["gpu_usd"][-2:] == [0.24, 0.03] and n["gpu_usd_total"] == 0.47 and n["gpu_usd_admin_total"] == 0.5,
           f"GPU-Kosten pro Tag, der Admin getrennt: {se['gpu_usd'][-2:]} {n['gpu_usd_total']}")
+    check((n["gpu_jobs"], n["cpu_jobs"], n["gpu_retry"], n["gpu_usd_per_job"]) == (6, 3, 1, 0.078),
+          f"wo gerechnet wurde: {n['gpu_jobs']} GPU, {n['cpu_jobs']} Server, {n['gpu_retry']} Ersatz, {n['gpu_usd_per_job']} USD pro GPU-Auftrag")
+    check(edit.ACCOUNTS.usage(now - 3600).get(m_id, {}).get("jobs") == 1 and next(r for r in s["customers"] if r["id"] == m_id)["jobs"] == 1,
+          "GPU-Fehler + Ersatz auf dem Server zählt als 1 Auftrag")
     check(n["funnel"] == [3, 3, 2, 1] and n["conversion"] == 33.3, f"Vom Test zum Kauf: {n['funnel']} {n['conversion']}")
     check(n["support"] == {"threads": 1, "messages": 1, "unread": 1} and se["messages"][-1] == 1, "Support: 1 Gespräch, 1 ungelesen")
     row = next(r for r in s["customers"] if r["id"] == a_id)

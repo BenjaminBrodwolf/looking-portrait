@@ -233,7 +233,10 @@ function drawFunnel() {
   $("#splitRows").innerHTML = parts.map(([k, l, cls]) => `<i class="dot ${cls}"></i><span>${l}</span><span class="n">${N(n[k])}</span>`).join("");
   const j = n.jobs, rows = [["new", "Neue Portraits"], ["render", "Portrait neu erstellt"], ["probe", "Schnelle Proben"], ["video", "Videos"], ["raster", "7×7 aus Referenzvideo"], ["3d", "3D-Modelle"], ["failed", "Fehlgeschlagen oder gestoppt"]];
   $("#jobRows").innerHTML = rows.map(([k, l]) => `<span></span><span>${l}</span><span class="n">${N(j[k])}</span>`).join("") +
-    `<span></span><span>GPU-Zeit (Minuten)</span><span class="n">${N(n.gpu_min)}</span><span></span><span>Server-Zeit (Minuten)</span><span class="n">${N(n.cpu_min)}</span>`;
+    `<span></span><span>GPU-Zeit (Minuten)</span><span class="n">${N(n.gpu_min)}</span><span></span><span>Server-Zeit (Minuten)</span><span class="n">${N(n.cpu_min)}</span>` +
+    `<span></span><span>Aufträge auf der GPU</span><span class="n">${N(n.gpu_jobs)}</span><span></span><span>Aufträge auf dem Server</span><span class="n">${N(n.cpu_jobs)}</span>` +
+    `<span></span><span>GPU ging nicht, Server hat es gemacht</span><span class="n">${N(n.gpu_retry)}</span>` +
+    `<span></span><span>GPU-Kosten pro Auftrag (Durchschnitt)</span><span class="n" data-no-i18n>${n.gpu_usd_per_job == null ? "–" : "USD " + num(n.gpu_usd_per_job, 3)}</span>`;
 }
 
 // ---- tables
