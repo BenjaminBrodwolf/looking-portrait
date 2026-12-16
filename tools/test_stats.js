@@ -26,7 +26,7 @@ const host = new URL(base).hostname;
   await a.goto(base + "/web/stats.html");
   await a.waitForSelector("#tiles .tile");
   const tiles = await a.$$eval("#tiles .tile", (t) => Object.fromEntries(t.map((x) => [x.querySelector(".k").textContent, x.querySelector(".v").textContent.trim()])));
-  check("Kacheln: Konten, Portraits, Einnahmen", tiles["Konten"] === "3" && tiles["Portraits"] === "5" && tiles["Einnahmen"].replace(/\s+/g, " ") === "CHF 16.00", JSON.stringify(tiles));
+  check("Kacheln: Konten, Portraits, Einnahmen", tiles["Konten"] === "3" && tiles["Portraits"] === "5" && tiles["Einnahmen"].replace(/\s+/g, " ") === "CHF 7.00EUR 9.00", JSON.stringify(tiles));
   check("9 Diagramme mit je 30 Tagen", (await a.$$eval("#charts .card", (c) => c.length)) === 9 && (await a.$$eval("#charts .card:first-child .col", (c) => c.length)) === 30);
   check("Registrierungen: Balken von heute hat 2 Teile (selbst, eingeladen)", (await a.$$eval("#charts .card:first-child .col:last-child b", (b) => b.length)) === 2);
   await a.hover("#charts .card:first-child .col:last-child");

@@ -436,6 +436,11 @@ def make_handler(data: Path, auth: Auth):
             al = (self.headers.get("Accept-Language") or "").strip().lower()
             return "de" if al.startswith("de") else "en"  # English is the default
 
+        def currency(self) -> str | None:
+            """The currency the person chose on the page (cookie lp_cur, web/i18n.js). None = no choice yet."""
+            m = re.search(r"(?:^|;\s*)lp_cur=(CHF|EUR|USD)\b", self.headers.get("Cookie") or "")
+            return m[1] if m else None
+
         def base_url(self) -> str:
             return PUBLIC_URL or f"http://{self.headers.get('Host') or 'localhost'}"
 
@@ -659,13 +664,16 @@ def make_handler(data: Path, auth: Auth):
             if name.endswith("-preview"):
                 return self.send(400, "Ein Schnelltest lässt sich nicht freischalten.")
             try:
-                pack = bool(json.loads(self.body() or b"{}").get("pack"))
+                body = json.loads(self.body() or b"{}")
+                pack, cur = bool(body.get("pack")), body.get("currency")
             except (ValueError, AttributeError):
-                pack = False
+                pack, cur = False, None
+            if not isinstance(cur, str) or cur.upper() not in BILLING.currencies:
+                cur = self.currency()
             if BILLING.use_credit(u, name):  # a portrait of the team pack is left: no payment page
                 return self.json({"paid": True, "credits": int((ACCOUNTS.user(u["id"]) or {}).get("credits") or 0)})
             try:
-                return self.json({"paid": False, "link": BILLING.buy(u, name, self.base_url(), self.lang(), pack=pack)})
+                return self.json({"paid": False, "link": BILLING.buy(u, name, self.base_url(), self.lang(), pack=pack, currency=cur)})
             except RuntimeError as e:
                 print("Payrexx-Fehler:", e, flush=True)
                 return self.send(502, "Die Bezahl-Seite ist gerade nicht erreichbar. Bitte später nochmals versuchen.")
@@ -992,7 +1000,7 @@ def make_handler(data: Path, auth: Auth):
             if self.admin:
                 return None
             return BILLING.new_head_refused(self.me, self.dist, name.removesuffix("-preview"),
-                                            {j.get("head") for j in self.jobs.active()})
+                                            {j.get("head") for j in self.jobs.active()}, currency=self.currency())
 
         def new_head(self):
             """A new photo: body = the image, query = name, alt, full=1, preview=1."""

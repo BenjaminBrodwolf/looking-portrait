@@ -59,7 +59,7 @@ class FakePayrexx:
         self.calls.append((method, path))
         if method == "POST" and path == "Gateway/":
             gid = len(self.gateways) + 101
-            self.gateways[gid] = {"id": gid, "status": "waiting", "amount": body["amount"], "referenceId": body["referenceId"],
+            self.gateways[gid] = {"id": gid, "status": "waiting", "amount": body["amount"], "currency": body["currency"], "referenceId": body["referenceId"],
                                   "link": f"https://test.payrexx.com/?payment={gid}", "body": body}
             return {"status": "success", "data": [self.gateways[gid]]}
         if m := re.match(r"^Gateway/(\d+)/$", path):
@@ -181,6 +181,8 @@ def main():
     g = pay.gateways[101]
     check(code == 200 and r["link"] == g["link"] and g["amount"] == 700 and g["body"]["currency"] == "CHF"
           and g["body"]["fields"]["email"]["value"] == "lea@example.ch", "Kaufen: Bezahl-Seite für CHF 7.00 mit der E-Mail")
+    b = lea.json("GET", "/api/me")[1]["billing"]
+    check(b["currencies"] == ["CHF", "EUR", "USD"] and b["currency"] == "CHF", "/api/me nennt die Währungen; das Konto merkt sich CHF")
     oid = g["referenceId"]
     back = urllib.parse.urlparse(g["body"]["successRedirectUrl"])
     check(back.path == "/pay/back" and f"o={oid}" in back.query, "Rückweg führt zu /pay/back")
@@ -276,6 +278,30 @@ def main():
     code, r = lea.json("POST", "/api/heads/sechs/buy")
     check(code == 200 and r.get("link") and pay.gateways[105]["amount"] == 700, "Paket leer: wieder die Bezahl-Seite für CHF 7")
 
+    # ---- currency: the person chooses CHF, EUR or USD, the number is the same
+    code, r = lea.json("POST", "/api/heads/sechs/buy", {"currency": "EUR"})
+    g = pay.gateways[106]
+    check(code == 200 and g["amount"] == 700 and g["body"]["currency"] == "EUR", "Kaufen in EUR: Bezahl-Seite für EUR 7.00")
+    o = json.loads((data / ".orders.json").read_text())[g["referenceId"]]
+    check(o["currency"] == "EUR" and o["chf"] == 7, "Bestellung merkt sich die Währung")
+    check(lea.json("GET", "/api/me")[1]["billing"]["currency"] == "EUR", "Das Konto merkt sich die Währung")
+    code, r = lea.json("POST", "/api/heads/sechs/buy")
+    check(pay.gateways[107]["body"]["currency"] == "EUR", "Ohne Angabe: die Währung des Kontos")
+    code, r = lea.json("POST", "/api/heads/sechs/buy", {"currency": "GBP"})
+    check(code == 200 and pay.gateways[108]["body"]["currency"] == "EUR", "Unbekannte Währung: die des Kontos, nie etwas anderes")
+    code, r = lea.json("POST", "/api/heads/sechs/buy", {"currency": "usd", "pack": True})
+    g = pay.gateways[109]
+    check(g["amount"] == 5000 and g["body"]["currency"] == "USD", "Team-Paket in USD: 50.00")
+    g["status"], g["currency"] = "confirmed", "CHF"   # 50 of another currency must not unlock an order in USD
+    lea.req("GET", f"/pay/back?o={g['referenceId']}")
+    check(lea.json("GET", "/api/heads/sechs/share")[1]["paid"] is False, "Bezahlt in falscher Währung schaltet nichts frei")
+    g["currency"] = "USD"
+    code, _, h = lea.req("GET", f"/pay/back?o={g['referenceId']}")
+    check("pay=ok" in h["Location"] and lea.json("GET", "/api/heads/sechs/share")[1]["paid"] is True, "Bezahlt in USD: freigeschaltet")
+    only = edit.Billing(data, edit.ACCOUNTS, {"CURRENCIES": "eur, xyz"})
+    check(only.currencies == ["EUR"] and only.currency(None, "USD") == "EUR", "CURRENCIES schränkt die Währungen ein")
+    edit.ACCOUNTS.add_credits(edit.ACCOUNTS.by_email("lea@example.ch")["id"], -9)
+
     # ---- jobs per month
     bill.trial_renders = -20  # lea has 5 paid heads: 50 jobs per month, minus 20 = 30
     check(bill.job_refused(edit.ACCOUNTS.by_email("lea@example.ch")) is None, "Bezahlte Köpfe geben mehr Rechnungen pro Monat")
@@ -306,7 +332,7 @@ def main():
           "Admin: Demo-Link wie bisher")
     users = ben.json("GET", "/api/accounts")[1]["users"]
     lu = next(x for x in users if x["email"] == "lea@example.ch")
-    check(lu["plan"] == "trial" and sorted(lu["paid"]) == ["drei", "fuenf", "lea-neu", "vier", "zwei"] and lu["credits"] == 0, "Konten-Seite bekommt Abo und bezahlte Köpfe")
+    check(lu["plan"] == "trial" and sorted(lu["paid"]) == ["drei", "fuenf", "lea-neu", "sechs", "vier", "zwei"] and lu["credits"] == 0, "Konten-Seite bekommt Abo und bezahlte Köpfe")
     tu = next(x for x in users if x["email"] == "tim@example.ch")
     ben.json("POST", f"/api/accounts/{tu['id']}", {"plan": "friend"})
     check(new_head(tim, "tim")[0] == 200, "Admin stellt ein Konto auf «friend»: keine Test-Grenzen mehr")

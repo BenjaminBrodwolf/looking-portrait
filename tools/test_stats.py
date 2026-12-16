@@ -128,7 +128,7 @@ def main():
         "lp-0000000000000001": {"uid": a_id, "head": "anna-1", "chf": 7, "cents": 700, "gateway": 1, "state": "paid",
                                 "created": round(now - DAY), "paid_at": round(now - DAY)},
         "lp-0000000000000002": {"uid": m_id, "head": "marc-1", "chf": 7, "cents": 700, "gateway": 2, "state": "open", "created": round(now)},
-        "lp-0000000000000003": {"uid": a_id, "head": "weg", "chf": 9, "cents": 900, "gateway": 3, "state": "paid",
+        "lp-0000000000000003": {"uid": a_id, "head": "weg", "chf": 9, "cents": 900, "currency": "EUR", "gateway": 3, "state": "paid",
                                 "created": round(now - 50 * DAY), "paid_at": round(now - 50 * DAY)}}))
     acc.update(a_id, {"paid": ["anna-1"]})
     acc.update(old["id"], {"paid": ["geschenk"]})
@@ -160,6 +160,9 @@ def main():
     check(n["funnel"] == [3, 3, 2, 1] and n["conversion"] == 33.3, f"Vom Test zum Kauf: {n['funnel']} {n['conversion']}")
     check(n["support"] == {"threads": 1, "messages": 1, "unread": 1} and se["messages"][-1] == 1, "Support: 1 Gespräch, 1 ungelesen")
     row = next(r for r in s["customers"] if r["id"] == a_id)
+    check(n["revenue"] == {"CHF": {"total": 7, "month": n["revenue"]["CHF"]["month"], "count": 1},
+                           "EUR": {"total": 9, "month": n["revenue"]["EUR"]["month"], "count": 1}}
+          and by["anna-1"]["currency"] == "CHF" and row["paid_in"] == {"CHF": 7, "EUR": 9}, f"Einnahmen pro Währung: {n['revenue']}")
     check(row["portraits"] == 3 and row["paid"] == 2 and row["chf"] == 16 and row["jobs"] == 6 and row["gpu_usd"] == 0.44, f"Konto-Zeile von Anna: {row}")
     code, big = ben.json("GET", "/api/stats?days=99999")
     check(code == 200 and len(big["days"]) == 366 and ben.json("GET", "/api/stats?days=x")[0] == 200, "Zeitraum ist begrenzt, Unsinn gibt 30 Tage")

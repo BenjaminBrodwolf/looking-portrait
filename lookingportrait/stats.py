@@ -234,6 +234,7 @@ class Stats:
         orders = self.billing._orders() if self.billing else {}
         paid_orders: dict[str, list] = {}  # uid -> [order]
         money = {"total": 0.0, "month": 0.0, "period": 0.0, "count": 0, "open": 0, "open_uids": set(), "tried": set()}
+        by_cur: dict[str, dict] = {}  # a person pays in CHF, EUR or USD (same number); the sums above add the numbers
         for o in orders.values():
             money["tried"].add(o.get("uid"))
             if o.get("state") != "paid":
@@ -246,6 +247,8 @@ class Stats:
             if o.get("credit"):  # a portrait unlocked from a team pack: the money came with the pack's order
                 continue
             money["total"] += chf
+            c = by_cur.setdefault(o.get("currency") or "CHF", {"total": 0.0, "month": 0.0, "count": 0})
+            c["total"], c["count"], c["month"] = c["total"] + chf, c["count"] + 1, c["month"] + (chf if t >= month else 0)
             money["count"] += 1
             money["month"] += chf if t >= month else 0
             add("paid", t)
@@ -263,7 +266,7 @@ class Stats:
             spare = [o for h, o in bought.items() if h not in {x["head"] for x in heads}]  # paid, then renamed
             mine = {"paid": 0, "gift": 0, "unpaid": 0, "invited": 0}
             for h in heads:
-                n, chf, paid_at = h["head"], None, None
+                n, chf, paid_at, cur = h["head"], None, None, None
                 if not trial:
                     status = "invited"
                 elif n in unlocked or (h["variant_of"] and h["variant_of"] in unlocked):
@@ -271,19 +274,25 @@ class Stats:
                     if not o and n in unlocked and h["variant_of"] not in bought and spare:
                         o = spare.pop(0)  # paid under its old name
                     if o:  # the money counts once, on the portrait that was bought (not on its variants)
-                        chf, paid_at = o.get("chf"), o.get("paid_at")
+                        chf, paid_at, cur = o.get("chf"), o.get("paid_at"), o.get("currency") or "CHF"
                     status = "paid" if o or h["variant_of"] in bought else "gift"
                 else:
                     status = "unpaid"
                 mine[status] += 1
                 count[status] += 1
                 portraits.append({"uid": uid, "who": u["name"] or u["email"], "head": n, "variant_of": h["variant_of"],
-                                  "created": round(made.get((uid, n)) or h["t"]), "status": status, "chf": chf, "paid_at": paid_at})
+                                  "created": round(made.get((uid, n)) or h["t"]), "status": status, "chf": chf, "currency": cur,
+                                  "paid_at": paid_at})
             chf_sum = sum(float(o.get("chf") or 0) for o in paid_orders.get(uid, []))
+            paid_in: dict[str, float] = {}
+            for o in paid_orders.get(uid, []):
+                if not o.get("credit"):
+                    k = o.get("currency") or "CHF"
+                    paid_in[k] = round(paid_in.get(k, 0) + float(o.get("chf") or 0), 2)
             p = per.get(uid, {})
             rows.append({"id": uid, "who": u["name"] or u["email"], "email": u["email"], "plan": u.get("plan"), "active": u["active"],
                          "created": u.get("created"), "last": max(last_seen.get(uid, 0), u.get("last_login") or 0) or None,
-                         "portraits": len(heads), **mine, "chf": round(chf_sum, 2), "jobs": p.get("jobs", 0),
+                         "portraits": len(heads), **mine, "chf": round(chf_sum, 2), "paid_in": paid_in, "jobs": p.get("jobs", 0),
                          "gpu_usd": round(p.get("gpu_usd", 0), 3)})
         portraits.sort(key=lambda p: -p["created"])
 
@@ -320,6 +329,8 @@ class Stats:
                 "portraits": len(portraits), **{"p_" + k: v for k, v in count.items()},
                 "portraits_admin": len(self._heads(ADMIN)), "portraits_made": len(made),
                 "chf_total": round(money["total"], 2), "chf_month": round(money["month"], 2), "payments": money["count"],
+                "revenue": {k: {"total": round(v["total"], 2), "month": round(v["month"], 2), "count": v["count"]}
+                            for k, v in sorted(by_cur.items())},
                 "orders_open": money["open"], "price_chf": self.billing.price if self.billing else None,
                 "pay_on": bool(self.billing and self.billing.on),
                 "gpu_usd_total": round(gpu["total"], 2), "gpu_usd_month": round(gpu["month"], 2),

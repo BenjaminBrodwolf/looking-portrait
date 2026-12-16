@@ -157,13 +157,15 @@ async function api(url, opt = {}) {
 // ---- the tiles on top
 function tile(k, v, s = "") { return `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s}</div></div>`; }
 function drawTiles() {
-  const n = data.now, p = data.period;
+  const n = data.now, p = data.period, rev = Object.entries(n.revenue || {});
   $("#tiles").innerHTML = [
     tile("Konten", N(n.accounts), `<span>Test-Konten:</span> ${N(n.trial)} · <span>Eingeladen:</span> ${N(n.invited)}`),
     tile("Aktive Konten", N(n.active_7), `<span>in 7 Tagen</span> · <span>heute:</span> ${N(n.active_today)} · <span>in 30 Tagen:</span> ${N(n.active_30)}`),
     tile("Portraits", N(n.portraits), `<span>bei Kunden</span> · <span>deine eigenen:</span> ${N(n.portraits_admin)}`),
     tile("Bezahlte Portraits", N(n.p_paid), `<span>Nicht bezahlt:</span> ${N(n.p_unpaid)} · <span>Geschenkt:</span> ${N(n.p_gift)}`),
-    tile("Einnahmen", `<small data-no-i18n>CHF</small> ${N(n.chf_total, 2)}`, `<span>Diesen Monat:</span> <span data-no-i18n>CHF ${num(n.chf_month, 2)}</span> · <span>Käufe:</span> ${N(n.payments)}`),
+    // a person pays in CHF, EUR or USD: one sum per currency (never added together)
+    tile("Einnahmen", (rev.length ? rev : [["CHF", { total: 0, month: 0 }]]).map(([c, v]) => `<span style="white-space:nowrap"><small data-no-i18n>${c}</small> ${N(v.total, 2)}</span>`).join(rev.length > 1 ? "<br>" : ""),
+      `<span>Diesen Monat:</span> <span data-no-i18n>${(rev.length ? rev : [["CHF", { month: 0 }]]).map(([c, v]) => `${c} ${num(v.month, 2)}`).join(" · ")}</span> · <span>Käufe:</span> ${N(n.payments)}`),
     tile("GPU-Kosten", `<small data-no-i18n>USD</small> ${N(n.gpu_usd_total, 2)}`, `<span>Diesen Monat:</span> <span data-no-i18n>USD ${num(n.gpu_usd_month, 2)}</span> · <span>du selbst:</span> <span data-no-i18n>USD ${num(n.gpu_usd_admin_total, 2)}</span>`),
     tile("Test wird Kauf", n.conversion == null ? "–" : `${N(n.conversion, 1)}<small data-no-i18n> %</small>`, `${N(n.funnel[3])} <span>von</span> ${N(n.funnel[0])} <span>Test-Konten haben gekauft</span>`),
     tile("Offene Käufe", N(n.orders_open), n.pay_on ? "<span>Bezahlen begonnen, nicht fertig (30 Tage)</span>" : "<span>Bezahlen ist nicht eingerichtet</span>"),
@@ -178,7 +180,7 @@ const CHARTS = [
   { title: "Aktive Konten", parts: [["active", "Aktive Konten", "c1"]], counted: true, sum: "active", hint: "Konten, die an dem Tag im Editor waren." },
   { title: "Neue Portraits", parts: [["portraits", "Neue Portraits", "c1"]] },
   { title: "Bezahlte Portraits", parts: [["paid", "Bezahlte Portraits", "c1"]] },
-  { title: "Einnahmen", parts: [["chf", "Einnahmen", "c1"]], unit: "CHF", dec: 2 },
+  { title: "Einnahmen", parts: [["chf", "Einnahmen", "c1"]], dec: 2, hint: "CHF, EUR und USD zusammengezählt. Die Zahl ist in jeder Währung gleich." },
   { title: "Aufträge", parts: [["jobs_portrait", "Portrait", "c1"], ["jobs_video", "Video", "c2"], ["jobs_other", "Anderes", "c3"]], extra: "jobs_failed" },
   { title: "GPU-Kosten", parts: [["gpu_usd", "GPU-Kosten", "c1"]], unit: "USD", dec: 2 },
   { title: "Support-Nachrichten von Kunden", parts: [["messages", "Nachrichten", "c1"]] },
@@ -244,19 +246,19 @@ const STATUS = { paid: "Bezahlt", unpaid: "Nicht bezahlt", gift: "Geschenkt", in
 function drawPortraits() {
   const list = data.portraits.filter((p) => !pf || p.status === pf);
   $("#pCount").innerHTML = `${N(list.length)} <span>Portraits</span>`;
-  $("#portraits").innerHTML = `<thead><tr><th>Portrait</th><th>Konto</th><th>Erstellt</th><th>Status</th><th class="num" data-no-i18n>CHF</th><th>Bezahlt am</th><th></th></tr></thead><tbody>` +
+  $("#portraits").innerHTML = `<thead><tr><th>Portrait</th><th>Konto</th><th>Erstellt</th><th>Status</th><th class="num">Betrag</th><th>Bezahlt am</th><th></th></tr></thead><tbody>` +
     (list.length ? list.map((p) => `<tr><td data-no-i18n>${esc(p.head)}</td><td data-no-i18n>${esc(p.who)}</td><td data-no-i18n>${date(p.created)}</td>
       <td><span class="tag"><i class="dot c${{ paid: 1, unpaid: 2, gift: 3, invited: 4 }[p.status]}"></i><span>${STATUS[p.status]}</span></span>${p.variant_of ? ` <span class="hint">Variante</span>` : ""}</td>
-      <td class="num" data-no-i18n>${p.chf != null ? num(p.chf, 2) : ""}</td><td data-no-i18n>${date(p.paid_at)}</td>
+      <td class="num" data-no-i18n>${p.chf != null ? `${p.chf ? esc(p.currency || "CHF") + " " : ""}${num(p.chf, 2)}` : ""}</td><td data-no-i18n>${date(p.paid_at)}</td>
       <td><button class="btn small" type="button" data-open="${esc(p.head)}" data-uid="${esc(p.uid)}">Öffnen</button></td></tr>`).join("")
       : `<tr><td colspan="7" class="hint">Kein Portrait in dieser Liste.</td></tr>`) + "</tbody>";
 }
 function drawCustomers() {
   const list = [...data.customers].sort((a, b) => (b.last || 0) - (a.last || 0));
-  $("#customers").innerHTML = `<thead><tr><th>Konto</th><th>Art</th><th>Dabei seit</th><th>Zuletzt da</th><th class="num">Portraits</th><th class="num">Bezahlt</th><th class="num" data-no-i18n>CHF</th><th class="num">Aufträge</th><th class="num" data-no-i18n>GPU USD</th><th></th></tr></thead><tbody>` +
+  $("#customers").innerHTML = `<thead><tr><th>Konto</th><th>Art</th><th>Dabei seit</th><th>Zuletzt da</th><th class="num">Portraits</th><th class="num">Bezahlt</th><th class="num">Betrag</th><th class="num">Aufträge</th><th class="num" data-no-i18n>GPU USD</th><th></th></tr></thead><tbody>` +
     (list.length ? list.map((u) => `<tr><td><span data-no-i18n>${esc(u.who)}</span>${u.active ? "" : ` <span class="hint">(gesperrt)</span>`}</td><td>${u.plan === "trial" ? "Test-Konto" : "Eingeladen"}</td>
       <td data-no-i18n>${date(u.created)}</td><td ${u.last ? "data-no-i18n" : ""}>${u.last ? date(u.last) : "noch nie"}</td><td class="num" data-no-i18n>${num(u.portraits)}</td><td class="num" data-no-i18n>${num(u.paid)}</td>
-      <td class="num" data-no-i18n>${u.chf ? num(u.chf, 2) : ""}</td><td class="num" data-no-i18n>${num(u.jobs)}</td><td class="num" data-no-i18n>${u.gpu_usd ? num(u.gpu_usd, 2) : ""}</td>
+      <td class="num" data-no-i18n>${Object.entries(u.paid_in || {}).map(([c, v]) => `${esc(c)} ${num(v, 2)}`).join(" · ")}</td><td class="num" data-no-i18n>${num(u.jobs)}</td><td class="num" data-no-i18n>${u.gpu_usd ? num(u.gpu_usd, 2) : ""}</td>
       <td><a class="btn small" href="support.html?u=${esc(u.id)}">Nachricht schreiben</a></td></tr>`).join("")
       : `<tr><td colspan="10" class="hint">Noch kein Konto.</td></tr>`) + "</tbody>";
 }

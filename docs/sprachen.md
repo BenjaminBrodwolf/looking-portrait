@@ -50,4 +50,4 @@ Suchmaschinen werden nie umgeleitet. Sie sehen `/` auf Englisch und `/de/` auf D
 
 ## Preise
 
-Alle Preise sind in CHF, in beiden Sprachen.
+Die Preise gibt es in CHF, EUR und USD (gleiche Zahl), in beiden Sprachen. Die Währung hängt nicht an der Sprache: siehe `docs/konto-bezahlen.md`.
