@@ -196,6 +196,12 @@
   .ticket.hot{background:var(--butter);transform:rotate(-1deg) translateY(-8px)}
   .ticket.hot .badge{position:absolute;top:-16px;right:18px;background:var(--tomato);color:#fff;border:2px solid var(--ink);border-radius:999px;padding:3px 12px;font-size:13px;font-weight:800;transform:rotate(4deg)}
   .note{color:var(--muted);font-size:15px;margin-top:22px}
+  .note.cur{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px}
+  .curs{display:inline-flex;border:1.5px solid currentColor;border-radius:999px;overflow:hidden}
+  .curs button{font:inherit;font-weight:700;font-size:14px;letter-spacing:.04em;color:inherit;background:none;border:0;padding:5px 12px;cursor:pointer}
+  .curs button+button{border-left:1.5px solid currentColor}
+  .curs button[aria-pressed="true"]{background:var(--ink,#1b1b1b);color:var(--paper,#fff)}
+  .curs button:focus-visible{outline:2px solid currentColor;outline-offset:-4px}
 
   /* facts as stickers */
   .facts{display:flex;flex-wrap:wrap;gap:18px;justify-content:center}
@@ -439,7 +445,7 @@
         <div class="ticket">
           <span class="t"><span lang="de">Einzelstück</span><span lang="en">Single piece</span></span>
           <h3><span lang="de">Ein Porträt</span><span lang="en">One portrait</span></h3>
-          <div class="amount">CHF 7</div>
+          <div class="amount"><span data-cur>CHF</span> 7</div>
           <div class="per"><span lang="de">pro Porträt</span><span lang="en">per portrait</span></div>
           <ul>
             <li><span lang="de">Selber machen: Foto hochladen, ein paar Minuten warten</span><span lang="en">Do it yourself: upload a photo, wait a few minutes</span></li>
@@ -454,8 +460,8 @@
           <span class="badge"><span lang="de">Beliebt</span><span lang="en">Popular</span></span>
           <span class="t"><span lang="de">Gruppenausstellung</span><span lang="en">Group show</span></span>
           <h3><span lang="de">Das Team-Paket</span><span lang="en">The team pack</span></h3>
-          <div class="amount">CHF 50</div>
-          <div class="per"><span lang="de">für 10 Porträts. Das sind CHF 5 pro Person.</span><span lang="en">for 10 portraits. That is CHF 5 per person.</span></div>
+          <div class="amount"><span data-cur>CHF</span> 50</div>
+          <div class="per"><span lang="de">für 10 Porträts. Das sind <span data-cur>CHF</span> 5 pro Person.</span><span lang="en">for 10 portraits. That is <span data-cur>CHF</span> 5 per person.</span></div>
           <ul>
             <li><span lang="de">Selber machen: ein Foto pro Person hochladen</span><span lang="en">Do it yourself: upload one photo per person</span></li>
             <li><span lang="de">Eine Zahlung für alle, im gleichen Konto</span><span lang="en">One payment for all, in one account</span></li>
@@ -478,7 +484,8 @@
           <a class="btn alt" href="#hello"><span lang="de">Wunsch schicken</span><span lang="en">Send your wish</span></a>
         </div>
       </div>
-      <p class="note"><span lang="de">Alle Preise in CHF.</span><span lang="en">All prices in CHF.</span></p>
+      <p class="note cur"><span lang="de">Gleicher Preis in</span><span lang="en">Same price in</span>
+        <span class="curs" role="group" aria-label="Currency"><button type="button" data-set-cur="CHF" aria-pressed="true">CHF</button><button type="button" data-set-cur="EUR" aria-pressed="false">EUR</button><button type="button" data-set-cur="USD" aria-pressed="false">USD</button></span><span lang="de">Sie wählen beim Bezahlen.</span><span lang="en">You choose when you pay.</span></p>
     </div>
   </section>
 
@@ -539,6 +546,32 @@
   if (!built) try { start = localStorage.getItem("lp-lang") || ((navigator.language || "de").toLowerCase().startsWith("de") ? "de" : "en"); } catch (e) {}
   set(start);
   if (!built) btn.addEventListener("click", () => set(root.dataset.lang === "de" ? "en" : "de"));
+
+  /* currency of the prices: CHF, EUR or USD, the number is the same. First a guess from the time zone of the device
+     (Switzerland = CHF, rest of Europe = EUR, else USD). A click is kept in the cookie lp_cur, which the editor shares. */
+  const CUR = ["CHF", "EUR", "USD"];
+  const curGuess = () => {
+    let tz = "";
+    try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) {}
+    if (/^Europe\/(Zurich|Vaduz|Busingen)$/.test(tz)) return "CHF";
+    if (/^(Europe\/|Atlantic\/(Canary|Madeira|Azores|Faroe)|Arctic\/)/.test(tz)) return "EUR";
+    if (tz) return "USD";
+    return /-(ch|li)\b/i.test(navigator.language || "") ? "CHF" : "USD";
+  };
+  const curShow = (c) => {
+    document.querySelectorAll("[data-cur]").forEach((el) => { el.textContent = c; });
+    document.querySelectorAll("[data-set-cur]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.setCur === c)));
+  };
+  const curChosen = (document.cookie.match(/(?:^|;\s*)lp_cur=(CHF|EUR|USD)/) || [])[1];
+  curShow(curChosen || curGuess());
+  document.querySelectorAll("[data-set-cur]").forEach((b) => b.addEventListener("click", () => {
+    const c = b.dataset.setCur;
+    if (!CUR.includes(c)) return;
+    curShow(c);
+    const s = "lp_cur=" + c + "; Path=/; Max-Age=31536000; SameSite=Lax";
+    document.cookie = s;
+    if (/(^|\.)lookingportrait\.com$/.test(location.hostname)) document.cookie = s + "; Domain=lookingportrait.com; Secure";
+  }));
 
   /* the salon wall: doodled colleagues whose eyes follow you */
   const people = [

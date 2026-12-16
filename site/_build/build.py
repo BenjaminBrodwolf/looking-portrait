@@ -26,8 +26,8 @@ SEO = {
     "de": {
         "title": "Looking Portrait – Porträts, die zurückschauen",
         "description": "Aus einem Foto wird ein Porträt, das Ihren Besuchern mit Kopf und Augen folgt. "
-                       "Kleine Kunstwerke für Team-Seiten und Startseiten. Ab CHF 7.",
-        "og_description": "Aus einem Foto wird ein Porträt, das der Maus folgt. Ab CHF 7.",
+                       "Kleine Kunstwerke für Team-Seiten und Startseiten. Ab 7 CHF, EUR oder USD.",
+        "og_description": "Aus einem Foto wird ein Porträt, das der Maus folgt. Ab 7 CHF, EUR oder USD.",
         "og_alt": "Ein Porträt im Goldrahmen, das den Besucher ansieht",
         "locale": "de_CH",
         "service": "Interaktives Porträt, das der Maus folgt",
@@ -38,8 +38,8 @@ SEO = {
     "en": {
         "title": "Looking Portrait – Portraits that look back",
         "description": "One photo becomes a portrait that follows your visitors with its head and eyes. "
-                       "Tiny artworks for team pages and landing pages. From CHF 7.",
-        "og_description": "One photo becomes a portrait that follows the mouse. From CHF 7.",
+                       "Tiny artworks for team pages and landing pages. From 7 USD, EUR or CHF.",
+        "og_description": "One photo becomes a portrait that follows the mouse. From 7 USD, EUR or CHF.",
         "og_alt": "A portrait in a gold frame that looks at the visitor",
         "locale": "en_GB",
         "service": "Interactive portrait that follows the mouse",
@@ -144,8 +144,9 @@ def head(lang, page):
         {"@type": "Service", "@id": url + "#service", "name": "Looking Portrait", "serviceType": s["service"],
          "description": s["description"], "image": img, "url": url, "provider": {"@id": ORIGIN + "/#org"},
          "areaServed": ["CH", "DE", "AT", "LI"],
-         "offers": [{"@type": "Offer", "name": n, "description": d, "price": p, "priceCurrency": "CHF",
-                     "url": url + "#preise", "availability": "https://schema.org/InStock"} for n, p, d in s["offers"]]},
+         "offers": [{"@type": "Offer", "name": n, "description": d, "price": p, "priceCurrency": c,
+                     "url": url + "#preise", "availability": "https://schema.org/InStock"}
+                    for n, p, d in s["offers"] for c in ("CHF", "EUR", "USD")]},
     ]
     q = faq(page)
     if q:
