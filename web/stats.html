@@ -79,6 +79,13 @@ h2{font-size:.8rem;text-transform:uppercase;letter-spacing:.06em;color:var(--mut
 .split b{display:block;min-width:3px}
 .rows{display:grid;grid-template-columns:auto 1fr auto;gap:.3rem .6rem;font-size:.9rem;align-items:baseline}
 .rows .n{font-variant-numeric:tabular-nums;font-weight:650;text-align:right}
+.geo{display:grid;grid-template-columns:minmax(90px,auto) 1fr auto;gap:.4rem .7rem;align-items:center;margin-top:.7rem;font-size:.9rem;max-height:330px;overflow:auto}
+.geo .bar{height:14px;background:var(--grid);border-radius:4px;overflow:hidden}
+.geo .bar b{display:block;height:100%;background:var(--s1);border-radius:0 4px 4px 0;min-width:2px}
+.geo .bar b.cn{background:var(--s2)}
+.geo .n{font-variant-numeric:tabular-nums;font-weight:650;text-align:right;white-space:nowrap}
+.geo .n small{color:var(--muted);font-weight:400}
+.geo .name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:240px}
 .tablewrap{overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:14px;max-height:520px}
 table{border-collapse:collapse;width:100%;font-size:.9rem}
 th,td{text-align:left;padding:.45rem .7rem;border-bottom:1px solid var(--line);white-space:nowrap}
@@ -115,6 +122,16 @@ summary{cursor:pointer;color:var(--muted)}
   <h2 id="perDay">Pro Tag</h2>
   <div class="charts" id="charts"></div>
   <details id="dayTable"><summary>Alle Tage als Tabelle</summary><div class="tablewrap" style="margin-top:.6rem"><table id="days"></table></div></details>
+
+  <h2 id="webTitle">Webseite: Besucher</h2>
+  <p class="hint" id="webNote"></p>
+  <div class="two">
+    <div class="card"><h3>Länder</h3><div class="sum" id="cnSum"></div><div class="geo" id="geoCountries"></div></div>
+    <div class="card"><h3>Sprache der Seite</h3><p class="hint">Welche Sprach-Version die Besucher ansehen.</p><div class="geo" id="geoLangs"></div></div>
+    <div class="card"><h3>Woher sie kommen</h3><p class="hint">Die Seite, von der ein Besucher kam.</p><div class="geo" id="geoSources"></div></div>
+    <div class="card"><h3>Seiten</h3><p class="hint">Die Seiten mit den meisten Besuchern.</p><div class="geo" id="geoPages"></div></div>
+  </div>
+  <p class="hint" data-no-i18n><a href="https://db-ip.com" target="_blank" rel="noopener" style="color:inherit">IP Geolocation by DB-IP</a></p>
 
   <h2>Vom Test zum Kauf</h2>
   <div class="two">
@@ -169,12 +186,15 @@ function drawTiles() {
     tile("GPU-Kosten", `<small data-no-i18n>USD</small> ${N(n.gpu_usd_total, 2)}`, `<span>Diesen Monat:</span> <span data-no-i18n>USD ${num(n.gpu_usd_month, 2)}</span> · <span>du selbst:</span> <span data-no-i18n>USD ${num(n.gpu_usd_admin_total, 2)}</span>`),
     tile("Test wird Kauf", n.conversion == null ? "–" : `${N(n.conversion, 1)}<small data-no-i18n> %</small>`, `${N(n.funnel[3])} <span>von</span> ${N(n.funnel[0])} <span>Test-Konten haben gekauft</span>`),
     tile("Offene Käufe", N(n.orders_open), n.pay_on ? "<span>Bezahlen begonnen, nicht fertig (30 Tage)</span>" : "<span>Bezahlen ist nicht eingerichtet</span>"),
+    tile("Besucher der Webseite", N(data.web.visitors), `<span>im Zeitraum</span> · <span>heute:</span> ${N(data.web.today)} · <span>aus China:</span> ${N(data.web.china)}`),
     tile("Support", N(n.support.unread), `<span>ungelesen</span> · <span>Gespräche:</span> ${N(n.support.threads)}`),
   ].join("");
 }
 
 // ---- one bar chart per number. parts = [[series key, label, color class]]
 const CHARTS = [
+  { title: "Besucher der Webseite", parts: [["visitors_other", "Andere Länder", "c1"], ["visitors_cn", "China", "c2"]], hint: "Eine Person zählt pro Tag einmal. Ohne Bots und ohne dich." },
+  { title: "Seitenaufrufe der Webseite", parts: [["views", "Seitenaufrufe", "c1"]] },
   { title: "Registrierungen", parts: [["signups_self", "Selbst registriert", "c1"], ["signups_invite", "Eingeladen", "c2"]] },
   { title: "Anmeldungen (Logins)", parts: [["logins", "Anmeldungen", "c1"]], counted: true },
   { title: "Aktive Konten", parts: [["active", "Aktive Konten", "c1"]], counted: true, sum: "active", hint: "Konten, die an dem Tag im Editor waren." },
@@ -205,7 +225,7 @@ function drawCharts() {
       <div class="xax" data-no-i18n><span>${dayLabel(d[0])}</span>${d.length > 2 ? `<span>${dayLabel(d[d.length >> 1])}</span>` : ""}<span>${dayLabel(d[d.length - 1])}</span></div></div>`;
   }).join("");
   // the same numbers as a table
-  const keys = [["signups_self", "Selbst registriert"], ["signups_invite", "Eingeladen"], ["logins", "Anmeldungen"], ["active", "Aktive Konten"], ["portraits", "Neue Portraits"],
+  const keys = [["visitors", "Besucher"], ["visitors_cn", "Besucher aus China"], ["views", "Seitenaufrufe"], ["signups_self", "Selbst registriert"], ["signups_invite", "Eingeladen"], ["logins", "Anmeldungen"], ["active", "Aktive Konten"], ["portraits", "Neue Portraits"],
     ["paid", "Bezahlte Portraits"], ["chf", "CHF", 2], ["jobs_portrait", "Aufträge Portrait"], ["jobs_video", "Aufträge Video"], ["jobs_other", "Aufträge Anderes"], ["jobs_failed", "Fehlgeschlagen"], ["gpu_usd", "GPU USD", 2], ["messages", "Nachrichten"]];
   $("#days").innerHTML = `<thead><tr><th>Tag</th>${keys.map(([, l, dec]) => `<th class="num" ${dec ? "data-no-i18n" : ""}>${l}</th>`).join("")}</tr></thead><tbody>` +
     d.map((_, j) => { const i = d.length - 1 - j; return `<tr><td data-no-i18n>${dayLabel(d[i], true)}</td>${keys.map(([k, , dec]) => `<td class="num" data-no-i18n>${s[k][i] ? num(s[k][i], dec) : "·"}</td>`).join("")}</tr>`; }).join("") + "</tbody>";
@@ -241,6 +261,33 @@ function drawFunnel() {
     `<span></span><span>GPU-Kosten pro Auftrag (Durchschnitt)</span><span class="n" data-no-i18n>${n.gpu_usd_per_job == null ? "–" : "USD " + num(n.gpu_usd_per_job, 3)}</span>`;
 }
 
+// ---- visitors of the web site: countries, languages, where from, pages
+const LANG_NAMES = { en: "English", de: "Deutsch", fr: "Français", it: "Italiano", es: "Español", pt: "Português", zh: "中文", ja: "日本語" };
+let regions = null;
+try { regions = new Intl.DisplayNames([LOC], { type: "region" }); } catch (e) { /* old browser: the 2 letters */ }
+function country(cc) {
+  if (!cc) return `<span>Unbekannt</span>`;
+  let name = cc;
+  try { name = regions ? regions.of(cc) : cc; } catch (e) { /* not a country code */ }
+  return `<span data-no-i18n title="${esc(cc)}">${esc(name)}</span>`;
+}
+function geoRows(list, label, mark) {
+  const all = data.web.visitors || 0, max = Math.max(1, ...list.map((r) => r.visitors));
+  if (!list.length) return `<span class="hint" style="grid-column:1/-1">Noch keine Besucher gezählt.</span>`;
+  return list.map((r) => `<span class="name">${label(r.key)}</span><div class="bar"><b class="${mark && mark(r.key) ? "cn" : ""}" style="width:${100 * r.visitors / max}%"></b></div><span class="n">${N(r.visitors)} <small data-no-i18n>${all ? num(100 * r.visitors / all) + " %" : ""}</small></span>`).join("");
+}
+function drawWeb() {
+  const w = data.web;
+  $("#webNote").innerHTML = (w.start ? `<span>Besucher werden gezählt seit</span> <span data-no-i18n>${date(w.start)}</span>. ` : `<span>Noch kein Besuch gezählt.</span> `) +
+    `<span>Ohne Cookie. Die IP-Adresse wird nicht gespeichert, nur das Land. Eine Person zählt pro Tag einmal.</span>` +
+    (w.geo ? "" : ` <b>Die Länder-Daten sind noch nicht geladen. Neue Besuche haben bis dann kein Land.</b>`);
+  $("#cnSum").innerHTML = `${N(w.china)} <small>Besucher aus China</small> <small data-no-i18n>${w.visitors ? "· " + num(100 * w.china / w.visitors, 1) + " %" : ""}</small>`;
+  $("#geoCountries").innerHTML = geoRows(w.countries, country, (k) => k === "CN");
+  $("#geoLangs").innerHTML = geoRows(w.langs, (k) => `<span data-no-i18n>${esc(LANG_NAMES[k] || k)}</span>`, (k) => k === "zh");
+  $("#geoSources").innerHTML = geoRows(w.sources, (k) => (k ? `<span data-no-i18n>${esc(k)}</span>` : `<span>Direkt oder unbekannt</span>`));
+  $("#geoPages").innerHTML = geoRows(w.pages, (k) => `<span data-no-i18n>${esc(k)}</span>`);
+}
+
 // ---- tables
 const STATUS = { paid: "Bezahlt", unpaid: "Nicht bezahlt", gift: "Geschenkt", invited: "Eingeladen" };
 function drawPortraits() {
@@ -272,7 +319,7 @@ async function load() {
     return;
   }
   $("#note").innerHTML = `<span>Anmeldungen und aktive Konten werden gezählt seit</span> <span data-no-i18n>${date(data.start)}</span>. <span>Ältere Zahlen kommen aus den Konten, Käufen und Aufträgen. Deine eigenen Anmeldungen und Aufträge zählen nicht mit.</span>`;
-  drawTiles(); drawCharts(); drawFunnel(); drawPortraits(); drawCustomers();
+  drawTiles(); drawCharts(); drawWeb(); drawFunnel(); drawPortraits(); drawCustomers();
 }
 $("#range").addEventListener("click", (e) => {
   const b = e.target.closest("button"); if (!b) return;

@@ -78,6 +78,9 @@ ACCOUNTS: Accounts = None  # set in main()
 BILLING: Billing = None  # set in main(): free trial and payment (lookingportrait/billing.py)
 SUPPORT: Support = None  # set in make_handler(): the support chat (lookingportrait/support.py)
 SIGNUP = os.environ.get("SIGNUP", "1") != "0"  # anybody may make a trial account with an email (needs SMTP_*)
+# The public web site tells this server about each page view (POST /api/visit, lookingportrait/visits.py).
+SITE_ORIGINS = {o.strip().rstrip("/") for o in (os.environ.get("SITE_ORIGINS") or "https://lookingportrait.com,https://www.lookingportrait.com").split(",") if o.strip()}
+GEO = False  # fetch the country data (DB-IP) in the background: on when the server starts for real, off in tests
 SIGNUP_MAX_DAY = int(os.environ.get("SIGNUP_MAX_DAY") or 200)  # sign-up mails per day, against misuse
 PUBLIC_URL = ""  # set in main(): the editor's address in emailed links
 
@@ -298,11 +301,11 @@ def machine() -> dict:
 
 
 def make_handler(data: Path, auth: Auth):
-    global BILLING, SUPPORT
+    global BILLING, SUPPORT, STATS
     if BILLING is None or BILLING.accounts is not ACCOUNTS:
         BILLING = Billing(data, ACCOUNTS)
     SUPPORT = support = Support(data, ACCOUNTS)
-    stats = Stats(data, ACCOUNTS, BILLING, support)  # numbers for the admin (web/stats.html)
+    STATS = stats = Stats(data, ACCOUNTS, BILLING, support, geo=GEO)  # numbers for the admin (web/stats.html)
     shares = share.Shares(data)  # public demo links of all accounts (paths relative to data)
     drivers: dict[Path, DriverAPI] = {}
 
@@ -356,6 +359,21 @@ def make_handler(data: Path, auth: Auth):
             if n > MAX_BODY:
                 raise ValueError("zu gross")
             return self.rfile.read(n)
+
+        def visit(self):
+            """Count one page view of the web site. Only from our own web site, never the admin. Always the same answer."""
+            origin = (self.headers.get("Origin") or "").rstrip("/")
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+                msg = json.loads(self.rfile.read(n)) if 0 < n <= 1000 else None
+            except ValueError:
+                msg = None
+            if origin in SITE_ORIGINS and isinstance(msg, dict) and isinstance(msg.get("p"), str):
+                me = self.who()
+                if not (me and me["role"] == "admin"):
+                    ref = msg.get("r") if isinstance(msg.get("r"), str) else ""
+                    stats.visits.hit(self.ip(), self.headers.get("User-Agent") or "", msg["p"], ref)
+            self.send(204)
 
         def ip(self):
             return (self.headers.get("X-Forwarded-For") or self.client_address[0]).split(",")[0].strip()
@@ -734,6 +752,8 @@ def make_handler(data: Path, auth: Auth):
             path = urlparse(self.path).path
             if path == "/pay/hook":
                 return self.pay_hook()
+            if path == "/api/visit":  # a page of the public web site was opened (no login, see lookingportrait/visits.py)
+                return self.visit()
             if path == "/login" and auth.on:
                 pw = self.form().get("password", "")
                 ok = auth.check(self.ip(), pw)
@@ -1313,7 +1333,8 @@ def main():
     if password and len(password) < 10:
         sys.exit("EDITOR_PASSWORD ist zu kurz (mindestens 10 Zeichen).")
     auth = Auth(password, data / ".editor-secret")
-    global JOBS, POOL, ACCOUNTS, BILLING, PUBLIC_URL
+    global JOBS, POOL, ACCOUNTS, BILLING, PUBLIC_URL, GEO
+    GEO = True
     ACCOUNTS = Accounts(data, auth.secret)
     BILLING = Billing(data, ACCOUNTS)  # free trial and payment
     local = a.host in ("127.0.0.1", "localhost")
