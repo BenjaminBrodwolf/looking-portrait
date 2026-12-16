@@ -82,8 +82,12 @@
   document.write('<script src="' + base + 'i18n-en.js"><\/script>');
   if (lang !== "en" && !dry) document.write('<script src="' + base + "i18n-" + lang + '.js"><\/script>');
   var exact = null, patterns = null, english = Object.create(null);
+  // The page is read while the lists load. Nothing is translated before the list of the language is there
+  // (else a text would become English and stay English).
+  var LIST = "LookingPortrait" + lang.toUpperCase();
+  function ready() { return lang === "en" || dry || !!window[LIST] || document.readyState !== "loading"; }
   function prepare() {
-    var src = window.LookingPortraitEN || {}, own = lang === "en" || dry ? null : window["LookingPortrait" + lang.toUpperCase()];
+    var src = window.LookingPortraitEN || {}, own = lang === "en" || dry ? null : window[LIST];
     if (own) { var all = {}, k; for (k in src) all[k] = src[k]; for (k in own) all[k] = own[k]; src = all; }
     exact = Object.create(null); patterns = [];
     Object.keys(src).forEach(function (k) {
@@ -121,7 +125,7 @@
   var done = new WeakMap();
   function text(s, where) {  // keeps the spaces around the text
     var n = norm(s);
-    if (!n) return null;
+    if (!n || !ready()) return null;
     var t = one(n, 0);
     if (t == null) {
       if (LETTER.test(n) && !english[n] && missing.indexOf(n) < 0 && missing.length < 2000) { missing.push(n); if (window.__lpMiss) window.__lpMiss(n); }
@@ -143,6 +147,7 @@
     return false;
   }
   function node(n) {
+    if (!ready()) return;  // comes again at DOMContentLoaded
     if (n.nodeType === 3) {
       var v = n.nodeValue;
       if (done.get(n) === v || !n.parentNode || skipped(n.parentNode)) return;

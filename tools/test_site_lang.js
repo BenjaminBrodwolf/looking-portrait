@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /*
- * Browser test for the two languages of the web site (site/_build/build.py: LANG_JS, English at /, German under /de/).
- *   python3 site/_build/build.py site /tmp/site && (cd /tmp/site && python3 -m http.server 8012) &
+ * Browser test for the languages of the web site (site/_build/build.py: LANG_JS, English at /, German under /de/,
+ * the languages of site/_i18n/*.json under /fr/, /it/ …).
+ *   python3 site/_build/build.py site /tmp/site --strict && (cd /tmp/site && python3 -m http.server 8012) &
  *   node tools/test_site_lang.js http://localhost:8012
  */
 const { chromium } = require("playwright");
@@ -34,6 +35,8 @@ const leftGerman = () => {
     return { ctx, page: await ctx.newPage() };
   };
   const path = (page) => new URL(page.url()).pathname;
+  // choose a language in the menu
+  const pick = async (page, lang) => { await page.click("details.langpick > summary"); await page.click(`details.langpick a[data-lang-pick="${lang}"]`); };
 
   // ---- first visit: the browser's language decides
   let { ctx, page } = await person("en-US");
@@ -64,7 +67,7 @@ const leftGerman = () => {
   check("ohne Wahl kein Cookie", (await ctx.cookies()).length === 0);
 
   // ---- the person chooses German: it stays, on every page
-  await page.click("a.lang");
+  await pick(page, "de");
   await page.waitForURL(`${base}/de/`);
   check("Klick auf «DE»: deutsche Seite", path(page) === "/de/" && (await page.evaluate(() => document.documentElement.lang)) === "de");
   check("Wahl ist gemerkt (Cookie lp_lang=de)", (await ctx.cookies()).some((c) => c.name === "lp_lang" && c.value === "de"));
@@ -74,7 +77,7 @@ const leftGerman = () => {
   await page.goto(`${base}/privacy.html`);
   await page.waitForTimeout(300);
   check("deutsch gewählt: /privacy.html führt zur deutschen Seite", path(page) === "/de/datenschutz.html", path(page));
-  await page.click("a.lang");
+  await pick(page, "en");
   await page.waitForURL(`${base}/privacy.html`);
   await page.goto(`${base}/de/`);
   await page.waitForTimeout(300);
@@ -111,7 +114,61 @@ const leftGerman = () => {
   await page.goto(`${base}/de/`);
   await page.waitForTimeout(300);
   check("Suchmaschine: /de/ bleibt /de/", path(page) === "/de/");
+  await ctx.close();
+
+  // ---- the other languages (made from the English pages): address /<code>/<English address>
+  const MORE = [["fr", "fr-FR", "fr", /Des portraits qui vous/], ["it", "it-IT", "it", /Ritratti che/], ["es", "es-MX", "es", /Retratos que te/],
+    ["pt", "pt-PT", "pt-BR", /Retratos que/], ["zh", "zh-CN", "zh-Hans", /肖像/], ["ja", "ja-JP", "ja", /ポートレート/]];
+  for (const [code, locale, tag, h1] of MORE) {
+    ({ ctx, page } = await person(locale));
+    for (const [en] of PAGES) {
+      const own = `/${code}${en}`;
+      await page.goto(base + en);
+      await page.waitForTimeout(300);
+      check(`Browser ${locale}: ${en} führt zu ${own}`, path(page) === own && (await page.evaluate(() => document.documentElement.lang)) === tag, path(page));
+      const info = await page.evaluate(async () => {
+        const bad = [];
+        for (const a of document.querySelectorAll("a[href]")) {
+          const u = new URL(a.href);
+          if (u.origin !== location.origin || u.pathname === location.pathname) continue;
+          const r = await fetch(u.pathname);
+          if (!r.ok) bad.push(u.pathname);
+        }
+        return { bad, alt: document.querySelectorAll('link[rel="alternate"][hreflang]').length, canon: (document.querySelector('link[rel="canonical"]') || {}).href || "", index: !/noindex/.test((document.querySelector('meta[name="robots"]') || {}).content || ""),
+          menu: document.querySelectorAll("details.langpick a[data-lang-pick]").length, wide: document.documentElement.scrollWidth - innerWidth };
+      });
+      check(`${own}: alle Links gehen`, info.bad.length === 0, info.bad.join(", "));
+      // pages for search engines (start page, guide) name every language; legal pages are "noindex" and name none
+      check(`${own}: ${info.index ? "8 Sprachen + x-default im Kopf, eigene Adresse als canonical, " : ""}Menü mit 7 Sprachen, nichts zu breit`,
+        (info.index ? info.alt === 9 && info.canon === `https://lookingportrait.com${own}` : info.alt === 0) && info.menu === 7 && info.wide <= 0, JSON.stringify(info));
+    }
+    await page.goto(`${base}/${code}/`);
+    check(`/${code}/: Titel in dieser Sprache`, h1.test(await page.textContent("h1")), await page.textContent("h1"));
+    check(`/${code}/: Editor öffnet in dieser Sprache`, await page.evaluate((c) => [...document.querySelectorAll('a[href*="editor.lookingportrait.com"]')].every((a) => a.href.endsWith("/start?lang=" + c)), code));
+    check(`/${code}/: Links auf AGB, Datenschutz, Impressum, Quellen in dieser Sprache`, await page.evaluate((c) => ["/terms.html", "/privacy.html", "/legal.html", "/gallery/sources.html"].every((f) => document.querySelector(`a[href="/${c}${f}"]`)), code));
+    check(`/${code}/: ohne Wahl kein Cookie`, (await ctx.cookies()).length === 0);
+    await ctx.close();
+  }
+  ({ ctx, page } = await person("nl-NL"));
+  await page.goto(`${base}/fr/`);
+  await page.waitForTimeout(300);
+  check("Browser in einer Sprache, die wir nicht haben: /fr/ führt zur englischen Seite", path(page) === "/", path(page));
+  await pick(page, "ja");
+  await page.waitForURL(`${base}/ja/`);
+  check("«日本語» gewählt: Cookie lp_lang=ja", (await ctx.cookies()).some((c) => c.name === "lp_lang" && c.value === "ja"));
+  await page.goto(`${base}/terms.html`);
+  await page.waitForTimeout(300);
+  check("japanisch gewählt: /terms.html führt zu /ja/terms.html", path(page) === "/ja/terms.html", path(page));
+  check("AGB in anderer Sprache: Hinweis, dass die deutsche Fassung gilt", /ドイツ語版/.test(await page.textContent("body")));
+  await ctx.close();
+  ctx = await browser.newContext({ locale: "de-CH", userAgent: "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)" });
+  page = await ctx.newPage();
+  await page.goto(`${base}/zh/`);
+  await page.waitForTimeout(300);
+  check("Suchmaschine: /zh/ bleibt /zh/", path(page) === "/zh/");
   const xml = await (await page.request.get(`${base}/sitemap.xml`)).text();
+  check("Sitemap: Startseite und Anleitung in allen 8 Sprachen", ["", "de/", "fr/", "it/", "es/", "pt/", "zh/", "ja/"].every((l) => xml.includes(`<loc>https://lookingportrait.com/${l}</loc>`))
+    && ["fr", "it", "es", "pt", "zh", "ja"].every((l) => xml.includes(`<loc>https://lookingportrait.com/${l}/eyes-follow-cursor.html</loc>`)) && xml.includes('hreflang="zh-Hans"') && xml.includes('hreflang="pt-BR"'));
   check("Sitemap: / und /de/", xml.includes("<loc>https://lookingportrait.com/</loc>") && xml.includes("<loc>https://lookingportrait.com/de/</loc>") && !xml.includes("/en/"), xml.slice(0, 300));
   await browser.close();
   console.log(`\n${n - fails} von ${n} Prüfungen ok`);

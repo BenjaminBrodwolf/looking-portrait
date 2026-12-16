@@ -114,7 +114,7 @@ LANG_CSS = """<style>
 .langpick>div{position:absolute;left:0;top:calc(100% + 6px);z-index:60;display:grid;gap:2px;min-width:9em;padding:6px;text-align:left;
   background:var(--paper,var(--bg,#fff));color:var(--ink,#111);border:2px solid currentColor;border-radius:12px;box-shadow:3px 3px 0 currentColor}
 nav:not(.legal) .langpick>div,header .langpick>div{left:auto;right:0}
-.langpick>div a{display:block!important;padding:4px 10px;border-radius:8px;text-decoration:none!important;font-weight:600;font-size:14px;white-space:nowrap;color:inherit}
+details.langpick>div a[data-lang-pick]{display:block!important;padding:4px 10px;border-radius:8px;text-decoration:none!important;font-weight:600;font-size:14px;white-space:nowrap;color:inherit}
 .langpick>div a:hover,.langpick>div a:focus-visible{background:rgba(128,128,128,.2)}
 :lang(zh) em,:lang(zh) i,:lang(ja) em,:lang(ja) i,:lang(zh) strong,:lang(ja) strong,:lang(zh) .marquee div,:lang(ja) .marquee div{font-style:normal}
 :lang(zh) h1,:lang(ja) h1{font-size:clamp(2.3rem,5.6vw,4.8rem);line-height:1.12;letter-spacing:0;word-break:keep-all;overflow-wrap:anywhere}

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Test of the English version of the editor pages (web/i18n.js + web/i18n-en.js) and of the mails.
+Test of the languages of the editor pages (web/i18n.js + web/i18n-en.js, i18n-fr.js …), of the mails and of the ZIP.
 Starts the editor server with fake renders (as tools/test_einfach.py), then opens the pages in a real browser.
 
     python tools/test_i18n.py            (needs: pip install opencv-python-headless pillow; node + playwright)
@@ -138,6 +138,41 @@ def main():
     check(z.read("chef/MADE-WITH.txt").decode().startswith("Head: chef"), "ZIP: Notiz auf Englisch")
     z, names = zip_names("de-CH")
     check("ANLEITUNG.html" in names and "GERECHNET-MIT.txt" in names and "So baust du deinen Kopf ein" in z.read("chef/ANLEITUNG.html").decode(), "ZIP, deutscher Browser: wie bisher")
+    # ---- the other languages (web/i18n-fr.js …): lists, mails, ZIP, link preview
+    from lookingportrait import i18n
+    en = i18n.read("en")
+    marks = lambda t: sorted(set(re.findall(r"\{\d+\}", t)))
+    more = [l for l in i18n.langs() if l not in ("en", "de")]
+    check(sorted(more) == ["es", "fr", "it", "ja", "pt", "zh"], f"Weitere Sprachen: {', '.join(more)}")
+    for lang in more:
+        own = i18n.read(lang)
+        old = [k for k in own if k not in en]
+        bad = [k for k, v in own.items() if k in en and marks(v) != marks(en[k])]
+        check(not old and not bad and len(own) > 0.95 * len(en),
+              f"{lang}: {len(own)} von {len(en)} Texten, jeder gehört zu einem englischen Text, {{0}} {{1}} stimmen" + (f" | alt: {old[:3]} falsch: {bad[:3]}" if old or bad else ""))
+        if "I18N_LIST" in __import__("os").environ:
+            for k in en:
+                if k not in own:
+                    print(f"      {lang}: bleibt englisch: {en[k][:90]}")
+    post_email("luc@example.fr", "fr-FR,fr;q=0.9,en;q=0.5")
+    check(mails[-1]["To"] == "luc@example.fr" and mails[-1]["Subject"] == "Bienvenue chez Looking Portrait" and "gratuitement" in body(mails[-1]),
+          "Registrierung mit französischem Browser: Mail auf Französisch" + f" ({mails[-1]['Subject']})")
+    post_email("yuki@example.jp", "ja")
+    check(mails[-1]["Subject"] == "Looking Portrait へようこそ" and "3 つまで無料" in body(mails[-1]), "Registrierung mit japanischem Browser: Mail auf Japanisch" + f" ({mails[-1]['Subject']})")
+    post_email("kees@example.nl", "nl-NL")
+    check(mails[-1]["Subject"] == "Welcome to Looking Portrait", "Sprache, die wir nicht haben: Mail auf Englisch" + f" ({mails[-1]['Subject']})")
+    ben.json("POST", "/api/accounts", {"email": "ana@example.br", "name": "Ana", "lang": "pt"})
+    check(mails[-1]["Subject"] == "Convite para o editor de retratos" and "Olá Ana" in body(mails[-1]), "Einladung auf Portugiesisch, wenn gewählt" + f" ({mails[-1]['Subject']})")
+    anon.lang = "zh-CN"
+    check("一张会看着你的肖像。打开链接并移动鼠标。" in anon.req("GET", f"/p/{token}/")[1], "Demo-Seite, chinesischer Browser: Vorschau-Text chinesisch")
+    anon.lang = "de-CH"
+    z, names = zip_names("es-ES")
+    g = z.read("chef/GUIDE.html").decode()
+    check("GUIDE.html" in names and "MADE-WITH.txt" in names and '<html lang="es">' in g and "Cómo insertar tu cabeza" in g and "i18n.js" not in g,
+          "ZIP, spanischer Browser: Anleitung auf Spanisch, ohne Skript")
+    check(z.read("chef/MADE-WITH.txt").decode().startswith("Cabeza: chef"), "ZIP: Notiz auf Spanisch")
+    z, names = zip_names("zh-CN")
+    check('<html lang="zh-Hans">' in z.read("chef/GUIDE.html").decode() and "如何嵌入你的头像" in z.read("chef/GUIDE.html").decode(), "ZIP, chinesischer Browser: Anleitung auf Chinesisch")
     ben.lang = "de-CH"
     print(f"\n{check.__globals__['ok_count']} Server-Prüfungen ok")
     if "--no-browser" in sys.argv:
