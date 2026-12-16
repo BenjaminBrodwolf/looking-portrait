@@ -47,7 +47,7 @@ Mimik später dazu: Es wird nur die Mimik erstellt. Das Portrait selbst wird nic
 - `lookingportrait/render.py`: `Renderer._express` verschiebt Ausdrucks-Punkte von LivePortrait, wie `_smile`.
 - `lookingportrait/export.py`: `EXPRESSIONS` (Namen und Zeiten). Pro Mimik zwei Dateien: `<name>-x-<mimik>.webp` (Bilder) und `<name>-x-<mimik>-flow.webp` (Bewegung). In `manifest.json` unter `"mimik"`.
 - `web/looking-portrait.js`: Eine Mimik benutzt die Ebene vom Lächeln. Der Wechsel passiert nur, wenn gerade keine Mimik zu sehen ist.
-- Neue Mimik dazu: Eintrag in `EXPRESSIONS`, Zweig in `Renderer._express`, Knopf in `web/einfach.html` und `web/editor.html`, Zeile in `web/i18n-en.js`.
+- Neue Mimik dazu: Eintrag in `EXPRESSIONS`, Zweig in `Renderer._express`, Knopf in `web/einfach.html` und `web/editor.html`, Zeile in `web/i18n-en.js` (und in den Listen der anderen Sprachen, siehe [sprachen.md](sprachen.md)).
 - Ein offener Mund (Staunen) geht so nicht gut: Die KI malt Zähne unscharf. Dafür ist das Video da.
 
 ## 2. Video im Portrait
