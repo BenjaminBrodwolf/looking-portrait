@@ -48,7 +48,9 @@ Suchmaschinen werden nie umgeleitet. Sie sehen jede Adresse so, wie sie ist.
 - So sieht `site/_i18n/fr.json` aus:
   - `name` (Name im Menü), `label` (kurzer Name auf dem Knopf der Startseite), `tag` (für `<html lang>` und `hreflang`), `locale` (für `og:locale`).
   - `seo`: Titel, Beschreibung und Angebote der Startseite.
-  - `paths`: leer. Hier kann eine Seite eine eigene Adresse bekommen (`"/terms.html": "/fr/conditions.html"`).
+  - `paths`: eigene Adresse einer Seite. Die Anleitung hat sie in fr, it, es, pt (`"/eyes-follow-cursor.html": "/fr/yeux-suivent-la-souris.html"`), mit den Wörtern, die Leute in dieser Sprache suchen. Eine Adresse später ändern: alte Adresse in `site/nginx.conf` umleiten (301) und `GUIDE` in `tools/test_site_lang.js` anpassen.
+  - `hreflang` (optional): Sprachcode für Suchmaschinen, wenn er anders ist als `tag`. Portugiesisch: Seite `pt-BR`, für Google `pt` (alle Länder).
+  - `seo.title` / `seo.description`: nicht wörtlich übersetzen. Sie tragen die Suchwörter der Sprache («suivent la souris», «seguono il mouse», «眼睛跟随鼠标» …).
   - `texts`: `"English text": "Text in der Sprache"`. Ein Stück Text ist ein Absatz, ein Titel, ein Knopf oder ein Bild-Text (`alt`).
   - Tags im Text (`<em>`, `<a>`, `<b>`) stehen als Nummern: `Held still for 500 years. <1>Until now.</1>`. Die Übersetzung nimmt die gleichen Nummern. Sie darf eine Nummer weglassen (ein Wortspiel, das nur auf Englisch geht), aber keine erfinden.
   - Ein Text, der gleich bleibt (ein Name, `CHF 7`), steht mit sich selbst drin.

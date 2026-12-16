@@ -14,6 +14,10 @@ const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (
 const PAGES = [["/", "/de/"], ["/terms.html", "/de/agb.html"], ["/privacy.html", "/de/datenschutz.html"], ["/legal.html", "/de/impressum.html"], ["/gallery/sources.html", "/de/galerie/QUELLEN.html"],
   ["/eyes-follow-cursor.html", "/de/portraet-folgt-der-maus.html"]];
 
+// the guide page has an address in the own language where people search in that language (site/_i18n/<code>.json "paths")
+const GUIDE = { fr: "/yeux-suivent-la-souris.html", it: "/occhi-seguono-il-mouse.html", es: "/ojos-siguen-el-cursor.html", pt: "/olhos-seguem-o-mouse.html",
+  zh: "/eyes-follow-cursor.html", ja: "/eyes-follow-cursor.html" };
+
 const leftGerman = () => {
   const GERMAN = /[äöüÄÖÜ]|\b(der|die|das|und|nicht|ist|eine?|für|mit|oder|wird|auf|noch|keine?|zum|zur|deine?|wie|von|sich|im|bei|den|dem|Sie|Ihre?)\b/;
   const out = [];
@@ -122,7 +126,7 @@ const leftGerman = () => {
   for (const [code, locale, tag, h1] of MORE) {
     ({ ctx, page } = await person(locale));
     for (const [en] of PAGES) {
-      const own = `/${code}${en}`;
+      const own = `/${code}${en === "/eyes-follow-cursor.html" ? GUIDE[code] : en}`;
       await page.goto(base + en);
       await page.waitForTimeout(300);
       check(`Browser ${locale}: ${en} führt zu ${own}`, path(page) === own && (await page.evaluate(() => document.documentElement.lang)) === tag, path(page));
@@ -168,7 +172,7 @@ const leftGerman = () => {
   check("Suchmaschine: /zh/ bleibt /zh/", path(page) === "/zh/");
   const xml = await (await page.request.get(`${base}/sitemap.xml`)).text();
   check("Sitemap: Startseite und Anleitung in allen 8 Sprachen", ["", "de/", "fr/", "it/", "es/", "pt/", "zh/", "ja/"].every((l) => xml.includes(`<loc>https://lookingportrait.com/${l}</loc>`))
-    && ["fr", "it", "es", "pt", "zh", "ja"].every((l) => xml.includes(`<loc>https://lookingportrait.com/${l}/eyes-follow-cursor.html</loc>`)) && xml.includes('hreflang="zh-Hans"') && xml.includes('hreflang="pt-BR"'));
+    && Object.entries(GUIDE).every(([l, p]) => xml.includes(`<loc>https://lookingportrait.com/${l}${p}</loc>`)) && xml.includes('hreflang="zh-Hans"') && xml.includes('hreflang="pt"') && !xml.includes('hreflang="pt-BR"'));
   check("Sitemap: / und /de/", xml.includes("<loc>https://lookingportrait.com/</loc>") && xml.includes("<loc>https://lookingportrait.com/de/</loc>") && !xml.includes("/en/"), xml.slice(0, 300));
   // ---- prices in CHF, EUR or USD: a guess from the time zone, a click changes it and is kept (cookie lp_cur)
   for (const [tz, want] of [["Europe/Zurich", "CHF"], ["Europe/Paris", "EUR"], ["America/New_York", "USD"], ["Asia/Tokyo", "USD"]]) {

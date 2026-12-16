@@ -4,9 +4,9 @@
  "tag": "fr",
  "locale": "fr_FR",
  "seo": {
-  "title": "Looking Portrait – Des portraits qui vous regardent",
-  "description": "Une photo devient un portrait qui suit vos visiteurs avec la tête et les yeux. Petites œuvres d'art pour pages d'équipe et pages d'accueil. Dès 7 USD, EUR ou CHF.",
-  "og_description": "Une photo devient un portrait qui suit la souris. Dès 7 USD, EUR ou CHF.",
+  "title": "Looking Portrait – Des portraits qui suivent la souris",
+  "description": "Une photo devient un portrait dont la tête et les yeux suivent le curseur sur votre site web. Pour pages d'équipe et pages d'accueil. Essai gratuit, dès 7 USD, EUR ou CHF.",
+  "og_description": "Une photo devient un portrait qui suit la souris. Essai gratuit, dès 7 USD, EUR ou CHF.",
   "og_alt": "Un portrait dans un cadre doré qui regarde le visiteur",
   "service": "Portrait interactif qui suit la souris",
   "offers": [
@@ -22,7 +22,9 @@
    ]
   ]
  },
- "paths": {},
+ "paths": {
+  "/eyes-follow-cursor.html": "/fr/yeux-suivent-la-souris.html"
+ },
  "texts": {
   "Looking Portrait": "Looking Portrait",
   "Gallery": "Galerie",
@@ -333,9 +335,9 @@
   "Man winking against an isolated background": "Man winking against an isolated background",
   "Man winking while wearing a hat": "Man winking while wearing a hat",
   "Therapist in his office talking to the camera": "Therapist in his office talking to the camera",
-  "Make a face follow the cursor on your website | Looking Portrait": "Faire suivre le curseur par un visage sur votre site web | Looking Portrait",
-  "How to make eyes or a whole face follow the mouse cursor: drawn eyes in a few lines of CSS and JavaScript, or a real photo that turns its head. With code and a live demo.": "Comment faire suivre le curseur de la souris par des yeux ou un visage entier : des yeux dessinés en quelques lignes de CSS et de JavaScript, ou une vraie photo qui tourne la tête. Avec le code et une démo en direct.",
-  "Make a face follow the cursor on your website": "Faire suivre le curseur par un visage sur votre site web",
+  "Make a face follow the cursor on your website | Looking Portrait": "Des yeux qui suivent la souris sur votre site web | Looking Portrait",
+  "How to make eyes or a whole face follow the mouse cursor: drawn eyes in a few lines of CSS and JavaScript, or a real photo that turns its head. With code and a live demo.": "Des yeux ou un visage entier qui suivent le curseur de la souris : des yeux dessinés en quelques lignes de CSS et de JavaScript, ou une vraie photo qui tourne la tête. Avec le code et une démo en direct.",
+  "Make a face follow the cursor on your website": "Des yeux qui suivent la souris sur votre site web",
   "A portrait in a gold frame that looks at the visitor": "Un portrait dans un cadre doré qui regarde le visiteur",
   "Guide": "Guide",
   "How to make a face <1>follow the cursor</1>": "Comment faire <1>suivre le curseur</1> par un visage",
