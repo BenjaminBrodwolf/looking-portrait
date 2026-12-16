@@ -148,32 +148,32 @@ def zip_export(d: Path, name: str, hosted: str | None = None, lang: str = "en") 
         if lang == "de":
             z.writestr(f"{name}/ANLEITUNG.html", guide(name, man, hosted, ""))
             z.writestr(f"{name}/GERECHNET-MIT.txt", render_note(man))
-        else:
-            z.writestr(f"{name}/GUIDE.html", i18n.to_english(guide(name, man, hosted, "")))
-            z.writestr(f"{name}/MADE-WITH.txt", render_note(man, "en"))
+        else:  # every other language: English file names, texts in the language
+            z.writestr(f"{name}/GUIDE.html", i18n.translate(guide(name, man, hosted, ""), lang))
+            z.writestr(f"{name}/MADE-WITH.txt", render_note(man, lang))
     return buf.getvalue()
 
 
 def render_note(man: dict, lang: str = "de") -> str:
     """What the frames were made with, as plain text (also in manifest.json under "render" and "settings")."""
     r = man.get("render") or {}
-    en = lang == "en"
-    lines = [f"{'Head' if en else 'Kopf'}: {man.get('name')}"]
+    t = lambda s: i18n.t(lang, s)
+    lines = [f"{t('Kopf')}: {man.get('name')}"]
     if man.get("variant_of") and man["variant_of"] != man.get("name"):
-        lines.append(f"{'Variant of' if en else 'Variante von'}: {man['variant_of']}")
+        lines.append(f"{t('Variante von')}: {man['variant_of']}")
     if r.get("at"):
         where = "GPU" + (f" ({r['gpu']})" if r.get("gpu") else "") if r.get("where") == "gpu" else "Server"
-        lines.append(f"{'Made' if en else 'Gerechnet'}: {r['at']} (UTC), {where}, {r.get('seconds', '?')} s"
-                     + ((", quick sample" if en else ", Schnelltest") if r.get("preview") else ""))
+        lines.append(f"{t('Gerechnet')}: {r['at']} (UTC), {where}, {r.get('seconds', '?')} s"
+                     + (", " + t("Schnelltest") if r.get("preview") else ""))
     if r.get("photo"):
-        lines.append(f"{'Photo' if en else 'Foto'}: {r['photo']}")
+        lines.append(f"{t('Foto')}: {r['photo']}")
     lines.append("")
-    lines.append("Values:" if en else "Werte:")
+    lines.append(t("Werte:"))
     for k, v in (r.get("settings") or {k: v for k, v in (man.get("settings") or {}).items() if k != "photo"}).items():
         lines.append(f"  {k}: {v}")
     if man.get("player"):
         lines.append("")
-        lines.append("Feel (player):" if en else "Gefühl (player):")
+        lines.append(t("Gefühl (player):"))
         for k, v in man["player"].items():
             lines.append(f"  {k}: {v}")
     return "\n".join(lines) + "\n"
@@ -307,10 +307,9 @@ def demo_page(man: dict, token: str, base: str, paid: bool = True, lang: str = "
     hosted = sn.get("hosted", "")
     page = _demo_html(name, title, base, tag, site, figs, hosted, sn)
     if lang != "de":  # what link previews (WhatsApp, Slack …) and search show; the page itself is translated by /i18n.js
-        page = page.replace("Ein Porträt, das dich anschaut. Beweg die Maus – das Gesicht folgt dir.",
-                            "A portrait that looks at you. Move the mouse – the face follows you.")
-        page = page.replace("Ein Porträt, das dich anschaut. Öffne den Link und beweg die Maus.",
-                            "A portrait that looks at you. Open the link and move the mouse.")
+        for de in ("Ein Porträt, das dich anschaut. Beweg die Maus – das Gesicht folgt dir.",
+                   "Ein Porträt, das dich anschaut. Öffne den Link und beweg die Maus."):
+            page = page.replace(de, html.escape(i18n.t(lang, de), quote=True))
     if paid:
         return page
     a, b = page.index('  <section id="einbauen">'), page.index('  <footer class="made">')

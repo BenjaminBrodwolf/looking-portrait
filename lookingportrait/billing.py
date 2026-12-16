@@ -42,7 +42,10 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+from . import i18n
 from .accounts import HEAD, month_start
+
+PAY_LANGS = {"de", "en", "fr", "it", "es", "pt"}  # languages the payment page of Payrexx has; every other language gets English
 
 ORDER = re.compile(r"lp-[0-9a-f]{16}")
 API = "https://api.payrexx.com/v1.19"
@@ -221,12 +224,10 @@ class Billing:
         back = f"{base_url}/pay/back?o={oid}"
         res = self.http("POST", "Gateway/", {
             "amount": cents, "currency": "CHF", "referenceId": oid, "sku": "pack" if pack else "head",
-            "purpose": ((f"Looking Portrait: team pack, {self.pack_heads} portraits" if lang == "en"
-                         else f"Looking Portrait: Team-Paket, {self.pack_heads} Portraits") if pack else
-                        f"Looking Portrait: unlock portrait «{head}»" if lang == "en"
-                        else f"Looking Portrait: Portrait «{head}» freischalten"),
+            "purpose": (i18n.t(lang, "Looking Portrait: Team-Paket, {0} Portraits", self.pack_heads) if pack else
+                        i18n.t(lang, "Looking Portrait: Portrait «{0}» freischalten", head)),
             "successRedirectUrl": back, "failedRedirectUrl": back + "&r=failed", "cancelRedirectUrl": back + "&r=cancel",
-            "validity": 60, "language": "EN" if lang == "en" else "DE", "fields": {"email": {"value": u.get("email") or ""}}})
+            "validity": 60, "language": (lang if lang in PAY_LANGS else "en").upper(), "fields": {"email": {"value": u.get("email") or ""}}})
         try:
             g = res["data"][0]
             link, gid = g["link"], g["id"]

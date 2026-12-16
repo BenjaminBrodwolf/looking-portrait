@@ -30,6 +30,8 @@ from email.message import EmailMessage
 from email.utils import formatdate, make_msgid
 from pathlib import Path
 
+from . import i18n
+
 EMAIL = re.compile(r"^[^@\s]{1,64}@[^@\s]{1,190}\.[a-z]{2,}$", re.I)
 ADMIN = "admin"  # the id of the password login
 INVITE_DAYS = 7
@@ -49,8 +51,8 @@ def month_start(t=None) -> float:
 
 
 def lang_of(v) -> str:
-    """The language of an account or a mail: "en" or "de". Accounts from before 2026-12-10 have none: they are German."""
-    return "en" if v == "en" else "de"
+    """The language of an account or a mail ("en", "de", "fr" …). Accounts from before 2026-12-10 have none: they are German."""
+    return i18n.known(v, "de")
 
 
 def mail_html(subject: str, text: str, button: str, lang: str = "de") -> str:
@@ -60,11 +62,10 @@ def mail_html(subject: str, text: str, button: str, lang: str = "de") -> str:
     serif = "Georgia,'Times New Roman',serif"
     eye = ('<span style="display:inline-block;width:20px;height:20px;border:2px solid #17131c;border-radius:50%;background:#ffffff;'
            'text-align:center;line-height:20px;font-size:12px;color:#17131c;vertical-align:middle">&#9679;</span>')
-    en = lang == "en"
-    no_button = ("Does the button not work? Copy this link into your browser:" if en
-                 else "Geht der Knopf nicht? Kopiere diesen Link in deinen Browser:")
-    claim = "Portraits that look back" if en else "Porträts, die zurückschauen"
-    site = "https://lookingportrait.com" if en else "https://lookingportrait.com/de/"
+    lang = lang_of(lang)
+    no_button = i18n.t(lang, "Geht der Knopf nicht? Kopiere diesen Link in deinen Browser:")
+    claim = i18n.t(lang, "Porträts, die zurückschauen")
+    site = "https://lookingportrait.com" + ("" if lang == "en" else f"/{lang}/")
     parts = []
     blocks = [b.strip() for b in text.strip().split("\n\n") if b.strip()]
     if blocks and blocks[-1] == "Looking Portrait":
@@ -80,7 +81,7 @@ def mail_html(subject: str, text: str, button: str, lang: str = "de") -> str:
         else:
             parts.append(f'<p style="margin:0 0 16px;font:16px/1.55 {font};color:#17131c">{html.escape(b).replace(chr(10), "<br>")}</p>')
     return f"""<!doctype html>
-<html lang="{lang_of(lang)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<html lang="{i18n.html_lang(lang)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light"><title>{html.escape(subject)}</title></head>
 <body style="margin:0;padding:0;background:#f5efe3">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f5efe3"><tr><td align="center" style="padding:32px 14px">
@@ -194,7 +195,7 @@ class Accounts:
             self.db["users"][uid] = {"email": email, "name": (name or "").strip()[:80], "role": "admin" if role == "admin" else "user",
                                      "active": True, "gpu": bool(gpu), "gpu_limit_usd": self._limit(gpu_limit_usd),
                                      "plan": plan, "paid": [], "created": now(), "invited_by": by, "last_login": None, "gen": 1,
-                                     "lang": "de" if lang == "de" else "en"}
+                                     "lang": i18n.known(lang)}
             self._save()
             return self.user(uid)
 
@@ -219,7 +220,7 @@ class Accounts:
                 u["gpu"] = bool(data["gpu"])
             if "gpu_limit_usd" in data:
                 u["gpu_limit_usd"] = self._limit(data["gpu_limit_usd"])
-            if data.get("lang") in ("de", "en"):  # language of the mails (the page sets it: cookie lp_lang)
+            if data.get("lang") in i18n.langs():  # language of the mails (the page sets it: cookie lp_lang)
                 u["lang"] = data["lang"]
             if "pro" in data:  # «Profi-Modus»: may open the full editor, not only the light one
                 u["pro"] = bool(data["pro"])
@@ -306,7 +307,7 @@ class Accounts:
         tok = secrets.token_urlsafe(32)
         with self.lock:
             self.db["tokens"][hashlib.sha256(tok.encode()).hexdigest()] = {"uid": "", "email": email, "kind": "signup",
-                                                                           "exp": now() + LINK_MIN * 60, "lang": "de" if lang == "de" else "en"}
+                                                                           "exp": now() + LINK_MIN * 60, "lang": i18n.known(lang)}
             self._save()
         return tok
 
@@ -350,28 +351,22 @@ class Accounts:
 
     def send_link(self, email: str, base_url: str, lang: str | None = None) -> bool:
         """Login by email. True when a mail went out (only for known, active accounts).
-        lang = the language of the page the person is on; without it, the language of the account."""
+        lang = the language of the page the person is on; without it, the language of the account.
+        The mails are written in German here; the other languages are in web/i18n-<code>.js (i18n.t)."""
         u = self.by_email(email)
         if not u or not u["active"] or not self.mail.on:
             return False
         tok = self.link_token(u["id"], "login")
         lang = lang_of(lang or u.get("lang"))
+        t = lambda s, *a: i18n.t(lang, s, *a)
         hello = (" " + u["name"]) if u["name"] else ""
         link = f"{base_url}/login/link?t={tok}"
-        if lang == "en":
-            self.mail.send(u["email"], "Your login for Looking Portrait",
-                           f"Hello{hello}\n\n"
-                           f"With this link you log in to the portrait editor:\n\n{link}\n\n"
-                           f"The link is valid for {LINK_MIN} minutes and only once.\n\n"
-                           f"You did not ask for this? Then you can simply delete this email.\n\n"
-                           f"Looking Portrait\n", button="Log in", lang=lang)
-            return True
-        self.mail.send(u["email"], "Dein Login für Looking Portrait",
-                       f"Hallo{hello}\n\n"
-                       f"Mit diesem Link meldest du dich im Portrait-Editor an:\n\n{link}\n\n"
-                       f"Der Link gilt {LINK_MIN} Minuten und nur einmal.\n\n"
-                       f"Hast du das nicht angefordert? Dann kannst du diese E-Mail einfach löschen.\n\n"
-                       f"Looking Portrait\n", button="Anmelden")
+        self.mail.send(u["email"], t("Dein Login für Looking Portrait"),
+                       t("Hallo{0}", hello) + "\n\n"
+                       + t("Mit diesem Link meldest du dich im Portrait-Editor an:") + f"\n\n{link}\n\n"
+                       + t("Der Link gilt {0} Minuten und nur einmal.", LINK_MIN) + "\n\n"
+                       + t("Hast du das nicht angefordert? Dann kannst du diese E-Mail einfach löschen.") + "\n\n"
+                       "Looking Portrait\n", button=t("Anmelden"), lang=lang)
         return True
 
     def send_start(self, email: str, base_url: str, lang: str | None = None) -> str:
@@ -383,27 +378,18 @@ class Accounts:
         u = self.by_email(email)
         if u:
             return "login" if self.send_link(email, base_url, lang) else ""
-        lang = "de" if lang == "de" else "en"  # English is the default
+        lang = i18n.known(lang)  # English is the default
+        t = lambda s, *a: i18n.t(lang, s, *a)
         tok = self.signup_token(email, lang)
         link = f"{base_url}/login/link?t={tok}"
-        if lang == "en":
-            self.mail.send(email, "Welcome to Looking Portrait",
-                           f"Hello\n\nGreat that you are trying Looking Portrait. You can try 3 portraits for free. "
-                           f"This link takes you into the editor:\n\n"
-                           f"{link}\n\n"
-                           f"The link is valid for {LINK_MIN} minutes and only once. Later you log in with your email address "
-                           f"and get a new link each time. You do not need a password.\n\n"
-                           f"You did not ask for this? Then you can simply delete this email. No account is created.\n\n"
-                           f"Looking Portrait\n", button="Start now", lang=lang)
-            return "signup"
-        self.mail.send(email, "Willkommen bei Looking Portrait",
-                       f"Hallo\n\nSchön, dass du Looking Portrait testest. Du kannst 3 Portraits gratis testen. "
-                       f"Mit diesem Link kommst du in den Editor:\n\n"
-                       f"{link}\n\n"
-                       f"Der Link gilt {LINK_MIN} Minuten und nur einmal. Später meldest du dich mit deiner E-Mail-Adresse an "
-                       f"und bekommst jedes Mal einen neuen Link. Ein Passwort brauchst du nicht.\n\n"
-                       f"Hast du das nicht angefordert? Dann kannst du diese E-Mail einfach löschen. Es wird kein Konto erstellt.\n\n"
-                       f"Looking Portrait\n", button="Jetzt starten")
+        self.mail.send(email, t("Willkommen bei Looking Portrait"),
+                       t("Hallo") + "\n\n"
+                       + t("Schön, dass du Looking Portrait testest. Du kannst 3 Portraits gratis testen. "
+                           "Mit diesem Link kommst du in den Editor:") + f"\n\n{link}\n\n"
+                       + t("Der Link gilt {0} Minuten und nur einmal. Später meldest du dich mit deiner E-Mail-Adresse an "
+                           "und bekommst jedes Mal einen neuen Link. Ein Passwort brauchst du nicht.", LINK_MIN) + "\n\n"
+                       + t("Hast du das nicht angefordert? Dann kannst du diese E-Mail einfach löschen. Es wird kein Konto erstellt.")
+                       + "\n\nLooking Portrait\n", button=t("Jetzt starten"), lang=lang)
         return "signup"
 
     def send_ready(self, uid: str, head: str, base_url: str) -> bool:
@@ -411,41 +397,29 @@ class Accounts:
         u = self.user(uid)
         if not u or not u["active"] or not u["email"] or not self.mail.on or not base_url:
             return False
+        lang = lang_of(u.get("lang"))
+        t = lambda s, *a: i18n.t(lang, s, *a)
         hello = (" " + u["name"]) if u["name"] else ""
         link = f"{base_url}/web/einfach.html?head={head}"
-        if lang_of(u.get("lang")) == "en":
-            self.mail.send(u["email"], "Your portrait is ready",
-                           f"Hello{hello}\n\n"
-                           f"Your portrait «{head}» is ready. Here you can view and adjust it:\n\n"
-                           f"{link}\n\n"
-                           f"Are you no longer logged in? Then enter your email address there. You get a new link.\n\n"
-                           f"Looking Portrait\n", button="View portrait", lang="en")
-            return True
-        self.mail.send(u["email"], "Dein Portrait ist fertig",
-                       f"Hallo{hello}\n\n"
-                       f"Dein Portrait «{head}» ist fertig. Hier kannst du es ansehen und anpassen:\n\n"
-                       f"{link}\n\n"
-                       f"Bist du nicht mehr angemeldet? Dann gib dort deine E-Mail-Adresse ein. Du bekommst einen neuen Link.\n\n"
-                       f"Looking Portrait\n", button="Portrait ansehen")
+        self.mail.send(u["email"], t("Dein Portrait ist fertig"),
+                       t("Hallo{0}", hello) + "\n\n"
+                       + t("Dein Portrait «{0}» ist fertig. Hier kannst du es ansehen und anpassen:", head) + f"\n\n{link}\n\n"
+                       + t("Bist du nicht mehr angemeldet? Dann gib dort deine E-Mail-Adresse ein. Du bekommst einen neuen Link.")
+                       + "\n\nLooking Portrait\n", button=t("Portrait ansehen"), lang=lang)
         return True
 
     def send_invite(self, u: dict, link: str, by_name: str = "Ben"):
+        lang = lang_of(u.get("lang"))
+        t = lambda s, *a: i18n.t(lang, s, *a)
         hello = (" " + u["name"]) if u["name"] else ""
-        if lang_of(u.get("lang")) == "en":
-            return self.mail.send(u["email"], "Invitation to the portrait editor",
-                                  f"Hello{hello}\n\n"
-                                  f"{by_name} invites you to the portrait editor of Looking Portrait. There you turn a photo "
-                                  f"into a portrait that follows the mouse with its eyes.\n\n"
-                                  f"Log in here:\n\n{link}\n\n"
-                                  f"The link is valid for {INVITE_DAYS} days and only once. Later you log in with your email address "
-                                  f"and get a new link each time.\n\nLooking Portrait\n", button="Accept invitation", lang="en")
-        self.mail.send(u["email"], "Einladung zum Portrait-Editor",
-                       f"Hallo{hello}\n\n"
-                       f"{by_name} lädt dich zum Portrait-Editor von Looking Portrait ein. Dort machst du aus einem Foto "
-                       f"ein Portrait, das der Maus mit den Augen folgt.\n\n"
-                       f"Hier anmelden:\n\n{link}\n\n"
-                       f"Der Link gilt {INVITE_DAYS} Tage und nur einmal. Später meldest du dich mit deiner E-Mail-Adresse an "
-                       f"und bekommst jedes Mal einen neuen Link.\n\nLooking Portrait\n", button="Einladung annehmen")
+        self.mail.send(u["email"], t("Einladung zum Portrait-Editor"),
+                       t("Hallo{0}", hello) + "\n\n"
+                       + t("{0} lädt dich zum Portrait-Editor von Looking Portrait ein. Dort machst du aus einem Foto "
+                           "ein Portrait, das der Maus mit den Augen folgt.", by_name) + "\n\n"
+                       + t("Hier anmelden:") + f"\n\n{link}\n\n"
+                       + t("Der Link gilt {0} Tage und nur einmal. Später meldest du dich mit deiner E-Mail-Adresse an "
+                           "und bekommst jedes Mal einen neuen Link.", INVITE_DAYS)
+                       + "\n\nLooking Portrait\n", button=t("Einladung annehmen"), lang=lang)
 
     # ---- sessions: cookie lp_session=u-<id>.<gen>.<exp>.<sig>
     def session(self, uid: str, days: int) -> str:

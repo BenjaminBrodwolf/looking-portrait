@@ -140,7 +140,7 @@ summary{cursor:pointer;color:var(--muted)}
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const L = window.LookingPortraitLang, T = (s) => (L ? L.t(s) : s);
-const LOC = L?.lang === "en" ? "en-GB" : "de-CH";
+const LOC = L?.locale || "de-CH";
 const num = (v, d = 0) => Number(v || 0).toLocaleString(LOC, { minimumFractionDigits: d, maximumFractionDigits: d });
 const N = (v, d) => `<span data-no-i18n>${num(v, d)}</span>`;
 const date = (t) => (t ? new Date(t * 1000).toLocaleDateString(LOC, { day: "numeric", month: "short", year: "numeric" }) : "");

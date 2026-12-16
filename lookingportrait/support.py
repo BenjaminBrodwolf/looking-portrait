@@ -18,6 +18,7 @@ import threading
 import time
 from pathlib import Path
 
+from lookingportrait import i18n
 from lookingportrait.accounts import lang_of
 
 MAX_TEXT = 4000
@@ -132,16 +133,12 @@ class Support:
             if not u["active"] or not u["email"]:
                 return
             hello, link = (" " + u["name"]) if u["name"] else "", f"{base_url}/web/einfach.html?hilfe=1"
-            if lang_of(u.get("lang")) == "en":  # the language of the account, as for «Your portrait is ready»
-                args = (u["email"], "Answer from Looking Portrait support",
-                        f"Hello{hello}\n\nWe answered you in the editor:\n\n{m['text']}\n\n{link}\n\n"
-                        f"You can also write back there: click «Help» at the bottom right.\n\nLooking Portrait\n")
-                kw = {"button": "View answer", "lang": "en"}
-            else:
-                args = (u["email"], "Antwort vom Looking Portrait Support",
-                        f"Hallo{hello}\n\nWir haben dir im Editor geantwortet:\n\n{m['text']}\n\n{link}\n\n"
-                        f"Dort kannst du auch zurückschreiben: Klick unten rechts auf «Hilfe».\n\nLooking Portrait\n")
-                kw = {"button": "Antwort ansehen"}
+            lang = lang_of(u.get("lang"))  # the language of the account, as for «Dein Portrait ist fertig»
+            t = lambda s, *a: i18n.t(lang, s, *a)
+            args = (u["email"], t("Antwort vom Looking Portrait Support"),
+                    t("Hallo{0}", hello) + "\n\n" + t("Wir haben dir im Editor geantwortet:") + f"\n\n{m['text']}\n\n{link}\n\n"
+                    + t("Dort kannst du auch zurückschreiben: Klick unten rechts auf «Hilfe».") + "\n\nLooking Portrait\n")
+            kw = {"button": t("Antwort ansehen"), "lang": lang}
 
         def send():
             try:

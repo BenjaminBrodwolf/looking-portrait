@@ -51,7 +51,7 @@ from lookingportrait.jobs import Jobs
 from lookingportrait.paths import ROOT, WEB
 from lookingportrait.stats import Stats
 from lookingportrait.support import Support
-from lookingportrait import share, storage
+from lookingportrait import i18n, share, storage
 
 NAME = re.compile(r"^[a-z0-9][a-z0-9_-]{0,60}$")
 PLAYER_KEYS = {"body", "gaze", "gaze-limit", "breathe", "ease", "damping", "smooth", "reach", "range", "idle", "look-at", "morph", "fade-ms", "blink-every",
@@ -430,11 +430,10 @@ def make_handler(data: Path, auth: Auth):
 
         def lang(self) -> str:
             """The language of the person: what the page chose (cookie lp_lang, web/i18n.js), else the browser's."""
-            m = re.search(r"(?:^|;\s*)lp_lang=(de|en)", self.headers.get("Cookie") or "")
-            if m:
+            m = re.search(r"(?:^|;\s*)lp_lang=([a-z]{2})", self.headers.get("Cookie") or "")
+            if m and m[1] in i18n.langs():
                 return m[1]
-            al = (self.headers.get("Accept-Language") or "").strip().lower()
-            return "de" if al.startswith("de") else "en"  # English is the default
+            return i18n.from_browser(self.headers.get("Accept-Language"))  # English is the default
 
         def base_url(self) -> str:
             return PUBLIC_URL or f"http://{self.headers.get('Host') or 'localhost'}"
@@ -514,7 +513,7 @@ def make_handler(data: Path, auth: Auth):
             path = unquote(urlparse(self.path).path)
             if path == "/healthz":
                 return self.send(200, "ok")
-            if path in ("/i18n.js", "/i18n-en.js"):  # the language script, also for the pages without login
+            if re.fullmatch(r"/i18n(-[a-z]{2})?\.js", path) and (WEB / path[1:]).is_file():  # the language script and lists, also for the pages without login
                 return self.send(200, (WEB / path[1:]).read_bytes(), "text/javascript; charset=utf-8", {"Cache-Control": "no-cache"})
             if path in ("/favicon.svg", "/favicon.ico", "/favicon.js"):  # the tab icon, also for the pages without login
                 js = path.endswith(".js")
