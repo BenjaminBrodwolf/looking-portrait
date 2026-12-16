@@ -4,6 +4,8 @@ Runs the real edit.py handler on a temporary folder. No models, no GPU. Emails s
 
     python tools/test_stats.py [--no-browser] [--shots=folder]      (node + playwright for the browser part)
 """
+import array
+import gzip
 import json
 import os
 import subprocess
@@ -12,6 +14,7 @@ import tempfile
 import threading
 import time
 import urllib.parse
+import urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
@@ -24,6 +27,7 @@ for k in ("RUNPOD_API_KEY", "PAYREXX_INSTANCE", "PAYREXX_API_KEY", "STATS_TZ"):
     os.environ.pop(k, None)
 import edit  # noqa: E402
 from lookingportrait import stats as stats_mod  # noqa: E402
+from lookingportrait import visits as visits_mod  # noqa: E402
 from lookingportrait.accounts import Accounts, Mail  # noqa: E402
 from lookingportrait.jobs import Jobs  # noqa: E402
 from test_accounts import PW, Client, check, make_head  # noqa: E402
@@ -176,6 +180,86 @@ def main():
     check(sum(1 for ln in (data / ".events.jsonl").read_text().splitlines() if '"seen"' in ln and a_id in ln) == 1, "Nach Neustart: kein zweites «aktiv» am selben Tag")
     check(sum(1 for ln in (data / ".events.jsonl").read_text().splitlines() if '"start"' in ln) == 1, "Nach Neustart: kein zweiter Start")
     check(stats_mod.job_kind({"label": "x: Vorschau 9"}) == "raster" and stats_mod.job_kind({"label": "x: neu erstellen (neue Variante)"}) == "render", "Art alter Aufträge aus dem Text")
+
+    # ---- visitors of the web site (lookingportrait/visits.py): country from the IP address, no IP address kept
+    vis = edit.STATS.visits
+    ip4 = lambda a: int.from_bytes(bytes(int(x) for x in a.split(".")), "big")
+    vis.geo.v4 = array.array("I", [0, ip4("1.0.1.0"), ip4("1.0.4.0"), ip4("83.0.0.0"), ip4("84.0.0.0")])
+    vis.geo.c4 = ["", "CN", "", "CH", "US"]
+    vis.geo.month = "2026-12"
+    FIREFOX = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:133.0) Gecko/20100101 Firefox/133.0"
+    SITE = "https://lookingportrait.com"
+
+    def visit(page, ip, ref="", agent=FIREFOX, origin=SITE, cookie=None, raw=None):
+        h = {"Content-Type": "text/plain;charset=UTF-8", "User-Agent": agent, "X-Forwarded-For": ip}
+        if origin:
+            h["Origin"] = origin
+        if cookie:
+            h["Cookie"] = cookie
+        r = urllib.request.Request(base + "/api/visit", data=raw if raw is not None else json.dumps({"p": page, "r": ref}).encode(), method="POST", headers=h)
+        with urllib.request.urlopen(r) as res:
+            return res.status
+
+    lines = lambda: [json.loads(x) for x in (data / ".visits.jsonl").read_text().splitlines()] if (data / ".visits.jsonl").exists() else []
+    check(visit("/zh/", "1.0.1.5", "https://www.baidu.com/s?wd=geheim") == 204 and len(lines()) == 1, "Besuch von der Webseite: gezählt, Antwort 204")
+    first = lines()[0]
+    check(first["c"] == "CN" and first["p"] == "/zh/" and first["r"] == "baidu.com" and set(first) == {"t", "c", "p", "v", "r"},
+          f"Zeile hat Land, Seite, Herkunft (nur der Name der Seite): {first}")
+    visit("/zh/privacy.html", "1.0.1.5", SITE + "/zh/")
+    visit("/de/", "83.1.2.3", "https://www.google.com/")
+    visit("/", "84.1.2.3")
+    visit("/", "9.9.9.9", agent="Mozilla/5.0 (Macintosh) Safari/605")
+    raw = (data / ".visits.jsonl").read_text()
+    check(len(lines()) == 5 and not any(ip in raw for ip in ("1.0.1.5", "83.1.2.3", "84.1.2.3", "9.9.9.9")) and "geheim" not in raw,
+          "5 Aufrufe; keine IP-Adresse und keine Such-Wörter in der Datei")
+    check(lines()[0]["v"] == lines()[1]["v"] != lines()[2]["v"], "Gleiche Person am gleichen Tag: gleiche Marke, andere Person: andere Marke")
+    n0 = len(lines())
+    visit("/", "1.0.1.9", agent="Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)")
+    visit("/", "1.0.1.9", agent="")
+    visit("/", "1.0.1.9", origin="https://boese.example")
+    visit("/", "1.0.1.9", origin=None)
+    visit("/assets/x.js", "1.0.1.9")
+    visit("/../etc/", "1.0.1.9")
+    visit("/<script>", "1.0.1.9")
+    visit("/", "1.0.1.9", raw=b"kein json")
+    visit("/", "1.0.1.9", raw=b"x" * 5000)
+    visit("/", "1.0.1.9", cookie="; ".join(f"{c.name}={c.value}" for c in ben.jar))
+    check(len(lines()) == n0, "Nicht gezählt: Bot, fremde Seite, kein Absender, keine Seite, Unsinn, der Admin")
+    visit("/", "1.0.1.9", cookie="; ".join(f"{c.name}={c.value}" for c in anna.jar))
+    check(len(lines()) == n0 + 1, "Eine angemeldete Kundin zählt mit")
+    code, s = ben.json("GET", "/api/stats?days=7")
+    w, se = s["web"], s["series"]
+    check((w["visitors"], w["views"], w["today"], w["china"]) == (5, 6, 5, 2) and se["visitors"][-1] == 5 and se["visitors_cn"][-1] == 2
+          and se["visitors_other"][-1] == 3 and se["views"][-1] == 6, f"Besucher heute: {w['visitors']}, Aufrufe {w['views']}, China {w['china']}")
+    cs = {c["key"]: (c["visitors"], c["views"]) for c in w["countries"]}
+    check(cs == {"CN": (2, 3), "CH": (1, 1), "US": (1, 1), "": (1, 1)} and w["countries"][0]["key"] == "CN", f"Länder: {cs}")
+    ls = {c["key"]: c["visitors"] for c in w["langs"]}
+    check(ls == {"zh": 1, "de": 1, "en": 3}, f"Sprache der Seite: {ls}")
+    src = {c["key"]: c["visitors"] for c in w["sources"]}
+    check(src == {"baidu.com": 1, "google.com": 1, "": 3}, f"Woher: nur die erste Seite, eigene Seite zählt nicht als Herkunft: {src}")
+    check({c["key"] for c in w["pages"]} == {"/", "/zh/", "/zh/privacy.html", "/de/"} and w["geo"] == "2026-12" and abs(w["start"] - now) < 120, "Seiten, Stand der Länder-Daten, Start")
+    salt = json.loads((data / ".visits-salt.json").read_text())
+    again = visits_mod.Visits(data, stats_mod.day_of, geo=False)  # restart on the same day
+    again.geo = vis.geo
+    again.hit("1.0.1.5", FIREFOX, "/zh/")
+    check(lines()[-1]["v"] == first["v"], "Nach Neustart am gleichen Tag: gleiche Marke")
+    again.hit("1.0.1.5", FIREFOX, "/zh/", now=now + DAY)
+    check(lines()[-1]["v"] != first["v"] and json.loads((data / ".visits-salt.json").read_text())["salt"] != salt["salt"],
+          "Am nächsten Tag: neues Geheimnis, die gleiche Person hat eine andere Marke")
+    for _ in range(visits_mod.MAX_PER_VISITOR + 5):
+        again.hit("84.9.9.9", FIREFOX, "/", now=now + DAY)
+    check(sum(1 for x in lines() if x["t"] > now + DAY - 5) == 1 + visits_mod.MAX_PER_VISITOR, "Grenze pro Besucher und Tag")
+    lines_keep = [x for x in (data / ".visits.jsonl").read_text().splitlines() if json.loads(x)["t"] < now + 3600][:n0 + 1]
+    (data / ".visits.jsonl").write_text("\n".join(lines_keep) + "\n")  # the browser test sees today's 6 page views
+    vis.day = ""  # read the day again (the second counter wrote a new secret)
+    gz = tmp / "geo" / "x.csv.gz"
+    gz.parent.mkdir()
+    with gzip.open(gz, "wt") as f:
+        f.write("0.0.0.0,0.255.255.255,ZZ\n" + "".join(f"{10 + i // 256}.{i % 256}.0.0,{10 + i // 256}.{i % 256}.255.255,{'CN' if i % 2 else 'ch'}\n" for i in range(1200))
+                + "::,2000:ffff:ffff:ffff:ffff:ffff:ffff:ffff,ZZ\n2001::,2001:ffff:ffff:ffff:ffff:ffff:ffff:ffff,JP\n240e::,240e:ffff:ffff:ffff:ffff:ffff:ffff:ffff,CN\n")
+    g = visits_mod.Geo()
+    check(g.load(gz) and [g.country(x) for x in ("10.1.2.3", "10.2.2.3", "0.1.1.1", "240e:1::5", "2001:db8::1", "::ffff:10.1.0.9", "::1", "quatsch", "9.9.9.9")]
+          == ["CN", "CH", "", "CN", "JP", "CN", "", "", ""], "Länder-Datei lesen: IPv4, IPv6, unbekannt")
 
     print(f"\n{check.__globals__['ok_count']} Server-Prüfungen ok")
     if "--no-browser" in sys.argv:

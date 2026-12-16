@@ -38,3 +38,10 @@ Does not use LivePortrait. It downloads and uses:
 **Do not swap in** Depth Anything V2 *Base* or *Large* (CC-BY-NC-4.0), Apple Depth Pro (research licence),
 RMBG (non-commercial) or FLAME-based face models such as DECA/EMOCA (non-commercial). They are not used here.
 The browser part (`web/looking-portrait-3d.js`) is plain WebGL with no library.
+
+## Visitors per country (lookingportrait/visits.py)
+
+The editor server finds the country of a web site visitor from the IP address with the
+[IP to Country Lite](https://db-ip.com/db/download/ip-to-country-lite) database by [DB-IP](https://db-ip.com),
+licence CC BY 4.0 (commercial use is allowed; the name DB-IP must be shown, it is on the admin page «Statistik»).
+The file is not in this repository; the server downloads it once a month.

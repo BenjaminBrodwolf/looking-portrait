@@ -13,6 +13,7 @@ Where the numbers come from:
   .accounts.json   the accounts and their unlocked portraits
   .support.json    the support chat
   dist/*/manifest.json of each account: the portraits that exist now
+  .visits.jsonl    page views of the public web site, with country (lookingportrait/visits.py)
 
 Days are days in Europe/Zurich (env STATS_TZ). Only small files are read (manifest.json), so no file has to come
 back from the S3 bucket for the numbers.
@@ -24,7 +25,9 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from . import i18n
 from .accounts import ADMIN, HEAD, month_start
+from .visits import Visits
 
 try:
     from zoneinfo import ZoneInfo
@@ -71,8 +74,9 @@ def _lines(path: Path) -> list[dict]:
 
 
 class Stats:
-    def __init__(self, data: Path, accounts, billing=None, support=None):
+    def __init__(self, data: Path, accounts, billing=None, support=None, geo: bool = False):
         self.data, self.accounts, self.billing, self.support = data, accounts, billing, support
+        self.visits = Visits(data, day_of, geo=geo)  # visitors of the web site (geo: fetch the country data)
         self.path = data / ".events.jsonl"
         self.lock = threading.RLock()
         self.today: tuple[str, set] = ("", set())  # accounts already noted as «seen» today
@@ -316,6 +320,9 @@ class Stats:
 
         for k in ("chf", "gpu_usd"):
             series[k] = [round(v, 2) for v in series[k]]
+        # ---- visitors of the web site, per country and language
+        web = self.visits.report(dates, set(i18n.langs()) - {"en"})
+        series.update(web.pop("series"))
         return {
             "tz": str(TZ), "days": dates, "start": round(start), "series": series,
             "period": {**{k: round(sum(series[k]), 2) for k in names if k != "active"},
@@ -341,5 +348,5 @@ class Stats:
                 "jobs": jobs_tot, "support": chat, "funnel": funnel,
                 "conversion": round(100 * funnel[3] / funnel[0], 1) if funnel[0] else None,
             },
-            "portraits": portraits[:500], "customers": rows,
+            "portraits": portraits[:500], "customers": rows, "web": web,
         }

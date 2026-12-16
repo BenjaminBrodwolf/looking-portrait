@@ -94,6 +94,7 @@ LANG_JS = """<script>
     else { var b = (navigator.language || "en").slice(0, 2).toLowerCase(); want = alt[b] ? b : "en"; }
   }
   if (want !== here) {
+    window.lpMoving = true;  // the visit is counted on the page the person lands on (COUNT_JS)
     location.replace(alt[want] + location.search + location.hash);  // this page in the other language
     return;
   }
@@ -105,6 +106,23 @@ LANG_JS = """<script>
   });
 })();
 </script>"""
+# Count the visit, without a cookie and without anything kept on the device (put into every page, COUNT_JS).
+# The page tells our own editor server its address and the site the person came from. The server finds the country
+# from the IP address and does not keep the address (lookingportrait/visits.py, docs/statistik.md).
+# It runs after LANG_JS: a person who is moved to another language is counted there, once.
+# credentials "include": the editor's login cookie goes along, so the server can leave out the logged-in admin.
+COUNT_URL = "https://editor.lookingportrait.com/api/visit"
+COUNT_JS = """<script>
+(function () {
+  if (window.lpMoving || navigator.webdriver || !/(^|\\.)lookingportrait\\.com$/.test(location.hostname)) return;
+  var r = "";
+  try { if (document.referrer && new URL(document.referrer).hostname !== location.hostname) r = document.referrer.split(/[?#]/)[0].slice(0, 200); } catch (e) {}
+  function go() {
+    try { fetch("COUNT_URL", { method: "POST", body: JSON.stringify({ p: location.pathname, r: r }), mode: "no-cors", keepalive: true, credentials: "include" }).catch(function () {}); } catch (e) {}
+  }
+  if (document.visibilityState === "prerender") document.addEventListener("visibilitychange", go, { once: true }); else go();
+})();
+</script>""".replace("COUNT_URL", COUNT_URL)
 # the language menu (LANG_JS keeps the choice). The look comes from the page (class "lang" on the start page).
 LANG_CSS = """<style>
 .langpick{position:relative;display:inline-block;border:0!important;padding:0!important;margin:0}
@@ -304,7 +322,7 @@ def finish(h, lang, alts, start):
         raise SystemExit(f"{alts[lang]}: the place for the language menu is missing")
     h = h.replace(PICK, menu)
     js = LANG_JS.replace("ALT_URLS", json.dumps(alts)).replace("HERE", lang)
-    return h.replace("</head>", LANG_CSS + "\n" + js + "\n</head>", 1)
+    return h.replace("</head>", LANG_CSS + "\n" + js + "\n" + COUNT_JS + "\n</head>", 1)
 
 
 def moved(html_text, at):
