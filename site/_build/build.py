@@ -31,10 +31,10 @@ ORIGIN = "https://lookingportrait.com"
 MAIL = "hello@lookingportrait.com"
 SEO = {
     "de": {
-        "title": "Looking Portrait – Porträts, die zurückschauen",
-        "description": "Aus einem Foto wird ein Porträt, das Ihren Besuchern mit Kopf und Augen folgt. "
-                       "Kleine Kunstwerke für Team-Seiten und Startseiten. Ab 7 CHF, EUR oder USD.",
-        "og_description": "Aus einem Foto wird ein Porträt, das der Maus folgt. Ab 7 CHF, EUR oder USD.",
+        "title": "Looking Portrait – Porträts, die der Maus folgen",
+        "description": "Aus einem Foto wird ein Porträt, das auf Ihrer Website mit Kopf und Augen dem Mauszeiger folgt. "
+                       "Für Team-Seiten und Startseiten. Gratis testen, ab 7 CHF, EUR oder USD.",
+        "og_description": "Aus einem Foto wird ein Porträt, das der Maus folgt. Gratis testen, ab 7 CHF, EUR oder USD.",
         "og_alt": "Ein Porträt im Goldrahmen, das den Besucher ansieht",
         "locale": "de_CH",
         "service": "Interaktives Porträt, das der Maus folgt",
@@ -43,10 +43,10 @@ SEO = {
         "name": "Deutsch", "label": "DE", "tag": "de",
     },
     "en": {
-        "title": "Looking Portrait – Portraits that look back",
-        "description": "One photo becomes a portrait that follows your visitors with its head and eyes. "
-                       "Tiny artworks for team pages and landing pages. From 7 USD, EUR or CHF.",
-        "og_description": "One photo becomes a portrait that follows the mouse. From 7 USD, EUR or CHF.",
+        "title": "Looking Portrait – Portraits that follow your cursor",
+        "description": "One photo becomes a portrait whose head and eyes follow the cursor on your website. "
+                       "For team pages and landing pages. Try it free, from 7 USD, EUR or CHF.",
+        "og_description": "One photo becomes a portrait that follows the mouse. Try it free, from 7 USD, EUR or CHF.",
         "og_alt": "A portrait in a gold frame that looks at the visitor",
         "locale": "en_GB",
         "service": "Interactive portrait that follows the mouse",
@@ -155,9 +155,22 @@ def faq(page):
     return [{"@type": "Question", "name": plain(q), "acceptedAnswer": {"@type": "Answer", "text": plain(a)}} for q, a in qa]
 
 
+def hreflang(lang):
+    """The language code for search engines. A language file can give its own ("hreflang"), else the tag of the page."""
+    return SEO[lang].get("hreflang") or SEO[lang]["tag"]
+
+
+def crumbs(page, lang, alts):
+    """Structured data: the path Start page > this page (for the guide pages)."""
+    name = plain(re.search(r"<title>(.*?)</title>", page, re.S)[1]).split(" | ")[0]
+    return {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
+        {"@type": "ListItem", "position": 1, "name": "Looking Portrait", "item": ORIGIN + alts[lang]},
+        {"@type": "ListItem", "position": 2, "name": name}]}
+
+
 def alternates(alts):
     """The <link rel="alternate"> lines for one page: every language, and English for all other languages."""
-    return "\n".join([f'<link rel="alternate" hreflang="{SEO[l]["tag"]}" href="{ORIGIN}{u}">' for l, u in alts.items()]
+    return "\n".join([f'<link rel="alternate" hreflang="{hreflang(l)}" href="{ORIGIN}{u}">' for l, u in alts.items()]
                      + [f'<link rel="alternate" hreflang="x-default" href="{ORIGIN}{alts["en"]}">'])
 
 
@@ -327,7 +340,7 @@ def main(src_dir, out_dir, strict=False):
     more = translate.load(src_dir / "_i18n")  # the languages made from the English pages
     more = dict(sorted(more.items(), key=lambda kv: (ORDER.index(kv[0]) if kv[0] in ORDER else len(ORDER), kv[0])))
     for code, d in more.items():
-        SEO[code] = {**d["seo"], "name": d["name"], "label": d["label"], "tag": d["tag"], "locale": d["locale"]}
+        SEO[code] = {**d["seo"], "name": d["name"], "label": d["label"], "tag": d["tag"], "locale": d["locale"], "hreflang": d.get("hreflang")}
     src = (src_dir / "index.html").read_text(encoding="utf-8")
     for lang, path in SRC.items():
         target = out_dir / path.strip("/") / "index.html"
@@ -363,7 +376,8 @@ def main(src_dir, out_dir, strict=False):
         if "<!--faq-ld-->" in h:  # a page that asks for it gets its questions as structured data
             ld = json.dumps({"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": faq(h)},
                             ensure_ascii=False).replace("</", "<\\/")
-            h = h.replace("<!--faq-ld-->", f'<script type="application/ld+json">{ld}</script>', 1)
+            bc = json.dumps(crumbs(h, lang, groups[0]), ensure_ascii=False).replace("</", "<\\/")
+            h = h.replace("<!--faq-ld-->", f'<script type="application/ld+json">{ld}</script>\n<script type="application/ld+json">{bc}</script>', 1)
         t = out_dir / (url + ("index.html" if url.endswith("/") else "")).lstrip("/")
         t.parent.mkdir(parents=True, exist_ok=True)
         t.write_text(h, encoding="utf-8")
@@ -372,7 +386,7 @@ def main(src_dir, out_dir, strict=False):
     guides = {g["en"] for g in GUIDES}
     for group in [groups[0]] + [g for g in groups if g["en"] in guides]:
         alts = "".join(f'    <xhtml:link rel="alternate" hreflang="{h}" href="{ORIGIN}{u}"/>\n'
-                       for h, u in [(SEO[l]["tag"], u) for l, u in group.items()] + [("x-default", group["en"])])
+                       for h, u in [(hreflang(l), u) for l, u in group.items()] + [("x-default", group["en"])])
         urls += "".join(f"  <url>\n    <loc>{ORIGIN}{p}</loc>\n    <lastmod>{today}</lastmod>\n{alts}  </url>\n" for p in group.values())
     (out_dir / "sitemap.xml").write_text(
         '<?xml version="1.0" encoding="UTF-8"?>\n'

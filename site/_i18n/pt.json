@@ -4,9 +4,9 @@
  "tag": "pt-BR",
  "locale": "pt_BR",
  "seo": {
-  "title": "Looking Portrait – Retratos que olham de volta",
-  "description": "Uma foto vira um retrato que segue os seus visitantes com a cabeça e os olhos. Pequenas obras de arte para páginas de equipe e landing pages. A partir de 7 USD, EUR ou CHF.",
-  "og_description": "Uma foto vira um retrato que segue o mouse. A partir de 7 USD, EUR ou CHF.",
+  "title": "Looking Portrait – Retratos que seguem o mouse",
+  "description": "Uma foto vira um retrato que segue o cursor com a cabeça e os olhos no seu site. Para páginas de equipe e landing pages. Teste grátis, a partir de 7 USD, EUR ou CHF.",
+  "og_description": "Uma foto vira um retrato que segue o mouse. Teste grátis, a partir de 7 USD, EUR ou CHF.",
   "og_alt": "Um retrato em uma moldura dourada que olha para o visitante",
   "service": "Retrato interativo que segue o mouse",
   "offers": [
@@ -22,7 +22,9 @@
    ]
   ]
  },
- "paths": {},
+ "paths": {
+  "/eyes-follow-cursor.html": "/pt/olhos-seguem-o-mouse.html"
+ },
  "texts": {
   "Looking Portrait": "Looking Portrait",
   "Gallery": "Galeria",
@@ -333,9 +335,9 @@
   "Man winking against an isolated background": "Man winking against an isolated background",
   "Man winking while wearing a hat": "Man winking while wearing a hat",
   "Therapist in his office talking to the camera": "Therapist in his office talking to the camera",
-  "Make a face follow the cursor on your website | Looking Portrait": "Faça um rosto seguir o cursor no seu site | Looking Portrait",
-  "How to make eyes or a whole face follow the mouse cursor: drawn eyes in a few lines of CSS and JavaScript, or a real photo that turns its head. With code and a live demo.": "Como fazer olhos ou um rosto inteiro seguirem o cursor do mouse: olhos desenhados com poucas linhas de CSS e JavaScript, ou uma foto real que vira a cabeça. Com código e uma demo ao vivo.",
-  "Make a face follow the cursor on your website": "Faça um rosto seguir o cursor no seu site",
+  "Make a face follow the cursor on your website | Looking Portrait": "Olhos que seguem o mouse no seu site | Looking Portrait",
+  "How to make eyes or a whole face follow the mouse cursor: drawn eyes in a few lines of CSS and JavaScript, or a real photo that turns its head. With code and a live demo.": "Olhos ou um rosto inteiro que seguem o cursor do mouse: olhos desenhados com poucas linhas de CSS e JavaScript, ou uma foto real que vira a cabeça. Com código e uma demo ao vivo.",
+  "Make a face follow the cursor on your website": "Olhos que seguem o mouse no seu site",
   "A portrait in a gold frame that looks at the visitor": "Um retrato em uma moldura dourada que olha para o visitante",
   "Guide": "Guia",
   "How to make a face <1>follow the cursor</1>": "Como fazer um rosto <1>seguir o cursor</1>",
@@ -389,5 +391,6 @@
   "The website uses no tracking and no advertising. It sets no cookie, with one exception: when you choose a language or a currency, a cookie remembers your choice (one year). The web server stores technically necessary access data (IP address, time, page requested) for a short time to keep the service safe.": "O site não usa rastreamento nem publicidade. Ele não define nenhum cookie, com uma exceção: quando você escolhe um idioma ou uma moeda, um cookie guarda a sua escolha (um ano). O servidor web guarda por pouco tempo os dados de acesso tecnicamente necessários (endereço IP, hora, página pedida) para manter o serviço seguro.",
   "The editor sets only technically necessary cookies: one so that you stay logged in (30 days), one that remembers your language (one year), and one that remembers the currency of the prices (one year). There are no cookies for advertising or statistics.": "O editor só define cookies tecnicamente necessários: um para que você continue conectado (30 dias), um que guarda o seu idioma (um ano), e um que guarda a moeda dos preços (um ano). Não há cookies de publicidade ou de estatísticas.",
   "The drawn eyes are free: copy the code above. A Looking Portrait costs from 7 USD, EUR or CHF per portrait, and you can try it free before you pay. See the <1>prices</1>.": "Os olhos desenhados são grátis: copie o código acima. Um Looking Portrait custa a partir de 7 USD, EUR ou CHF por retrato, e você pode testar de graça antes de pagar. Veja os <1>preços</1>."
- }
+ },
+ "hreflang": "pt"
 }
