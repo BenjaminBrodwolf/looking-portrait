@@ -19,7 +19,6 @@
     adminUnread: (n) => (n === 1 ? "1 neue Nachricht" : `${n} neue Nachrichten`),
   };
   const tr = (t) => window.LookingPortraitLang?.t(t) ?? t;  // i18n.js leaves a <textarea> alone: its placeholder is translated here
-  const lang = (document.documentElement.lang || "de").slice(0, 2);
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const onSupportPage = /\/support\.html$/.test(location.pathname);
 
@@ -65,7 +64,7 @@
 
   const time = (t) => {
     const d = new Date(t * 1000), today = new Date().toDateString() === d.toDateString();
-    return d.toLocaleString(lang === "en" ? "en-GB" : "de-CH", today ? { hour: "2-digit", minute: "2-digit" } : { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+    return d.toLocaleString(window.LookingPortraitLang?.locale || "de-CH", today ? { hour: "2-digit", minute: "2-digit" } : { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   };
 
   function build() {

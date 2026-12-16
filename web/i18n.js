@@ -1,21 +1,29 @@
-/* Language of the editor pages: German (the pages as written) or English.
+/* Language of the editor pages: German (the pages as written), English, and every language in LANGS.
 
-   The pages are written in German. For English, this script replaces the texts on the page with the
-   ones from i18n-en.js (a list "German text": "English text"). It also watches the page, so texts that
-   scripts add later are replaced too. A text that is not in the list stays German.
+   The pages are written in German. For another language, this script replaces the texts on the page with the
+   ones from i18n-<code>.js (a list "German text": "text in that language"). It also watches the page, so texts
+   that scripts add later are replaced too. A text that is not in the list of the language is taken from the
+   English list (i18n-en.js). A text that is not there either stays German.
 
-   Which language: ?lang=en in the address, else what the person chose before (button DE/EN, kept in
-   localStorage and in the cookie lp_lang, which the server reads for the emails), else the browser's
-   language (German browser = German, every other = English).
+   Which language: ?lang=fr in the address, else what the person chose before (menu, kept in localStorage and
+   in the cookie lp_lang, which the server reads for the emails), else the browser's language (a language we
+   do not have = English).
 
    Add it as the FIRST script of a page:  <script src="i18n.js"></script>
-   New German text on a page? Add a line to i18n-en.js. `python tools/test_i18n.py` lists what is missing. */
+   New German text on a page? Add a line to i18n-en.js (and to the other lists, else that text is English there).
+   `python tools/test_i18n.py` lists what is missing.
+   A new language: a list i18n-<code>.js (window.LookingPortrait<CODE> = {…}) and a line in LANGS here. See docs/sprachen.md. */
 (function () {
   "use strict";
   var me = document.currentScript, base = me ? me.src.replace(/[^/]*$/, "") : "";
   var KEY = "lp-lang";
+  // code: [name in the menu, form of dates and numbers, <html lang>]. The server knows a language by its list file.
+  var LANGS = {
+    en: ["English", "en-GB"], de: ["Deutsch", "de-CH"], fr: ["Français", "fr-FR"], it: ["Italiano", "it-IT"], es: ["Español", "es-ES"],
+    pt: ["Português", "pt-BR", "pt-BR"], zh: ["中文", "zh-CN", "zh-Hans"], ja: ["日本語", "ja-JP"]
+  };
   function stored() { try { return localStorage.getItem(KEY); } catch (e) { return null; } }
-  function cookie() { var m = document.cookie.match(/(?:^|;\s*)lp_lang=(de|en)/); return m && m[1]; }
+  function cookie() { var m = document.cookie.match(/(?:^|;\s*)lp_lang=([a-z]{2})/); return m && m[1]; }
   function remember(l) {
     try { localStorage.setItem(KEY, l); } catch (e) { /* private mode */ }
     var c = "lp_lang=" + l + "; Path=/; Max-Age=31536000; SameSite=Lax";
@@ -23,11 +31,11 @@
     // the web site and the editor share the choice
     if (/(^|\.)lookingportrait\.com$/.test(location.hostname)) document.cookie = c + "; Domain=lookingportrait.com; Secure";
   }
-  var ok = function (l) { return l === "de" || l === "en" ? l : null; };
+  var ok = function (l) { return l && LANGS.hasOwnProperty(l) ? l : null; };
   var fromUrl = null;
   try { fromUrl = ok(new URLSearchParams(location.search).get("lang")); } catch (e) { /* old browser */ }
   var chosen = fromUrl || ok(cookie()) || ok(stored());  // the cookie first: the web site and the editor share it
-  var lang = chosen || (/^de\b/i.test(navigator.language || "de") ? "de" : "en");
+  var lang = chosen || ok((navigator.language || "en").slice(0, 2).toLowerCase()) || "en";
   if (fromUrl || cookie() !== lang) remember(lang);  // the server reads the cookie (emails in this language)
   var dry = stored() === "collect";  // test mode: German stays, texts without an English line are listed
   if (dry) lang = "de";
@@ -35,6 +43,8 @@
 
   var api = window.LookingPortraitLang = {
     lang: lang,
+    locale: LANGS[lang][1],  // for dates and numbers: date.toLocaleString(LookingPortraitLang.locale)
+    langs: LANGS,
     set: function (l) {
       if (!ok(l)) return;
       remember(l);
@@ -43,7 +53,7 @@
     t: function (s) { return s; },
     missing: missing,  // texts on this page that have no English line (also names and numbers)
   };
-  document.documentElement.lang = lang;
+  document.documentElement.lang = LANGS[lang][2] || lang;
 
   // ---- the currency for prices: CHF, EUR or USD (the number is the same in each)
   // A choice is kept in the cookie lp_cur (the web site and the editor share it; the server reads it).
@@ -74,32 +84,40 @@
     },
   };
 
-  // ---- the button DE / EN
+  // ---- the language menu
   function button() {
     if (document.getElementById("lpLang") || window.top !== window) return;
-    var b = document.createElement("button");
-    b.id = "lpLang"; b.type = "button"; b.setAttribute("data-no-i18n", "");
-    var other = lang === "de" ? "en" : "de";
-    b.textContent = other.toUpperCase();
-    b.title = other === "en" ? "English" : "Deutsch";
-    b.setAttribute("aria-label", other === "en" ? "Switch to English" : "Auf Deutsch wechseln");
-    b.onclick = function () { api.set(other); };
+    var b = document.createElement("select");
+    b.id = "lpLang"; b.setAttribute("data-no-i18n", "");
+    b.title = "Language"; b.setAttribute("aria-label", "Language");
+    Object.keys(LANGS).forEach(function (l) {
+      var o = document.createElement("option");
+      o.value = l; o.textContent = LANGS[l][0]; o.lang = LANGS[l][2] || l; o.selected = l === lang;
+      b.appendChild(o);
+    });
+    b.onchange = function () { api.set(b.value); };
     var head = document.querySelector("body > header nav.links");  // light editor: beside «Abmelden»; else a corner of the page
-    var css = "font:inherit;font-size:.8rem;font-weight:650;letter-spacing:.04em;border:1px solid currentColor;border-radius:999px;" +
-      "background:none;color:inherit;opacity:.7;padding:.2rem .55rem;cursor:pointer;flex:none;";
+    var css = "font:inherit;font-size:.8rem;font-weight:650;border:1px solid currentColor;border-radius:999px;" +
+      "background:none;color:inherit;opacity:.7;padding:.2rem .45rem;cursor:pointer;flex:none;max-width:8.5rem;";
     if (head) head.appendChild(b);
     else { css += "position:fixed;bottom:10px;left:12px;z-index:99;background:var(--panel,var(--bg,#fff));opacity:.9;"; document.body.appendChild(b); }
     b.style.cssText = css;
   }
   if (document.body) button(); else document.addEventListener("DOMContentLoaded", button);
 
-  if (lang !== "en" && !dry) return;
+  if (lang === "de" && !dry) return;
 
-  // ---- English: load the list now (before the page is drawn), then translate
+  // ---- not German: load the lists now (before the page is drawn), then translate. English is under every other language
   document.write('<script src="' + base + 'i18n-en.js"><\/script>');
+  if (lang !== "en" && !dry) document.write('<script src="' + base + "i18n-" + lang + '.js"><\/script>');
   var exact = null, patterns = null, english = Object.create(null);
+  // The page is read while the lists load. Nothing is translated before the list of the language is there
+  // (else a text would become English and stay English).
+  var LIST = "LookingPortrait" + lang.toUpperCase();
+  function ready() { return lang === "en" || dry || !!window[LIST] || document.readyState !== "loading"; }
   function prepare() {
-    var src = window.LookingPortraitEN || {};
+    var src = window.LookingPortraitEN || {}, own = lang === "en" || dry ? null : window[LIST];
+    if (own) { var all = {}, k; for (k in src) all[k] = src[k]; for (k in own) all[k] = own[k]; src = all; }
     exact = Object.create(null); patterns = [];
     Object.keys(src).forEach(function (k) {
       if (/\{\d\}/.test(k)) {
@@ -136,7 +154,7 @@
   var done = new WeakMap();
   function text(s, where) {  // keeps the spaces around the text
     var n = norm(s);
-    if (!n) return null;
+    if (!n || !ready()) return null;
     var t = one(n, 0);
     if (t == null) {
       if (LETTER.test(n) && !english[n] && missing.indexOf(n) < 0 && missing.length < 2000) { missing.push(n); if (window.__lpMiss) window.__lpMiss(n); }
@@ -158,6 +176,7 @@
     return false;
   }
   function node(n) {
+    if (!ready()) return;  // comes again at DOMContentLoaded
     if (n.nodeType === 3) {
       var v = n.nodeValue;
       if (done.get(n) === v || !n.parentNode || skipped(n.parentNode)) return;
@@ -180,12 +199,13 @@
     }
     if (el.tagName === "A") link(el);
   }
-  // links to the web site: the English pages (German under /de/, English at the top: site/_build/build.py MOVE)
+  // links to the web site: the pages of the language (German under /de/, English at the top, the others under /<code>/
+  // with the English file names: site/_build/build.py)
   var SITE = { "": "", "agb.html": "terms.html", "datenschutz.html": "privacy.html", "impressum.html": "legal.html" };
   function link(a) {
     var h = a.getAttribute("href") || "";
     var m = h.match(/^https:\/\/lookingportrait\.com\/de\/((?:agb|datenschutz|impressum)\.html)?(#.*)?$/);
-    if (m && !dry) a.setAttribute("href", "https://lookingportrait.com/" + SITE[m[1] || ""] + (m[2] || ""));
+    if (m && !dry) a.setAttribute("href", "https://lookingportrait.com/" + (lang === "en" ? "" : lang + "/") + SITE[m[1] || ""] + (m[2] || ""));
   }
   function title() { var t = text(document.title); if (t != null && t !== document.title) document.title = t; }
 
@@ -200,10 +220,10 @@
   }).observe(document.documentElement, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ATTRS.concat(["value", "href"]) });
   document.addEventListener("DOMContentLoaded", function () { node(document.documentElement); title(); });
 
-  // dates and times: English form
+  // dates and times: the form of the language
   if (!dry) ["toLocaleString", "toLocaleDateString", "toLocaleTimeString"].forEach(function (f) {
     var orig = Date.prototype[f];
-    Date.prototype[f] = function (loc, opt) { return orig.call(this, typeof loc === "string" && /^de/.test(loc) ? "en-GB" : loc, opt); };
+    Date.prototype[f] = function (loc, opt) { return orig.call(this, typeof loc === "string" && /^de/.test(loc) ? LANGS[lang][1] : loc, opt); };
   });
 
   // the browser's own little windows

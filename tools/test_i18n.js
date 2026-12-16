@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /*
- * Browser test of the English editor pages (web/i18n.js, web/i18n-en.js). Started by tools/test_i18n.py:
+ * Browser test of the editor pages in English and in the other languages (web/i18n.js, web/i18n-en.js, i18n-fr.js …).
+ * Started by tools/test_i18n.py:
  *   node tools/test_i18n.js <base-url> <session-cookie> <admin-cookie> <share-token> [shots-dir]
  * It opens every page in an English browser and lists German text that is left.
  */
@@ -65,7 +66,7 @@ const leftGerman = () => {
   check("/start: Knopf auf Englisch", (await txt(page, "form button")) === "Try it free");
   check("/start: AGB-Link geht auf die englische Seite", (await page.$eval('a[href*="terms"]', (a) => a.href).catch(() => "")) === "https://lookingportrait.com/terms.html"
     && (await page.$eval('a[href*="privacy"]', (a) => a.href).catch(() => "")) === "https://lookingportrait.com/privacy.html");
-  check("/start: Knopf «DE» zum Wechseln", (await txt(page, "#lpLang")) === "DE");
+  check("/start: Sprachwahl mit 8 Sprachen, «English» gewählt", (await page.$eval("#lpLang", (e) => e.tagName + e.value + e.options.length)) === "SELECTen8");
   check("Cookie lp_lang=en ist gesetzt", (await ctx.cookies()).some((c) => c.name === "lp_lang" && c.value === "en"));
   await english(page, "start");
   await page.goto(base + "/login");
@@ -87,9 +88,9 @@ const leftGerman = () => {
 
   // ---- switch to German and back: the choice stays
   await page.goto(base + "/start");
-  await page.click("#lpLang");
+  await page.selectOption("#lpLang", "de");
   await page.waitForFunction(() => document.querySelector("h1").textContent === "Looking Portrait testen");
-  check("Klick auf «DE»: Seite ist deutsch, Knopf zeigt «EN»", (await txt(page, "#lpLang")) === "EN" && (await txt(page, "form button")) === "Gratis testen");
+  check("«Deutsch» gewählt: Seite ist deutsch", (await page.$eval("#lpLang", (e) => e.value)) === "de" && (await txt(page, "form button")) === "Gratis testen");
   await page.goto(base + "/login");
   check("Wahl bleibt auf der nächsten Seite", (await txt(page, "form button")) === "Link senden" && (await ctx.cookies()).some((c) => c.name === "lp_lang" && c.value === "de"));
   await page.goto(base + "/start?lang=en");
@@ -108,7 +109,7 @@ const leftGerman = () => {
   await page.goto(base + "/");
   await on("home");
   check("Leichter Editor: «My portraits»", (await txt(page, "#v-home h1")) === "My portraits", await txt(page, "#v-home h1"));
-  check("Leichter Editor: Knopf «DE» in der Kopfzeile", (await page.$("body > header #lpLang")) !== null);
+  check("Leichter Editor: Sprachwahl in der Kopfzeile", (await page.$("body > header select#lpLang")) !== null);
   await english(page, "light-home");
   await page.click("#newTile");
   await on("photo");
@@ -166,6 +167,57 @@ const leftGerman = () => {
     await english(page, p);
   }
   await ctx.close();
+
+  // ---- the other languages: the browser's language decides; the pages are in that language
+  const MORE = [["fr", "fr-FR", "fr", "Essayer Looking Portrait", "Mes portraits", "Photo Attendre Ajuster Intégrer"],
+    ["it", "it-IT", "it", "Prova Looking Portrait", "I miei ritratti", "Foto Attendi Regola Incorpora"],
+    ["es", "es-AR", "es", "Probar Looking Portrait", "Mis retratos", "Foto Esperar Ajustar Insertar"],
+    ["pt", "pt-BR", "pt-BR", "Testar o Looking Portrait", "Meus retratos", "Foto Aguardar Ajustar Incorporar"],
+    ["zh", "zh-CN", "zh-Hans", "试用 Looking Portrait", "我的肖像", "照片 等待 调整 嵌入"],
+    ["ja", "ja-JP", "ja", "Looking Portrait を試す", "マイポートレート", "写真 待つ 調整 埋め込み"]];
+  // text that is still English: letters a–z in a text of a Chinese or Japanese page (names of products and code stay)
+  const leftLatin = () => {
+    const KEEP = /Looking Portrait|WordPress|Squarespace|Webflow|Wix|Shopify|Jimdo|Elementor|Bricks|WhatsApp|Instagram|HTML|ZIP|GPU|CHF|USD|JPG|PNG|WebP|MP4|MOV|WebM|FTP|Enter|Shift|Ctrl|Test|Code|Embed|Custom Liquid|Execute code|Widget|px|MB|KB|emma|[.#][\w-]+|[\w.-]+@[\w.-]+|https?:\S+|data-[\w-]+|\b[a-z]{1,3}\b/g;
+    const out = new Set();
+    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let x = w.nextNode(); x; x = w.nextNode()) {
+      const el = x.parentNode;
+      if (el.closest("script,style,pre,code,textarea,noscript,[data-no-i18n],select") || !el.getClientRects().length) continue;
+      const s = x.nodeValue.replace(/\s+/g, " ").trim();
+      if (/[A-Za-z]{4,}/.test(s.replace(KEEP, ""))) out.add(s.slice(0, 100));
+    }
+    return [...out];
+  };
+  for (const [code, locale, tag, start, home, steps] of MORE) {
+    ({ ctx, page } = await open(locale, cookie));
+    await page.goto(base + "/start");
+    check(`${code}: /start in dieser Sprache`, (await txt(page, "h1")) === start && (await page.evaluate(() => document.documentElement.lang)) === tag
+      && (await page.$eval("#lpLang", (e) => e.value)) === code, await txt(page, "h1"));
+    check(`${code}: AGB-Link geht auf die Seite in dieser Sprache`, (await page.$eval('a[href*="terms"]', (a) => a.href).catch(() => "")) === `https://lookingportrait.com/${code}/terms.html`);
+    check(`${code}: Cookie lp_lang=${code}`, (await ctx.cookies()).some((c) => c.name === "lp_lang" && c.value === code));
+    await page.goto(base + "/");
+    await page.waitForSelector("#v-home.on", { timeout: 30000 });
+    check(`${code}: leichter Editor, Titel`, (await txt(page, "#v-home h1")) === home, await txt(page, "#v-home h1"));
+    await page.click("#newTile");
+    await page.waitForSelector("#v-photo.on", { timeout: 30000 });
+    check(`${code}: Schritte`, (await txt(page, "#steps")).replace(/\d/g, "").replace(/\s+/g, " ").trim() === steps, await txt(page, "#steps"));
+    await page.goto(base + "/web/einfach.html#p=emma");
+    await page.waitForSelector("#v-edit.on", { timeout: 30000 });
+    await page.waitForSelector("#stage looking-portrait[data-ready]", { timeout: 20000 });
+    await openAll(page);
+    await page.waitForTimeout(500);
+    const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    check(`${code}: «Anpassen» ist nicht zu breit`, wide <= 0, String(wide));
+    if (code === "zh" || code === "ja") {
+      const left = await page.evaluate(leftLatin);
+      check(`${code}: «Anpassen» ohne englischen Text`, left.length === 0, "\n      " + left.join("\n      "));
+    }
+    if (shots) await page.screenshot({ path: `${shots}/${code}-light-adjust.png`, fullPage: true });
+    await page.goto(base + "/web/einfach.html#fertig=emma");
+    await page.waitForTimeout(1500);
+    if (shots) await page.screenshot({ path: `${shots}/${code}-light-done.png`, fullPage: true });
+    await ctx.close();
+  }
 
   if (process.env.I18N_LIST) for (const [m, where] of notListed) console.log(`      ohne englische Zeile (${where}): ${m}`);
   check("keine Fehler in den Seiten", errors.length === 0, errors.join(" | "));
