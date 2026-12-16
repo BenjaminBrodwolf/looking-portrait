@@ -170,6 +170,26 @@ const leftGerman = () => {
   check("Sitemap: Startseite und Anleitung in allen 8 Sprachen", ["", "de/", "fr/", "it/", "es/", "pt/", "zh/", "ja/"].every((l) => xml.includes(`<loc>https://lookingportrait.com/${l}</loc>`))
     && ["fr", "it", "es", "pt", "zh", "ja"].every((l) => xml.includes(`<loc>https://lookingportrait.com/${l}/eyes-follow-cursor.html</loc>`)) && xml.includes('hreflang="zh-Hans"') && xml.includes('hreflang="pt-BR"'));
   check("Sitemap: / und /de/", xml.includes("<loc>https://lookingportrait.com/</loc>") && xml.includes("<loc>https://lookingportrait.com/de/</loc>") && !xml.includes("/en/"), xml.slice(0, 300));
+  // ---- prices in CHF, EUR or USD: a guess from the time zone, a click changes it and is kept (cookie lp_cur)
+  for (const [tz, want] of [["Europe/Zurich", "CHF"], ["Europe/Paris", "EUR"], ["America/New_York", "USD"], ["Asia/Tokyo", "USD"]]) {
+    const c = await browser.newContext({ userAgent: UA, locale: "en-US", timezoneId: tz });
+    const pg = await c.newPage();
+    await pg.goto(base + "/");
+    const amounts = () => pg.$$eval("#preise .amount", (els) => els.slice(0, 2).map((e) => e.textContent.trim()).join(" | "));
+    const a = await amounts();
+    check(`Währung ${tz}: ${want} 7 und ${want} 50`, a === `${want} 7 | ${want} 50`, a);
+    if (tz === "Asia/Tokyo") {
+      check("Ohne Wahl: kein Währungs-Cookie", !(await c.cookies()).some((k) => k.name === "lp_cur"));
+      await pg.click('[data-set-cur="EUR"]');
+      const b = await amounts();
+      await pg.reload();
+      const d = await amounts(), per = await pg.$eval("#preise .hot .per", (e) => e.innerText);
+      check("Klick auf EUR: Preise in EUR, bleibt nach neu laden", b === "EUR 7 | EUR 50" && d === b && /EUR 5 per person/.test(per) && (await c.cookies()).some((k) => k.name === "lp_cur" && k.value === "EUR"), `${b} / ${d} / ${per}`);
+      await pg.goto(base + "/de/");
+      check("Deutsche Seite: gleiche Wahl", (await amounts()) === "EUR 7 | EUR 50");
+    }
+    await c.close();
+  }
   await browser.close();
   console.log(`\n${n - fails} von ${n} Prüfungen ok`);
   process.exit(fails ? 1 : 0);

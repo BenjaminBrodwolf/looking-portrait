@@ -1,6 +1,7 @@
 """Free trial and payment for accounts that signed up themselves (plan "trial").
 
 What a trial account gets for free, and what a payment unlocks (per head, one-time, PRICE_HEAD_CHF):
+The person chooses the currency: CHF, EUR or USD (env CURRENCIES). The NUMBER is the same in each (7 CHF = 7 EUR = 7 USD).
 
   free (not unlocked)                         unlocked
   ------------------------------------------  -------------------------------------------
@@ -23,9 +24,10 @@ send the person there. Payrexx then calls POST /pay/hook (webhook) and sends the
 cases we ask the Payrexx API for the state of the gateway, so a faked call unlocks nothing.
 
 Env: PAYREXX_INSTANCE (the name in <name>.payrexx.com), PAYREXX_API_KEY (API secret), optional PAYREXX_WEBHOOK_KEY
-(signing key of the webhook), PRICE_HEAD_CHF, PACK_HEADS, PRICE_PACK_CHF, FREE_HEADS, TRIAL_RENDERS, TRIAL_GPU_USD.
+(signing key of the webhook), PRICE_HEAD_CHF, CURRENCIES (default "CHF,EUR,USD"; the first is the default), PACK_HEADS, PRICE_PACK_CHF, FREE_HEADS, TRIAL_RENDERS, TRIAL_GPU_USD.
 
-File under --data:  .orders.json  {id: {"uid", "head", "chf", "gateway", "state": "open"|"paid", "created", "paid_at"}}
+File under --data:  .orders.json  {id: {"uid", "head", "chf", "currency", "gateway", "state": "open"|"paid", "created", "paid_at"}}
+  "chf" is the amount in the order's "currency" (the name is from the time with CHF only; no "currency" = CHF).
   an order of a team pack also has "pack": <portraits>; a portrait unlocked from a pack is an entry with
   "credit": true, "chf": 0, "state": "paid" (no gateway), so the statistics know it was paid for.
 """
@@ -52,6 +54,7 @@ API = "https://api.payrexx.com/v1.19"
 PAID_RENDERS = 10  # more jobs per month for each unlocked head
 PAID_GPU_USD = 1.0  # more GPU money per month for each unlocked head
 WATERMARK = "lookingportrait.com"
+CURRENCIES = ("CHF", "EUR", "USD")  # what a person can pay in; the number is the same in each
 
 
 class Refused(Exception):
@@ -66,6 +69,8 @@ class Billing:
         self.key = (env.get("PAYREXX_API_KEY") or "").strip()
         self.hook_key = (env.get("PAYREXX_WEBHOOK_KEY") or "").strip()
         self.price = round(float(env.get("PRICE_HEAD_CHF") or 7), 2)
+        want = [c.strip().upper() for c in (env.get("CURRENCIES") or ",".join(CURRENCIES)).split(",")]
+        self.currencies = [c for c in dict.fromkeys(want) if c in CURRENCIES] or ["CHF"]
         self.pack_heads = int(env.get("PACK_HEADS") or 10)
         self.pack_price = round(float(env.get("PRICE_PACK_CHF") or 50), 2)
         if self.pack_heads < 2 or self.pack_price <= 0:
@@ -138,20 +143,29 @@ class Billing:
                 out.append(n)
         return out
 
+    def currency(self, u: dict | None = None, wish: str | None = None) -> str:
+        """The currency for this person: the wish (what the page sent), else the one kept on the account, else the first."""
+        for c in (wish, (u or {}).get("currency")):
+            c = (c or "").strip().upper() if isinstance(c, str) else ""
+            if c in self.currencies:
+                return c
+        return self.currencies[0]
+
     # ---- limits of the trial
-    def new_head_refused(self, u: dict | None, dist: Path, name: str, making: set[str] = frozenset()) -> str | None:
+    def new_head_refused(self, u: dict | None, dist: Path, name: str, making: set[str] = frozenset(),
+                         currency: str | None = None) -> str | None:
         """Why this account may not make one more head now (None = ok). making = heads of its waiting/running jobs."""
         if not self.limited(u) or (dist / name).exists() or self.head_paid(u, name):
             return None
         free = set(self.unpaid_heads(u, dist)) | {h.removesuffix("-preview") for h in making if h and not self.head_paid(u, h)}
         if len(free) < self.free_heads:
             return None
-        one = self.free_heads == 1
+        one, cur = self.free_heads == 1, self.currency(u, currency)
         if one:
             return (f"Gratis ist 1 Portrait dabei («{sorted(free)[0]}»). "
-                    f"Schalte es frei (CHF {self.price_text}), dann kannst du ein neues machen. Oder lösche es zuerst.")
+                    f"Schalte es frei ({cur} {self.price_text}), dann kannst du ein neues machen. Oder lösche es zuerst.")
         return (f"Gratis sind {self.free_heads} Portraits zum Testen dabei. Du hast schon {len(free)}. "
-                f"Schalte eines frei (CHF {self.price_text}) oder lösche eines, dann kannst du ein neues machen.")
+                f"Schalte eines frei ({cur} {self.price_text}) oder lösche eines, dann kannst du ein neues machen.")
 
     def job_refused(self, u: dict | None, active: int = 0) -> str | None:
         """Why this account may not start one more job this month (None = ok). active = its waiting/running jobs."""
@@ -180,6 +194,7 @@ class Billing:
                     "jobs_limit": self.trial_renders + PAID_RENDERS * len(u.get("paid") or [])}
         return {**jobs, "plan": u.get("plan"), "trial": self.limited(u), "paid": list(u.get("paid") or []),
                 "free_heads": self.free_heads, "price_chf": self.price, "price": self.price_text, "pay": self.on,
+                "currencies": list(self.currencies), "currency": self.currency(u) if (u or {}).get("currency") else None,
                 "credits": int(u.get("credits") or 0) if self.limited(u) else 0,
                 "pack": {"heads": self.pack_heads, "price": self.money(self.pack_price),
                          "each": self.money(self.pack_price / self.pack_heads)} if self.pack_heads else None,
@@ -211,19 +226,20 @@ class Billing:
         except (urllib.error.URLError, TimeoutError, ValueError) as e:
             raise RuntimeError(f"Payrexx nicht erreichbar: {e}") from e
 
-    def buy(self, u: dict, head: str, base_url: str, lang: str = "de", pack: bool = False) -> str:
+    def buy(self, u: dict, head: str, base_url: str, lang: str = "de", pack: bool = False,
+            currency: str | None = None) -> str:
         """Starts the payment for one head, or for a team pack (this head and more to unlock later).
         Returns the address of the payment page."""
         if not self.on:
             raise Refused("Bezahlen ist noch nicht eingerichtet. Schreib uns: hello@lookingportrait.com")
         if pack and not self.pack_heads:
             raise Refused("Das Team-Paket gibt es im Moment nicht.")
-        oid = "lp-" + secrets.token_hex(8)
+        oid, cur = "lp-" + secrets.token_hex(8), self.currency(u, currency)
         price = self.pack_price if pack else self.price
         cents = round(price * 100)
         back = f"{base_url}/pay/back?o={oid}"
         res = self.http("POST", "Gateway/", {
-            "amount": cents, "currency": "CHF", "referenceId": oid, "sku": "pack" if pack else "head",
+            "amount": cents, "currency": cur, "referenceId": oid, "sku": "pack" if pack else "head",
             "purpose": (i18n.t(lang, "Looking Portrait: Team-Paket, {0} Portraits", self.pack_heads) if pack else
                         i18n.t(lang, "Looking Portrait: Portrait «{0}» freischalten", head)),
             "successRedirectUrl": back, "failedRedirectUrl": back + "&r=failed", "cancelRedirectUrl": back + "&r=cancel",
@@ -235,9 +251,11 @@ class Billing:
             raise RuntimeError(f"Payrexx: unerwartete Antwort {str(res)[:200]}") from e
         with self.lock:
             d = self._orders()
-            d[oid] = {"uid": u["id"], "head": head, "chf": price, "cents": cents, "gateway": gid, "state": "open",
+            d[oid] = {"uid": u["id"], "head": head, "chf": price, "cents": cents, "currency": cur, "gateway": gid, "state": "open",
                       "created": round(time.time()), **({"pack": self.pack_heads} if pack else {})}
             self._write(d)
+        if u.get("currency") != cur:  # the next time, and the texts about the price, use it
+            self.accounts.update(u["id"], {"currency": cur})
         return link
 
     def use_credit(self, u: dict, head: str) -> bool:
@@ -269,7 +287,7 @@ class Billing:
             except (RuntimeError, KeyError, IndexError, TypeError) as e:
                 print("Payrexx-Fehler:", e, flush=True)
                 return False
-            if g.get("status") != "confirmed" or int(g.get("amount") or 0) < o["cents"]:
+            if g.get("status") != "confirmed" or int(g.get("amount") or 0) < o["cents"] or not same_currency(g, o):
                 return False
         with self.lock:
             d = self._orders()
@@ -307,12 +325,21 @@ class Billing:
                 t = json.loads(text).get("transaction") or {}
                 ref = t.get("referenceId") or (t.get("invoice") or {}).get("referenceId") or ""
                 o = self.order(ref)
-                if o and t.get("status") == "confirmed" and int(t.get("amount") or 0) >= o["cents"]:
+                if o and t.get("status") == "confirmed" and int(t.get("amount") or 0) >= o["cents"] and same_currency(t, o):
                     trusted.add(ref)
             except (ValueError, AttributeError, TypeError):
                 pass
         # sorted: plain list() must give the same order on every run
         return any([self.confirm(oid, oid in trusted) for oid in sorted(set(ORDER.findall(text)))])
+
+
+def same_currency(got: dict, o: dict) -> bool:
+    """Payrexx names the currency of a gateway or transaction (a text, or {"alpha3": ...} in an invoice). When it
+    does, it must be the one of the order: 7 of a cheaper currency must not unlock an order made in another."""
+    c = got.get("currency") or (got.get("invoice") or {}).get("currency")
+    if isinstance(c, dict):
+        c = c.get("alpha3") or c.get("code")
+    return not c or str(c).upper() == (o.get("currency") or "CHF")
 
 
 def clean_videos(space: Path, photo: str):

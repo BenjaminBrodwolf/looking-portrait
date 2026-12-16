@@ -55,6 +55,35 @@
   };
   document.documentElement.lang = LANGS[lang][2] || lang;
 
+  // ---- the currency for prices: CHF, EUR or USD (the number is the same in each)
+  // A choice is kept in the cookie lp_cur (the web site and the editor share it; the server reads it).
+  // No choice yet: a guess from the time zone of the device (Switzerland = CHF, rest of Europe = EUR, else USD).
+  var CUR = ["CHF", "EUR", "USD"];
+  function curGuess() {
+    var tz = "";
+    try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) { /* old browser */ }
+    if (/^Europe\/(Zurich|Vaduz|Busingen)$/.test(tz)) return "CHF";
+    if (/^(Europe\/|Atlantic\/(Canary|Madeira|Azores|Faroe)|Arctic\/)/.test(tz)) return "EUR";
+    if (tz) return "USD";
+    return /-(ch|li)\b/i.test(navigator.language || "") ? "CHF" : "USD";
+  }
+  window.LookingPortraitCurrency = {
+    all: CUR,
+    // list = what the server offers; first = what the account used before
+    get: function (list, first) {
+      list = list && list.length ? list : CUR;
+      var m = document.cookie.match(/(?:^|;\s*)lp_cur=(CHF|EUR|USD)/), want = [m && m[1], first, curGuess()];
+      for (var i = 0; i < want.length; i++) if (want[i] && list.indexOf(want[i]) >= 0) return want[i];
+      return list[0];
+    },
+    set: function (c) {
+      if (CUR.indexOf(c) < 0) return;
+      var s = "lp_cur=" + c + "; Path=/; Max-Age=31536000; SameSite=Lax";
+      document.cookie = s;
+      if (/(^|\.)lookingportrait\.com$/.test(location.hostname)) document.cookie = s + "; Domain=lookingportrait.com; Secure";
+    },
+  };
+
   // ---- the language menu
   function button() {
     if (document.getElementById("lpLang") || window.top !== window) return;

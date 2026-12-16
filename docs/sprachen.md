@@ -90,4 +90,4 @@ Suchmaschinen werden nie umgeleitet. Sie sehen jede Adresse so, wie sie ist.
 
 ## Preise
 
-Alle Preise sind in CHF, in jeder Sprache.
+Die Preise gibt es in CHF, EUR und USD (gleiche Zahl), in jeder Sprache. Die Währung hängt nicht an der Sprache: siehe `docs/konto-bezahlen.md`.

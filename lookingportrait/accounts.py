@@ -222,6 +222,8 @@ class Accounts:
                 u["gpu_limit_usd"] = self._limit(data["gpu_limit_usd"])
             if data.get("lang") in i18n.langs():  # language of the mails (the page sets it: cookie lp_lang)
                 u["lang"] = data["lang"]
+            if data.get("currency") in ("CHF", "EUR", "USD"):  # what the person pays in (lookingportrait/billing.py)
+                u["currency"] = data["currency"]
             if "pro" in data:  # «Profi-Modus»: may open the full editor, not only the light one
                 u["pro"] = bool(data["pro"])
             if data.get("plan") and re.match(r"^[a-z0-9_-]{1,30}$", str(data["plan"])):

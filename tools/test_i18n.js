@@ -43,7 +43,7 @@ const leftGerman = () => {
   const browser = await chromium.launch({ args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
   const errors = [], notListed = new Map();
   const open = async (locale, session) => {
-    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale });
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale, timezoneId: "Europe/Berlin" });  // Europe outside Switzerland: prices in EUR
     if (session) await ctx.addCookies([{ name: "lp_session", value: session, domain: host, path: "/" }]);
     const page = await ctx.newPage();
     page.on("pageerror", (e) => errors.push(String(e)));
@@ -126,7 +126,16 @@ const leftGerman = () => {
   await page.goto(base + "/web/einfach.html#fertig=emma");
   await page.waitForTimeout(1500);
   const done = await txt(page, "main");
-  check("Test-Konto: «Unlock for CHF 7»", /Unlock for CHF\s*7/.test(done), done.slice(0, 300));
+  check("Test-Konto: «Unlock for EUR 7» (Zeitzone Berlin)", /Unlock for EUR\s*7/.test(done) && /costs EUR 7 per portrait/.test(done), done.slice(0, 300));
+  // the person chooses another currency: the texts change, the choice is kept (cookie lp_cur)
+  const cur = await page.evaluate(async () => {
+    const sel = document.querySelector("#payCur"), list = [...sel.options].map((o) => o.value), before = sel.value;
+    sel.value = "USD"; sel.dispatchEvent(new Event("change"));
+    await new Promise((r) => setTimeout(r, 1200));
+    return { list, before, go: document.querySelector("#payGo").textContent, pack: document.querySelector("#payPack").textContent, cookie: document.cookie };
+  });
+  check("Währung wählen: CHF, EUR, USD; Wahl USD ändert die Texte und bleibt",
+    cur.list.join() === "CHF,EUR,USD" && cur.before === "EUR" && /^Unlock for USD\s*7$/.test(cur.go) && /^Team pack for USD\s*50$/.test(cur.pack) && /lp_cur=USD/.test(cur.cookie), JSON.stringify(cur));
   await openAll(page);
   await english(page, "light-done");
   await page.goto(base + "/web/einfach.html#video=emma");

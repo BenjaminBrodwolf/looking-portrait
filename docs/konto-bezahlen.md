@@ -26,7 +26,17 @@ Der grosse Editor, das 7×7-Raster aus einem Video und das 3D-Modell gehören ni
 
 ## Bezahlen (Payrexx)
 
-Preis: `PRICE_HEAD_CHF` (Standard 7), einmal pro Portrait. Ablauf:
+Preis: `PRICE_HEAD_CHF` (Standard 7), einmal pro Portrait.
+
+Währung: Der Kunde wählt CHF, EUR oder USD. Die Zahl ist immer gleich (7 CHF = 7 EUR = 7 USD, Team-Paket 50).
+- Liste: `CURRENCIES` (Standard `CHF,EUR,USD`; die erste ist der Ersatz). `CURRENCIES=CHF` = nur Franken.
+- Vorschlag ohne Wahl: Zeitzone des Geräts (Schweiz = CHF, übriges Europa = EUR, sonst USD). Code: `web/i18n.js` (`LookingPortraitCurrency`), auf der Webseite in `site/index.html`.
+- Die Wahl steht im Cookie `lp_cur` (Webseite und Editor teilen es) und nach dem ersten Kauf im Konto (Feld `currency`).
+- Bestellung: Feld `currency`; `chf` ist der Betrag in dieser Währung (alter Feldname). Ohne `currency` = CHF.
+- Beim Prüfen muss die Währung von Payrexx zur Bestellung passen.
+- In Payrexx müssen EUR und USD eingeschaltet sein, sonst lehnt Payrexx die Bezahl-Seite ab (der Kunde sieht «Bezahl-Seite nicht erreichbar»).
+
+Ablauf:
 
 Team-Paket: `PACK_HEADS` Portraits (Standard 10) für `PRICE_PACK_CHF` (Standard 50), eine Zahlung. Knopf «Team-Paket» im Schritt 4
 (`POST /api/heads/<name>/buy` mit `{"pack": true}`). Das Portrait, bei dem man ist, wird gleich frei. Die anderen 9 liegen auf dem Konto
