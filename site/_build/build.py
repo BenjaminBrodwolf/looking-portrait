@@ -55,6 +55,7 @@ SEO = {
         "name": "English", "label": "EN", "tag": "en",
     },
 }
+ORDER = ["fr", "it", "es", "pt", "zh", "ja"]  # the order of the other languages in the menu (after English and German); a new one goes to the end
 SKIP = {"_build", "_i18n", "Dockerfile", "nginx.conf", "README.md"}
 # pages that exist in both languages. In the source: German at /x, English at /en/x.
 BOTH = ["", "agb.html", "datenschutz.html", "impressum.html", "galerie/QUELLEN.html", "portraet-folgt-der-maus.html"]
@@ -106,15 +107,18 @@ LANG_JS = """<script>
 </script>"""
 # the language menu (LANG_JS keeps the choice). The look comes from the page (class "lang" on the start page).
 LANG_CSS = """<style>
-.langpick{position:relative;display:inline-block}
-.langpick>summary{list-style:none;cursor:pointer;display:inline-block;white-space:nowrap}
+.langpick{position:relative;display:inline-block;border:0!important;padding:0!important;margin:0}
+.langpick>summary{list-style:none;cursor:pointer;display:inline-block;white-space:nowrap;font-family:inherit;font-size:14px;font-weight:700}
 .langpick>summary::-webkit-details-marker{display:none}
+.langpick>summary::after{content:none}
 .langpick>div{position:absolute;left:0;top:calc(100% + 6px);z-index:60;display:grid;gap:2px;min-width:9em;padding:6px;text-align:left;
   background:var(--paper,var(--bg,#fff));color:var(--ink,#111);border:2px solid currentColor;border-radius:12px;box-shadow:3px 3px 0 currentColor}
 nav:not(.legal) .langpick>div,header .langpick>div{left:auto;right:0}
 .langpick>div a{display:block!important;padding:4px 10px;border-radius:8px;text-decoration:none!important;font-weight:600;font-size:14px;white-space:nowrap;color:inherit}
 .langpick>div a:hover,.langpick>div a:focus-visible{background:rgba(128,128,128,.2)}
-:lang(zh) em,:lang(zh) i,:lang(ja) em,:lang(ja) i{font-style:normal}
+:lang(zh) em,:lang(zh) i,:lang(ja) em,:lang(ja) i,:lang(zh) strong,:lang(ja) strong,:lang(zh) .marquee div,:lang(ja) .marquee div{font-style:normal}
+:lang(zh) h1,:lang(ja) h1{font-size:clamp(2.3rem,5.6vw,4.8rem);line-height:1.12;letter-spacing:0;word-break:keep-all;overflow-wrap:anywhere}
+:lang(zh) h2,:lang(ja) h2{line-height:1.2;letter-spacing:0}
 </style>"""
 PICK = "<!--langpick-->"
 
@@ -320,6 +324,7 @@ def main(src_dir, out_dir, strict=False):
         shutil.rmtree(out_dir)
     shutil.copytree(src_dir, out_dir, ignore=lambda d, names: [n for n in names if n in SKIP or n.startswith(".")])
     more = translate.load(src_dir / "_i18n")  # the languages made from the English pages
+    more = dict(sorted(more.items(), key=lambda kv: (ORDER.index(kv[0]) if kv[0] in ORDER else len(ORDER), kv[0])))
     for code, d in more.items():
         SEO[code] = {**d["seo"], "name": d["name"], "label": d["label"], "tag": d["tag"], "locale": d["locale"]}
     src = (src_dir / "index.html").read_text(encoding="utf-8")

@@ -179,7 +179,8 @@ def _walk(page, texts, missing, found):
         if found is not None and key not in found:
             found.append(key)
         tr = texts.get(key)
-        if tr is not None and sorted(MARK.findall(tr)) != sorted(MARK.findall(key)):
+        # a translation may leave a tag out (a play on words that only works in English), but not use it twice or invent one
+        if tr is not None and (set(MARK.findall(tr)) - set(MARK.findall(key)) or len(set(MARK.findall(tr))) != len(MARK.findall(tr))):
             missing.setdefault(key, "the tags <1> … of the translation do not fit")
             tr = None
         if tr is None:
